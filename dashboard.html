@@ -475,11 +475,11 @@
                         <option value="fiscal_year">รายปี (Fiscal Year: ต.ค.-ก.ย.)</option>
                     </select>
 
-                    <div class="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1"></div>
+                    <div class="hidden sm:block h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1"></div>
 
-                    <input type="date" id="flowDateFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer">
-                    <input type="week" id="flowWeekFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer hidden">
-                    <input type="month" id="flowMonthFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer hidden">
+                    <input type="date" id="flowDateFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer w-full sm:w-auto">
+                    <input type="week" id="flowWeekFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer hidden w-full sm:w-auto">
+                    <input type="month" id="flowMonthFilter" onchange="updateDailyFlow()" class="glass-input text-xs font-bold px-2.5 py-1.5 rounded-xl cursor-pointer hidden w-full sm:w-auto">
 
                     <div id="flowQuarterFilter" class="hidden items-center gap-1.5">
                         <select id="flowQSelect" onchange="updateDailyFlow()" class="glass-input text-xs font-bold p-1.5 rounded-xl cursor-pointer">
@@ -876,33 +876,33 @@
     <!-- ========================================================================= -->
     <!-- QC Quality Anomaly & Trend Monitoring Modal (40° & 70°) -->
     <!-- ========================================================================= -->
-    <div id="qcAnomalyModal" class="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-5 hidden transition-all duration-300">
+    <div id="qcAnomalyModal" class="fixed inset-0 z-[9990] flex items-center justify-center p-2 sm:p-5 hidden transition-all duration-300">
         <!-- Backdrop -->
         <div class="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md transition-opacity" onclick="closeQCAnomalyModal()"></div>
 
         <!-- Modal Dialog Window -->
-        <div class="relative w-full max-w-6xl max-h-[92vh] flex flex-col modal-glass-container rounded-3xl shadow-2xl border border-white/80 dark:border-slate-700/60 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+        <div class="relative w-full max-w-6xl max-h-[94vh] sm:max-h-[92vh] flex flex-col modal-glass-container rounded-2xl sm:rounded-3xl shadow-2xl border border-white/80 dark:border-slate-700/60 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
             
             <!-- Modal Header -->
-            <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800/80 flex justify-between items-center bg-gradient-to-r from-slate-50/80 via-white/80 to-indigo-50/50 dark:from-slate-900/90 dark:via-slate-900/90 dark:to-indigo-950/40">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-rose-500 via-amber-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-rose-500/20 shrink-0">
-                        <i class="fas fa-microscope text-lg"></i>
+            <div class="px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap justify-between items-center gap-2 bg-gradient-to-r from-slate-50/80 via-white/80 to-indigo-50/50 dark:from-slate-900/90 dark:via-slate-900/90 dark:to-indigo-950/40">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-rose-500 via-amber-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-rose-500/20 shrink-0">
+                        <i class="fas fa-microscope text-base sm:text-lg"></i>
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 tracking-tight">ศูนย์เฝ้าระวังคุณภาพน้ำสุรา 40° & 70° (QC Comparison Monitor)</h2>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                            <h2 class="text-sm sm:text-lg font-black text-slate-800 dark:text-slate-100 tracking-tight">ศูนย์เฝ้าระวังคุณภาพน้ำสุรา 40° & 70°</h2>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">Blending Alert Engine</span>
                             <span id="qcActiveLimitsBadge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
                                 <i class="fas fa-sliders-h text-[9px] text-indigo-500"></i>
                                 <span id="qcActiveLimitsLabel">เกณฑ์มาตรฐาน มอก.</span>
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">ตรวจจับพารามิเตอร์ผิดปกติ เปรียบเทียบมาตรฐาน และวิเคราะห์แนวโน้ม (Trend) สำหรับทีมปรุง</p>
+                        <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:block">ตรวจจับพารามิเตอร์ผิดปกติ เปรียบเทียบมาตรฐาน และวิเคราะห์แนวโน้ม (Trend) สำหรับทีมปรุง</p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button onclick="switchQCTab('settings')" class="btn-glass px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer" title="เปิดหน้าตั้งค่าเกณฑ์ Upper & Lower พารามิเตอร์">
                         <i class="fas fa-sliders-h text-indigo-500"></i>
                         <span class="hidden sm:inline">ตั้งค่าเกณฑ์</span>
@@ -918,7 +918,7 @@
             </div>
 
             <!-- Modal Body (Scrollable) -->
-            <div class="flex-1 overflow-y-auto qc-scroll p-5 sm:p-6 space-y-6">
+            <div class="flex-1 overflow-y-auto qc-scroll p-3 sm:p-6 space-y-4 sm:space-y-6">
 
                 <!-- Filter Controls Bar -->
                 <div class="glass-panel p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3">
@@ -1051,11 +1051,11 @@
                 </div>
 
                 <!-- Tab Navigation Buttons -->
-                <div class="flex border-b border-slate-200 dark:border-slate-800 gap-2 flex-wrap">
-                    <button id="tabBtnTrend" onclick="switchQCTab('trend')" class="tab-btn-active px-5 py-2.5 rounded-t-2xl text-xs font-black transition flex items-center gap-2 cursor-pointer">
+                <div class="flex border-b border-slate-200 dark:border-slate-800 gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap sm:flex-wrap pb-px">
+                    <button id="tabBtnTrend" onclick="switchQCTab('trend')" class="tab-btn-active px-3 sm:px-5 py-2 sm:py-2.5 rounded-t-2xl text-xs font-black transition flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0">
                         <i class="fas fa-chart-line"></i> <span>1. แนวโน้ม & เทรนด์ความผิดปกติ (Trend Analysis)</span>
                     </button>
-                    <button id="tabBtnTable" onclick="switchQCTab('table')" class="tab-btn-inactive px-5 py-2.5 rounded-t-2xl text-xs font-black transition flex items-center gap-2 cursor-pointer">
+                    <button id="tabBtnTable" onclick="switchQCTab('table')" class="tab-btn-inactive px-3 sm:px-5 py-2 sm:py-2.5 rounded-t-2xl text-xs font-black transition flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0">
                         <i class="fas fa-list-alt"></i> <span>2. รายการหลุดมาตรฐานทั้งหมด (Issue Records)</span>
                         <span id="tabTableCountBadge" class="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-500 text-white">0</span>
                     </button>
@@ -1558,19 +1558,30 @@
             });
         }
 
+        function safeParseLocalJSON(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (raw === null) return fallback;
+                const parsed = JSON.parse(raw);
+                return (parsed === null || parsed === undefined) ? fallback : parsed;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
         function loadData() {
-            const storedB = JSON.parse(localStorage.getItem('custom_buildings'));
+            const storedB = safeParseLocalJSON('custom_buildings', null);
             if (storedB && typeof storedB === 'object') BUILDINGS = storedB;
-            const txs = JSON.parse(localStorage.getItem('liquor_transactions')) || [];
-            let customTanks = JSON.parse(localStorage.getItem('custom_tanks'));
+            const txs = safeParseLocalJSON('liquor_transactions', []);
+            let customTanks = safeParseLocalJSON('custom_tanks', null);
             if (!customTanks || !Array.isArray(customTanks) || customTanks.length === 0) {
                 customTanks = DEFAULT_TANKS;
             }
             if (typeof window.ensureReferencedTanksInList === 'function') {
                 customTanks = window.ensureReferencedTanksInList(customTanks, txs);
             }
-            const tankConfig = JSON.parse(localStorage.getItem('tank_config')) || {};
-            const globalSettings = JSON.parse(localStorage.getItem('global_settings')) || {};
+            const tankConfig = safeParseLocalJSON('tank_config', {});
+            const globalSettings = safeParseLocalJSON('global_settings', {});
             return { txs, customTanks, tankConfig, globalSettings };
         }
 
@@ -1592,7 +1603,8 @@
                 const t = tankStates[tx.tankId];
                 if (!t) return;
 
-                if (tx.type.includes('IN') || tx.type === 'INITIAL_IN') {
+                const txTypeUpper = String(tx.type || '').toUpperCase();
+                if (txTypeUpper.includes('IN') || txTypeUpper === 'INITIAL_IN') {
                     const vol = parseFloat(tx.volume) || 0;
                     t.vol += vol;
                     if (tx.sourceLayers && Array.isArray(tx.sourceLayers) && tx.sourceLayers.length > 0 && tx.type !== 'BLEND_IN') {
@@ -1611,7 +1623,7 @@
                     } else {
                         t.layers.push({ date: tx.date, vol: vol, batch: tx.batch, tankId: tx.tankId, targetDegree: tx.targetDegree || null });
                     }
-                } else if (tx.type.includes('OUT')) {
+                } else if (txTypeUpper.includes('OUT')) {
                     let v = parseFloat(tx.volume) || 0;
                     t.vol -= v;
                     while (v > 0.0001 && t.layers.length > 0) {
@@ -2267,7 +2279,7 @@
             const textColor = isDark ? '#94a3b8' : '#475569';
             const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.05)';
 
-            const labels = Object.keys(BUILDINGS).map(k => BUILDINGS[k].name);
+            const labels = Object.keys(BUILDINGS).map(k => BUILDINGS[k]?.name || k);
             const avgAges = Object.keys(BUILDINGS).map(k => bldgs[k].count > 0 ? (bldgs[k].totalDays / bldgs[k].count) : 0);
             const maxAges = Object.keys(BUILDINGS).map(k => bldgs[k].maxAge);
             const minAges = Object.keys(BUILDINGS).map(k => bldgs[k].count > 0 ? bldgs[k].minAge : 0);
@@ -2382,7 +2394,7 @@
 
         function renderZoneBar(stats) {
             if (typeof Chart === 'undefined') return;
-            const labels = Object.keys(stats).map(k => BUILDINGS[k].name);
+            const labels = Object.keys(stats).map(k => BUILDINGS[k]?.name || k);
             const currentVols = Object.values(stats).map(s => s.vol);
             const maxCaps = Object.values(stats).map(s => s.cap);
 
@@ -2401,12 +2413,20 @@
                     ]
                 },
                 options: {
-                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, layout: { padding: { right: 130 } },
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, layout: { padding: { right: window.innerWidth < 640 ? 78 : 130 } },
                     plugins: {
                         legend: { display: false },
                         datalabels: {
-                            anchor: 'end', align: 'right', color: textColor, font: { family: 'Sarabun', size: 10, weight: 'bold' },
-                            formatter: (val, ctx) => ctx.datasetIndex === 1 ? `${Math.round(currentVols[ctx.dataIndex]).toLocaleString()} / ${Math.round(maxCaps[ctx.dataIndex]).toLocaleString()} L` : '',
+                            anchor: 'end', align: 'right', color: textColor, font: { family: 'Sarabun', size: window.innerWidth < 640 ? 9 : 10, weight: 'bold' },
+                            formatter: (val, ctx) => {
+                                if (ctx.datasetIndex !== 1) return '';
+                                const v = Math.round(currentVols[ctx.dataIndex]);
+                                const c = Math.round(maxCaps[ctx.dataIndex]);
+                                if (window.innerWidth < 640 && typeof window.formatCompactLitersAxis === 'function') {
+                                    return `${window.formatCompactLitersAxis(v)}/${window.formatCompactLitersAxis(c)}`;
+                                }
+                                return `${v.toLocaleString()} / ${c.toLocaleString()} L`;
+                            },
                             display: (ctx) => ctx.datasetIndex === 1
                         }
                     },

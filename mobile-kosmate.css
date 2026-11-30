@@ -1372,9 +1372,9 @@ body.kosmate-force-mobile .kosmate-bottom-nav {
 #stockLayoutModal,
 #auditReportModal,
 #masterSetupModal,
-#reconcileModal,
 #qcAnomalyModal,
-#customQcParamModal {
+#customQcParamModal,
+#filterPaperModal {
     z-index: 8600;
 }
 
@@ -1445,6 +1445,16 @@ body.stockms-immersive-fs {
 }
 
 @media (max-width: 640px) {
+    .stockms-modal-backdrop {
+        padding: 0.5rem !important;
+    }
+
+    .stockms-modal-card {
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 20px;
+    }
+
     .stockms-compare-table-scroll table {
         font-size: 11px;
     }
@@ -1454,8 +1464,10 @@ body.stockms-immersive-fs {
         padding: 0.5rem 0.55rem !important;
     }
 
-    #adminCompareModal .stockms-modal-card {
-        padding: 0.9rem !important;
+    #adminCompareModal .stockms-modal-card,
+    #adminAuditLogsModal .stockms-modal-card,
+    #adminUserManagerModal .stockms-modal-card {
+        padding: 0.85rem !important;
         border-radius: 20px;
     }
 }

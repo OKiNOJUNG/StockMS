@@ -43,7 +43,8 @@
         'custom_buildings',
         'global_settings',
         'tank_settings_history',
-        'custom_qc_limits'
+        'custom_qc_limits',
+        'filter_paper_data'
     ];
 
     const SEED_USERS_SPEC = [
@@ -59,12 +60,19 @@
     const LOCAL_AUDIT_LOGS_KEY = 'stockms_audit_logs_v1';
     const LOCAL_SNAPSHOTS_KEY = 'stockms_snapshots_v1';
     const PRESENCE_STORAGE_KEY = 'stockms_presence_map_v1';
-    const MAX_LOCAL_AUDIT_LOGS = 250;
-    const MAX_LOCAL_SNAPSHOTS = 40;
+    const WORKING_OWNER_KEY = 'stockms_working_owner_v1';
+    const MAX_LOCAL_AUDIT_LOGS = 160;
+    const MAX_MEMORY_SNAPSHOTS = 8;
+    const MAX_CLOUD_ROLLBACK_LOGS = 8;
     const TENANT_PREFIX = 'stockms_tenant::';
     const AUTH_EMAIL_DOMAIN = 'stockms-ac899.firebaseapp.com';
     const FULLSCREEN_PREF_KEY = 'stockms_immersive_fullscreen';
     const TX_CHUNK_SIZE = 350;
+    const IDB_CACHE_NAME = 'stockms_cache_db_v1';
+    const memoryTenantPayloads = {};
+    const memorySnapshotsMap = {};
+    const saveQueueByFactory = {};
+    const saveGenerationByFactory = {};
 
     // Default Tank & Building Definitions (Unified across index.html & dashboard.html)
     const UNIFIED_DEFAULT_BUILDINGS = {
@@ -590,40 +598,75 @@
         if (!fbAuth) return { ok: false, uid: null, mode: 'local', resolvedAuthVersion: authVersion || 1 };
         const authPass = deriveFirebaseAuthSecret(username, plainPassword);
         const preferredVer = Number(authVersion) || 1;
-        const targetEmail = buildAuthEmail(username, preferredVer);
+        let lastErrCode = 'auth/failed';
 
-        try {
-            const cred = await fbAuth.signInWithEmailAndPassword(targetEmail, authPass);
-            return { ok: true, uid: cred.user.uid, mode: 'email', resolvedAuthVersion: preferredVer };
-        } catch (err) {
-            // Probe rotated .vN Auth accounts (in case Admin reset password on another device)
-            const probeVersions = [1, 2, 3, 4, 5, 6, 7, 8].filter(v => v !== preferredVer);
-            for (const ver of probeVersions) {
+        const trySignInVersion = async (ver, modeLabel) => {
+            const email = buildAuthEmail(username, ver);
+            try {
+                const cred = await fbAuth.signInWithEmailAndPassword(email, authPass);
+                if (!fbDb) {
+                    return { ok: true, uid: cred.user.uid, mode: modeLabel, resolvedAuthVersion: ver };
+                }
                 try {
-                    const cred = await fbAuth.signInWithEmailAndPassword(buildAuthEmail(username, ver), authPass);
-                    return { ok: true, uid: cred.user.uid, mode: 'email-versioned', resolvedAuthVersion: ver };
-                } catch (probeErr) {
-                    if (probeErr.code === 'auth/too-many-requests') {
-                        return { ok: false, uid: null, mode: 'local', error: probeErr.code };
+                    let snap;
+                    try { snap = await fbDb.collection('users').doc(username).get({ source: 'server' }); }
+                    catch (sErr) { snap = await fbDb.collection('users').doc(username).get(); }
+                    return {
+                        ok: true,
+                        uid: cred.user.uid,
+                        mode: modeLabel,
+                        resolvedAuthVersion: ver,
+                        cloudUserDoc: snap.exists ? snap.data() : null
+                    };
+                } catch (readErr) {
+                    // If this .vN credential was revoked (e.g. superseded by a newer .vN on another device), keep probing!
+                    if (readErr && readErr.code === 'permission-denied') {
+                        try { await fbAuth.signOut(); } catch (e) { }
+                        return { revoked: true };
                     }
+                    return { ok: true, uid: cred.user.uid, mode: modeLabel, resolvedAuthVersion: ver };
                 }
-            }
-
-            // First ever login for seeded accounts or verified local accounts: auto-provision Firebase Auth Email/Password user
-            const seedSpec = SEED_USERS_SPEC.find(u => u.username === username);
-            const matchesSeed = !!(seedSpec && seedSpec.plain === plainPassword);
-            const matchesLocal = !!(localRecord && localRecord.salt && hashPasswordWithSalt(plainPassword, localRecord.salt) === localRecord.passwordHash);
-            if (matchesSeed || matchesLocal) {
-                try {
-                    const cred = await fbAuth.createUserWithEmailAndPassword(targetEmail, authPass);
-                    return { ok: true, uid: cred.user.uid, mode: 'email', resolvedAuthVersion: preferredVer };
-                } catch (createErr) {
-                    console.info('Firebase createUser fallback:', createErr.code || createErr.message);
+            } catch (signErr) {
+                lastErrCode = signErr?.code || lastErrCode;
+                if (signErr?.code === 'auth/too-many-requests') {
+                    return { fatalError: 'auth/too-many-requests' };
                 }
+                return null;
             }
+        };
 
-            return { ok: false, uid: null, mode: 'local', error: err.code || 'auth/failed' };
+        // 1) Try local preferred version first
+        const firstTry = await trySignInVersion(preferredVer, 'email');
+        if (firstTry?.ok) return firstTry;
+        if (firstTry?.fatalError) return { ok: false, uid: null, mode: 'local', error: firstTry.fatalError };
+
+        // 2) Probe higher rotated .vN versions first (newest admin reset wins), then lower versions
+        const probePool = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(v => v !== preferredVer);
+        const orderedProbes = [
+            ...probePool.filter(v => v > preferredVer).sort((a, b) => b - a),
+            ...probePool.filter(v => v < preferredVer).sort((a, b) => b - a)
+        ];
+        for (const ver of orderedProbes) {
+            const probeRes = await trySignInVersion(ver, 'email-versioned');
+            if (probeRes?.ok) return probeRes;
+            if (probeRes?.fatalError) return { ok: false, uid: null, mode: 'local', error: probeRes.fatalError };
         }
+
+        // 3) First ever login for seeded accounts or verified local accounts: auto-provision Firebase Auth user
+        const seedSpec = SEED_USERS_SPEC.find(u => u.username === username);
+        const matchesSeed = !!(seedSpec && seedSpec.plain === plainPassword);
+        const matchesLocal = !!(localRecord && localRecord.salt && hashPasswordWithSalt(plainPassword, localRecord.salt) === localRecord.passwordHash);
+        if (matchesSeed || matchesLocal) {
+            const targetEmail = buildAuthEmail(username, preferredVer);
+            try {
+                const cred = await fbAuth.createUserWithEmailAndPassword(targetEmail, authPass);
+                return { ok: true, uid: cred.user.uid, mode: 'email', resolvedAuthVersion: preferredVer };
+            } catch (createErr) {
+                console.info('Firebase createUser fallback:', createErr.code || createErr.message);
+            }
+        }
+
+        return { ok: false, uid: null, mode: 'local', error: lastErrCode || 'auth/failed' };
     }
 
     async function ensureSeedUsersInFirestore() {
@@ -725,38 +768,103 @@
         return saveLocalAuditLogs(logs);
     }
 
-    function readLocalSnapshotsMap() {
+    function openCacheIDB() {
+        if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+        return new Promise((resolve) => {
+            try {
+                const req = indexedDB.open(IDB_CACHE_NAME, 1);
+                req.onupgradeneeded = (ev) => {
+                    const db = ev.target.result;
+                    if (!db.objectStoreNames.contains('tenants')) db.createObjectStore('tenants');
+                    if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots');
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            } catch (e) { resolve(null); }
+        });
+    }
+
+    async function idbGet(storeName, key) {
         try {
-            const m = JSON.parse(localStorage.getItem(LOCAL_SNAPSHOTS_KEY) || '{}');
-            return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
-        } catch (e) {
-            return {};
-        }
+            const db = await openCacheIDB();
+            if (!db) return null;
+            return await new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).get(key);
+                    req.onsuccess = () => resolve(req.result ?? null);
+                    req.onerror = () => resolve(null);
+                } catch (e) { resolve(null); }
+            });
+        } catch (e) { return null; }
+    }
+
+    async function idbPut(storeName, key, val) {
+        try {
+            const db = await openCacheIDB();
+            if (!db) return false;
+            return await new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    tx.objectStore(storeName).put(val, key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (e) { resolve(false); }
+            });
+        } catch (e) { return false; }
+    }
+
+    async function idbDelete(storeName, key) {
+        try {
+            const db = await openCacheIDB();
+            if (!db) return false;
+            return await new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    tx.objectStore(storeName).delete(key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (e) { resolve(false); }
+            });
+        } catch (e) { return false; }
+    }
+
+    function purgeLegacyLocalStorageBloat() {
+        try {
+            const toDelete = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k) continue;
+                if (k.startsWith(TENANT_PREFIX) && !k.endsWith('::__meta')) {
+                    toDelete.push(k);
+                } else if (k === LOCAL_SNAPSHOTS_KEY) {
+                    toDelete.push(k);
+                }
+            }
+            toDelete.forEach(k => {
+                try { localStorage.removeItem(k); } catch (e) { }
+            });
+        } catch (e) { }
     }
 
     function saveLocalSnapshotPair(logId, target, beforePayload, afterPayload) {
         if (!logId || (!beforePayload && !afterPayload)) return;
-        const map = readLocalSnapshotsMap();
-        map[logId] = {
+        const rec = {
             logId,
             target: target || '',
             savedAt: new Date().toISOString(),
             before: beforePayload ? clonePayloadSnapshot(beforePayload) : null,
             after: afterPayload ? clonePayloadSnapshot(afterPayload) : null
         };
-        const ordered = Object.values(map).sort((a, b) => Date.parse(b.savedAt || '0') - Date.parse(a.savedAt || '0'));
-        const writeMapWithLimit = (limit) => {
-            const next = {};
-            ordered.slice(0, limit).forEach(item => { next[item.logId] = item; });
-            localStorage.setItem(LOCAL_SNAPSHOTS_KEY, JSON.stringify(next));
-        };
-        try {
-            writeMapWithLimit(MAX_LOCAL_SNAPSHOTS);
-        } catch (e) {
-            for (const lim of [20, 10, 5, 2]) {
-                try { writeMapWithLimit(lim); break; } catch (e2) { }
-            }
+        memorySnapshotsMap[logId] = rec;
+        const keys = Object.keys(memorySnapshotsMap);
+        if (keys.length > MAX_MEMORY_SNAPSHOTS) {
+            keys.sort((a, b) => Date.parse(memorySnapshotsMap[b].savedAt || '0') - Date.parse(memorySnapshotsMap[a].savedAt || '0'))
+                .slice(MAX_MEMORY_SNAPSHOTS)
+                .forEach(oldId => { delete memorySnapshotsMap[oldId]; });
         }
+        idbPut('snapshots', logId, rec).catch(() => { });
+        try { localStorage.removeItem(LOCAL_SNAPSHOTS_KEY); } catch (e) { }
     }
 
     function buildPayloadFromCompactSnapshot(metaObj, txsArr, fallbackTarget) {
@@ -774,20 +882,55 @@
             custom_buildings: metaObj.custom_buildings || JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
             global_settings: metaObj.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
             tank_settings_history: Array.isArray(metaObj.tank_settings_history) ? metaObj.tank_settings_history : [],
-            custom_qc_limits: metaObj.custom_qc_limits || {}
+            custom_qc_limits: metaObj.custom_qc_limits || {},
+            filter_paper_data: normalizeFilterPaperData(metaObj.filter_paper_data)
         };
+    }
+
+    async function fetchTargetedChunksByPrefix(docRef, prefix, knownCount) {
+        const parts = [];
+        const chunksCol = docRef.collection('chunks');
+        const cnt = Number(knownCount);
+        if (cnt > 0) {
+            const snaps = await Promise.all(
+                Array.from({ length: cnt }, (_, i) => chunksCol.doc(`${prefix}${i}`).get().catch(() => null))
+            );
+            snaps.forEach((s, i) => {
+                if (s && s.exists) {
+                    const cd = s.data() || {};
+                    parts.push({ idx: Number(cd.chunkIndex ?? i) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+                }
+            });
+            return parts;
+        }
+        if (typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) {
+            try {
+                const docId = firebase.firestore.FieldPath.documentId();
+                const qSnap = await chunksCol.where(docId, '>=', prefix).where(docId, '<', prefix + '\uf8ff').get();
+                qSnap.forEach(doc => {
+                    const cd = doc.data() || {};
+                    parts.push({ idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+                });
+                return parts;
+            } catch (e) { }
+        }
+        return parts;
     }
 
     async function loadSnapshotPayload(logEntry, mode = 'after') {
         if (!logEntry) return null;
-        const map = readLocalSnapshotsMap();
-        const rec = map[logEntry.id];
-        if (rec && rec[mode]) {
-            return clonePayloadSnapshot(rec[mode]);
+        const memRec = memorySnapshotsMap[logEntry.id];
+        if (memRec && memRec[mode]) {
+            return clonePayloadSnapshot(memRec[mode]);
+        }
+        const idbRec = await idbGet('snapshots', logEntry.id);
+        if (idbRec && idbRec[mode]) {
+            return clonePayloadSnapshot(idbRec[mode]);
         }
         const d = (logEntry.details && typeof logEntry.details === 'object') ? logEntry.details : {};
         const metaKey = mode === 'before' ? 'beforeMeta' : 'afterMeta';
         const txsKey = mode === 'before' ? 'beforeTxs' : 'afterTxs';
+        const countKey = mode === 'before' ? 'snapChunkCountBefore' : 'snapChunkCountAfter';
         if (d[metaKey]) {
             if (Array.isArray(d[txsKey])) {
                 return buildPayloadFromCompactSnapshot(d[metaKey], d[txsKey], logEntry.target);
@@ -795,14 +938,11 @@
             if (fbDb && fbAuth?.currentUser && logEntry.target) {
                 const prefix = `snap_${logEntry.id}_${mode === 'before' ? 'b' : 'a'}_`;
                 try {
-                    const snap = await fbDb.collection('factories').doc(logEntry.target).collection('chunks').get();
-                    const parts = [];
-                    snap.forEach(doc => {
-                        if (doc.id.startsWith(prefix)) {
-                            const cd = doc.data() || {};
-                            parts.push({ idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
-                        }
-                    });
+                    const parts = await fetchTargetedChunksByPrefix(
+                        fbDb.collection('factories').doc(logEntry.target),
+                        prefix,
+                        d[countKey]
+                    );
                     if (parts.length > 0) {
                         parts.sort((a, b) => a.idx - b.idx);
                         const allTxs = parts.reduce((acc, p) => acc.concat(p.txs), []);
@@ -829,7 +969,8 @@
             custom_buildings: payload.custom_buildings || {},
             global_settings: payload.global_settings || {},
             tank_settings_history: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history.slice(-150) : [],
-            custom_qc_limits: payload.custom_qc_limits || {}
+            custom_qc_limits: payload.custom_qc_limits || {},
+            filter_paper_data: normalizeFilterPaperData(payload.filter_paper_data)
         };
     }
 
@@ -972,12 +1113,18 @@
                             if (afterPayload) cloudDetails.afterTxs = aTxs;
                         } else if (fbDb && targetId) {
                             const fRef = fbDb.collection('factories').doc(targetId).collection('chunks');
-                            for (let i = 0; i < Math.ceil(bTxs.length / TX_CHUNK_SIZE); i++) {
-                                await fRef.doc(`snap_${logId}_b_${i}`).set({ chunkIndex: i, transactions: bTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp });
+                            const bCount = Math.ceil(bTxs.length / TX_CHUNK_SIZE);
+                            const aCount = Math.ceil(aTxs.length / TX_CHUNK_SIZE);
+                            cloudDetails.snapChunkCountBefore = bCount;
+                            cloudDetails.snapChunkCountAfter = aCount;
+                            const writeSnapPromises = [];
+                            for (let i = 0; i < bCount; i++) {
+                                writeSnapPromises.push(fRef.doc(`snap_${logId}_b_${i}`).set({ chunkIndex: i, transactions: bTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp }));
                             }
-                            for (let i = 0; i < Math.ceil(aTxs.length / TX_CHUNK_SIZE); i++) {
-                                await fRef.doc(`snap_${logId}_a_${i}`).set({ chunkIndex: i, transactions: aTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp });
+                            for (let i = 0; i < aCount; i++) {
+                                writeSnapPromises.push(fRef.doc(`snap_${logId}_a_${i}`).set({ chunkIndex: i, transactions: aTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp }));
                             }
+                            if (writeSnapPromises.length) await Promise.all(writeSnapPromises);
                         }
                     }
                 } else {
@@ -990,6 +1137,24 @@
                     timestamp,
                     details: cloudDetails
                 });
+                // Cap cloud rollback chunk retention to newest MAX_CLOUD_ROLLBACK_LOGS logs per target
+                if (canRollback && targetId && (cloudDetails.snapChunkCountBefore || cloudDetails.snapChunkCountAfter)) {
+                    const targetRollbackLogs = readLocalAuditLogs()
+                        .filter(l => l.target === targetId && l.details && l.details.canRollback && (l.details.snapChunkCountBefore || l.details.snapChunkCountAfter || l.details.beforeMeta))
+                        .sort((a, b) => Date.parse(b.timestamp || '0') - Date.parse(a.timestamp || '0'));
+                    if (targetRollbackLogs.length > MAX_CLOUD_ROLLBACK_LOGS) {
+                        const fCol = fbDb.collection('factories').doc(targetId).collection('chunks');
+                        const docIdField = (typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) ? firebase.firestore.FieldPath.documentId() : null;
+                        for (const oldLog of targetRollbackLogs.slice(MAX_CLOUD_ROLLBACK_LOGS)) {
+                            const oldPrefix = `snap_${oldLog.id}_`;
+                            if (docIdField) {
+                                fCol.where(docIdField, '>=', oldPrefix).where(docIdField, '<', oldPrefix + '\uf8ff').get()
+                                    .then(qSnap => Promise.all(qSnap.docs.map(d => d.ref.delete())))
+                                    .catch(() => { });
+                            }
+                        }
+                    }
+                }
             } catch (e) { /* Ignore audit cloud error when offline/restricted */ }
         }
         return logEntry;
@@ -1058,11 +1223,26 @@
             custom_buildings: JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
             global_settings: { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
             tank_settings_history: [],
-            custom_qc_limits: {}
+            custom_qc_limits: {},
+            filter_paper_data: getDefaultFilterPaperData()
         };
     }
 
     function readTenantLocalPayload(factoryId) {
+        if (!factoryId) return getDefaultFactoryPayload('', '');
+        if (memoryTenantPayloads[factoryId]) {
+            const cloned = clonePayloadSnapshot(memoryTenantPayloads[factoryId]);
+            if (cloned) {
+                cloned.custom_tanks = ensureReferencedTanksInList(cloned.custom_tanks, cloned.liquor_transactions);
+                return cloned;
+            }
+        }
+        try {
+            if (localStorage.getItem(WORKING_OWNER_KEY) === factoryId) {
+                return readWorkingPayload(factoryId);
+            }
+        } catch (e) { }
+
         const reg = getLocalUsersRegistry();
         const userMeta = reg[factoryId];
         const base = getDefaultFactoryPayload(factoryId, userMeta ? userMeta.displayName : factoryId);
@@ -1093,12 +1273,10 @@
     }
 
     function writeTenantLocalPayload(factoryId, payload) {
-        TENANT_KEYS.forEach(k => {
-            try {
-                const val = payload[k] !== undefined ? payload[k] : [];
-                localStorage.setItem(`${TENANT_PREFIX}${factoryId}::${k}`, JSON.stringify(val));
-            } catch (e) { }
-        });
+        if (!factoryId || !payload) return;
+        const cloned = clonePayloadSnapshot(payload) || payload;
+        memoryTenantPayloads[factoryId] = cloned;
+        idbPut('tenants', factoryId, cloned).catch(() => { });
         try {
             localStorage.setItem(`${TENANT_PREFIX}${factoryId}::__meta`, JSON.stringify({
                 initialized: !!payload.initialized,
@@ -1108,11 +1286,34 @@
         } catch (e) { }
     }
 
-    function applyPayloadToWorkingLocalStorage(payload) {
+    function setWorkingKeySafe(key, serialized) {
+        try {
+            localStorage.setItem(key, serialized);
+        } catch (e) {
+            // Reclaim space from legacy duplicate caches & snapshots and retry once
+            purgeLegacyLocalStorageBloat();
+            try {
+                const logs = readLocalAuditLogs();
+                if (logs.length > 25) saveLocalAuditLogs(logs.slice(0, 25));
+            } catch (e2) { }
+            try {
+                localStorage.setItem(key, serialized);
+            } catch (e3) {
+                console.warn('Working localStorage quota warning for', key, e3);
+            }
+        }
+    }
+
+    function applyPayloadToWorkingLocalStorage(payload, explicitFactoryId) {
+        purgeLegacyLocalStorageBloat();
+        const ownerId = explicitFactoryId || payload?.username || '';
+        if (ownerId) {
+            try { localStorage.setItem(WORKING_OWNER_KEY, ownerId); } catch (e) { }
+        }
         TENANT_KEYS.forEach(k => {
             try {
-                if (payload[k] !== undefined) {
-                    localStorage.setItem(k, JSON.stringify(payload[k]));
+                if (payload && payload[k] !== undefined) {
+                    setWorkingKeySafe(k, JSON.stringify(payload[k]));
                 } else {
                     localStorage.removeItem(k);
                 }
@@ -1121,6 +1322,7 @@
     }
 
     function clearWorkingLocalStorage() {
+        try { localStorage.removeItem(WORKING_OWNER_KEY); } catch (e) { }
         TENANT_KEYS.forEach(k => {
             try { localStorage.removeItem(k); } catch (e) { }
         });
@@ -1129,12 +1331,12 @@
     // Immediate synchronous pre-hydration in <head> before inline body <script> reads localStorage
     (function preHydrateBeforeBodyScripts() {
         try {
+            purgeLegacyLocalStorageBloat();
             const activeId = getActiveFactoryId();
             if (!activeId) {
                 clearWorkingLocalStorage();
-            } else {
-                const localPayload = readTenantLocalPayload(activeId);
-                applyPayloadToWorkingLocalStorage(localPayload);
+            } else if (localStorage.getItem(WORKING_OWNER_KEY) !== activeId) {
+                clearWorkingLocalStorage();
             }
         } catch (e) { /* Ignore storage restrictions */ }
     })();
@@ -1167,15 +1369,491 @@
         if (!out.global_settings) out.global_settings = { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 };
         if (!Array.isArray(out.tank_settings_history)) out.tank_settings_history = [];
         if (!out.custom_qc_limits) out.custom_qc_limits = {};
+        out.filter_paper_data = normalizeFilterPaperData(out.filter_paper_data);
         out.custom_tanks = ensureReferencedTanksInList(out.custom_tanks, out.liquor_transactions);
         out.initialized = Boolean(
             prevInit
             || out.liquor_transactions.length > 0
             || Object.keys(out.tank_config).length > 0
             || out.tank_settings_history.length > 0
+            || (out.filter_paper_data.items && out.filter_paper_data.items.length > 0)
+            || (out.filter_paper_data.history && out.filter_paper_data.history.length > 0)
         );
         return out;
     }
+
+    // =========================================================================
+    // FILTER PAPER STOCK & PREVENTIVE REPLACEMENT ENGINE (Multi-Machine + Multi-Brand)
+    // =========================================================================
+    function getDefaultFilterPaperData() {
+        return {
+            version: 1,
+            items: [],
+            machines: [
+                {
+                    id: 'fp_m1',
+                    name: 'เครื่องกรองที่ 1',
+                    active: true,
+                    sheetsPerChange: 40,
+                    recipe: [],
+                    lastChangedAt: null,
+                    lastRateLitersPerSheet: 0,
+                    notes: ''
+                }
+            ],
+            alerts: {
+                preventiveThresholdPct: 85,
+                fallbackRatedVolumePerChange: 0
+            },
+            history: []
+        };
+    }
+
+    function normalizeFilterPaperData(raw) {
+        const def = getDefaultFilterPaperData();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+        const items = Array.isArray(raw.items) ? raw.items.filter(Boolean).map((it, idx) => ({
+            id: String(it.id || `fp_item_${idx + 1}`).trim(),
+            brand: String(it.brand || '').trim(),
+            model: String(it.model || '').trim(),
+            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+            stockQty: Math.max(0, Number(it.stockQty) || 0),
+            minStock: Math.max(0, Number(it.minStock) || 0),
+            unitLabel: String(it.unitLabel || 'แผ่น').trim() || 'แผ่น',
+            notes: String(it.notes || '').trim(),
+            updatedAt: it.updatedAt || null
+        })) : [];
+
+        const rawMachines = Array.isArray(raw.machines) && raw.machines.length > 0 ? raw.machines : def.machines;
+        const machines = rawMachines.filter(Boolean).map((m, idx) => {
+            const recipe = Array.isArray(m.recipe)
+                ? m.recipe.filter(r => r && r.itemId && (Number(r.qty) || 0) > 0).map(r => ({
+                    itemId: String(r.itemId).trim(),
+                    qty: Math.max(1, Math.round(Number(r.qty) || 0))
+                }))
+                : [];
+            const recipeSum = recipe.reduce((s, r) => s + r.qty, 0);
+            return {
+                id: String(m.id || `fp_m${idx + 1}`).trim(),
+                name: String(m.name || `เครื่องกรองที่ ${idx + 1}`).trim() || `เครื่องกรองที่ ${idx + 1}`,
+                active: m.active !== false,
+                sheetsPerChange: Math.max(1, Math.round(Number(m.sheetsPerChange) || recipeSum || 40)),
+                recipe,
+                lastChangedAt: m.lastChangedAt || null,
+                lastRateLitersPerSheet: Math.max(0, Number(m.lastRateLitersPerSheet) || 0),
+                notes: String(m.notes || '').trim()
+            };
+        });
+
+        const rawAlerts = (raw.alerts && typeof raw.alerts === 'object') ? raw.alerts : {};
+        const alerts = {
+            preventiveThresholdPct: Math.min(100, Math.max(50, Number(rawAlerts.preventiveThresholdPct) || 85)),
+            fallbackRatedVolumePerChange: Math.max(0, Number(rawAlerts.fallbackRatedVolumePerChange) || 0)
+        };
+
+        const history = Array.isArray(raw.history) ? raw.history.filter(Boolean).map((h, idx) => {
+            const itemsUsed = Array.isArray(h.itemsUsed) ? h.itemsUsed.filter(Boolean).map(u => {
+                const qty = Math.max(0, Number(u.qty) || 0);
+                const unitPrice = Math.max(0, Number(u.unitPrice) || 0);
+                return {
+                    itemId: String(u.itemId || ''),
+                    brand: String(u.brand || ''),
+                    model: String(u.model || ''),
+                    qty,
+                    unitPrice,
+                    lineCost: Number(u.lineCost !== undefined ? u.lineCost : (qty * unitPrice)) || 0
+                };
+            }) : [];
+            const totalSheets = Math.max(0, Number(h.totalSheets !== undefined ? h.totalSheets : itemsUsed.reduce((s, u) => s + u.qty, 0)) || 0);
+            const filteredVolume = Math.max(0, Number(h.filteredVolume) || 0);
+            const totalCost = Math.max(0, Number(h.totalCost !== undefined ? h.totalCost : itemsUsed.reduce((s, u) => s + u.lineCost, 0)) || 0);
+            const rateLitersPerSheet = h.rateLitersPerSheet !== undefined
+                ? Math.max(0, Number(h.rateLitersPerSheet) || 0)
+                : (totalSheets > 0 ? filteredVolume / totalSheets : 0);
+            const costPerLiter = h.costPerLiter !== undefined
+                ? Math.max(0, Number(h.costPerLiter) || 0)
+                : (filteredVolume > 0 ? totalCost / filteredVolume : 0);
+            return {
+                id: String(h.id || `fp_cy_${idx + 1}`),
+                changedAt: h.changedAt || new Date().toISOString(),
+                prevChangedAt: h.prevChangedAt || null,
+                machineId: String(h.machineId || machines[0]?.id || 'fp_m1'),
+                machineName: String(h.machineName || 'เครื่องกรองที่ 1'),
+                itemsUsed,
+                totalSheets,
+                filteredVolume: Number(filteredVolume.toFixed(3)),
+                rateLitersPerSheet: Number(rateLitersPerSheet.toFixed(2)),
+                totalCost: Number(totalCost.toFixed(2)),
+                costPerLiter: Number(costPerLiter.toFixed(4)),
+                note: String(h.note || '').trim(),
+                operator: String(h.operator || '').trim()
+            };
+        }).sort((a, b) => (Date.parse(b.changedAt || '0') || 0) - (Date.parse(a.changedAt || '0') || 0)) : [];
+
+        return { version: 1, items, machines, alerts, history };
+    }
+
+    function parseTxEventMsForFilterPaper(tx) {
+        if (!tx) return 0;
+        const dStr = String(tx.date || '').trim();
+        const cStr = String(tx.createdAt || '').trim();
+        if (dStr.length > 10) {
+            const p = Date.parse(dStr);
+            if (!Number.isNaN(p)) return p;
+        }
+        if (dStr && cStr && cStr.slice(0, 10) === dStr) {
+            const pc = Date.parse(cStr);
+            if (!Number.isNaN(pc)) return pc;
+        }
+        if (dStr) {
+            const pd = Date.parse(`${dStr}T12:00:00`);
+            if (!Number.isNaN(pd)) return pd;
+        }
+        if (cStr) {
+            const pc = Date.parse(cStr);
+            if (!Number.isNaN(pc)) return pc;
+        }
+        return 0;
+    }
+
+    function computeFilteredVolumeForWindow(txs, startMs, endMs) {
+        if (!Array.isArray(txs) || !txs.length) return 0;
+        const hi = Number(endMs) || Date.now();
+        const lo = Number(startMs) || 0;
+        let total = 0;
+        for (const tx of txs) {
+            const tU = String(tx?.type || '').toUpperCase();
+            if (tU !== 'BLEND_IN') continue;
+            const vol = parseFloat(tx.volume ?? tx.vol ?? 0) || 0;
+            if (vol <= 0) continue;
+            const ms = parseTxEventMsForFilterPaper(tx);
+            if (ms > lo && ms <= hi) total += vol;
+        }
+        return total;
+    }
+
+    function computeFilterPaperMetrics(payload) {
+        const safePayload = payload || {};
+        const fp = normalizeFilterPaperData(safePayload.filter_paper_data);
+        const txs = Array.isArray(safePayload.liquor_transactions) ? safePayload.liquor_transactions : [];
+        const nowMs = Date.now();
+
+        const items = fp.items.map(it => {
+            const stockQty = Math.max(0, Number(it.stockQty) || 0);
+            const minStock = Math.max(0, Number(it.minStock) || 0);
+            const unitPrice = Math.max(0, Number(it.unitPrice) || 0);
+            const isLowStock = minStock > 0 && stockQty <= minStock;
+            return {
+                ...it,
+                stockQty,
+                minStock,
+                unitPrice,
+                stockValue: Number((stockQty * unitPrice).toFixed(2)),
+                isLowStock
+            };
+        });
+
+        const totalStockQty = items.reduce((s, it) => s + it.stockQty, 0);
+        const totalStockValue = items.reduce((s, it) => s + it.stockValue, 0);
+        const lowStockItems = items.filter(it => it.isLowStock);
+
+        const totalFilteredVolume = fp.history.reduce((s, h) => s + (Number(h.filteredVolume) || 0), 0);
+        const totalSheetsUsed = fp.history.reduce((s, h) => s + (Number(h.totalSheets) || 0), 0);
+        const totalCost = fp.history.reduce((s, h) => s + (Number(h.totalCost) || 0), 0);
+        const avgRateLitersPerSheet = totalSheetsUsed > 0 ? (totalFilteredVolume / totalSheetsUsed) : 0;
+        const latestRateEntry = fp.history.find(h => (Number(h.rateLitersPerSheet) || 0) > 0);
+        const latestRateLitersPerSheet = latestRateEntry ? Number(latestRateEntry.rateLitersPerSheet) : 0;
+        const costPerLiter = totalFilteredVolume > 0 ? (totalCost / totalFilteredVolume) : 0;
+
+        const activeMachines = fp.machines.filter(m => m.active !== false);
+        const activeMachineCount = Math.max(1, activeMachines.length || fp.machines.length || 1);
+        const d7Ms = nowMs - 7 * 86400000;
+        const d30Ms = nowMs - 30 * 86400000;
+        const recent7BlendAll = computeFilteredVolumeForWindow(txs, d7Ms, nowMs);
+        const recent30BlendAll = recent7BlendAll > 0 ? recent7BlendAll : computeFilteredVolumeForWindow(txs, d30Ms, nowMs);
+        const allBlendAll = recent30BlendAll > 0 ? recent30BlendAll : computeFilteredVolumeForWindow(txs, 0, nowMs);
+
+        const warnPct = fp.alerts.preventiveThresholdPct || 85;
+        const machines = fp.machines.map(m => {
+            const lastCycle = fp.history.find(h => h.machineId === m.id) || null;
+            const prevIso = m.lastChangedAt || lastCycle?.changedAt || null;
+            const prevMs = prevIso ? (Date.parse(prevIso) || 0) : 0;
+            const rawWindowVol = prevMs > 0
+                ? computeFilteredVolumeForWindow(txs, prevMs, nowMs)
+                : allBlendAll;
+            const volumeSinceLastChange = m.active !== false
+                ? Number((rawWindowVol / activeMachineCount).toFixed(2))
+                : 0;
+            const benchmarkRate = m.lastRateLitersPerSheet > 0
+                ? m.lastRateLitersPerSheet
+                : (lastCycle && lastCycle.rateLitersPerSheet > 0
+                    ? lastCycle.rateLitersPerSheet
+                    : (avgRateLitersPerSheet > 0 ? avgRateLitersPerSheet : 0));
+            const targetCycleVolume = benchmarkRate > 0
+                ? Number((benchmarkRate * m.sheetsPerChange).toFixed(2))
+                : (fp.alerts.fallbackRatedVolumePerChange > 0 ? fp.alerts.fallbackRatedVolumePerChange : 0);
+            const usagePct = (m.active !== false && targetCycleVolume > 0)
+                ? Number(((volumeSinceLastChange / targetCycleVolume) * 100).toFixed(1))
+                : 0;
+            let preventiveStatus = 'ok';
+            if (m.active !== false && targetCycleVolume > 0) {
+                if (usagePct >= 100) preventiveStatus = 'due';
+                else if (usagePct >= warnPct) preventiveStatus = 'warn';
+            }
+            const remainingRatedVolume = targetCycleVolume > 0
+                ? Number(Math.max(0, targetCycleVolume - volumeSinceLastChange).toFixed(1))
+                : 0;
+            return {
+                ...m,
+                lastCycle,
+                prevChangedAt: prevIso,
+                volumeSinceLastChange,
+                benchmarkRate: Number(benchmarkRate.toFixed(2)),
+                targetCycleVolume,
+                remainingRatedVolume,
+                usagePct,
+                preventiveStatus
+            };
+        });
+
+        const preventiveDueMachines = machines.filter(m => m.active !== false && (m.preventiveStatus === 'warn' || m.preventiveStatus === 'due'));
+        return {
+            data: fp,
+            items,
+            machines,
+            activeMachineCount,
+            history: fp.history,
+            totalStockQty: Number(totalStockQty.toFixed(0)),
+            totalStockValue: Number(totalStockValue.toFixed(2)),
+            lowStockItems,
+            lowStockCount: lowStockItems.length,
+            preventiveDueMachines,
+            preventiveDueCount: preventiveDueMachines.length,
+            latestRateLitersPerSheet: Number(latestRateLitersPerSheet.toFixed(2)),
+            avgRateLitersPerSheet: Number(avgRateLitersPerSheet.toFixed(2)),
+            totalFilteredVolume: Number(totalFilteredVolume.toFixed(2)),
+            totalSheetsUsed,
+            totalCost: Number(totalCost.toFixed(2)),
+            costPerLiter: Number(costPerLiter.toFixed(4)),
+            alertCount: lowStockItems.length + preventiveDueMachines.length
+        };
+    }
+
+    async function persistFilterPaperMutation(nextData, logAction, actionLabel, summaryText) {
+        const factoryId = getActiveFactoryId();
+        if (!factoryId) return null;
+        const normalized = normalizeFilterPaperData(nextData);
+        const beforePayload = clonePayloadSnapshot(readTenantLocalPayload(factoryId));
+        try { localStorage.setItem('filter_paper_data', JSON.stringify(normalized)); } catch (e) { }
+        const afterPayload = readWorkingPayload(factoryId);
+        afterPayload.filter_paper_data = normalized;
+        afterPayload.initialized = true;
+        afterPayload.updatedAt = new Date().toISOString();
+        writeTenantLocalPayload(factoryId, afterPayload);
+        applyPayloadToWorkingLocalStorage(afterPayload, factoryId);
+
+        if (logAction) {
+            await writeAuditLog(logAction, factoryId, {
+                category: 'data',
+                actionLabel: actionLabel || 'อัปเดตข้อมูลกระดาษกรอง',
+                summaryText: summaryText || 'บันทึกข้อมูลกระดาษกรอง',
+                beforePayload,
+                afterPayload,
+                canRollback: true
+            });
+        }
+        saveFactoryToCloudNow(factoryId, afterPayload);
+        triggerHostPageReload();
+        refreshMobileShellData();
+        refreshFilterPaperBadges();
+        return computeFilterPaperMetrics(afterPayload);
+    }
+
+    const StockMSFilterPaperEngine = {
+        getDefault: getDefaultFilterPaperData,
+        normalize: normalizeFilterPaperData,
+        computeMetrics: (explicitPayload) => {
+            if (explicitPayload) return computeFilterPaperMetrics(explicitPayload);
+            const fId = getActiveFactoryId();
+            return computeFilterPaperMetrics(fId ? readWorkingPayload(fId) : {});
+        },
+        upsertItem: async (itemInput) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงานที่ใช้งาน');
+            const fp = normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+            const brand = String(itemInput?.brand || '').trim();
+            const model = String(itemInput?.model || '').trim();
+            if (!brand || !model) throw new Error('กรุณาระบุยี่ห้อและรุ่นกระดาษกรอง');
+            const unitPrice = Math.max(0, Number(itemInput.unitPrice) || 0);
+            const stockQty = Math.max(0, Math.round(Number(itemInput.stockQty) || 0));
+            const minStock = Math.max(0, Math.round(Number(itemInput.minStock) || 0));
+            const notes = String(itemInput.notes || '').trim();
+            const itemId = String(itemInput.id || `fp_item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).trim();
+            const idx = fp.items.findIndex(x => x.id === itemId);
+            const rec = { id: itemId, brand, model, unitPrice, stockQty, minStock, unitLabel: 'แผ่น', notes, updatedAt: new Date().toISOString() };
+            if (idx >= 0) fp.items[idx] = rec;
+            else fp.items.push(rec);
+            return await persistFilterPaperMutation(fp, 'FILTER_PAPER_STOCK_SAVE', 'บันทึกสต็อกกระดาษกรอง', `${idx >= 0 ? 'แก้ไข' : 'เพิ่ม'}กระดาษกรอง ${brand} รุ่น ${model} (คงเหลือ ${stockQty.toLocaleString()} แผ่น, ราคา ${unitPrice.toLocaleString()} บ./แผ่น)`);
+        },
+        adjustStock: async (itemId, addQty, note) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงาน');
+            const fp = normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+            const it = fp.items.find(x => x.id === itemId);
+            if (!it) throw new Error('ไม่พบรายการกระดาษกรอง');
+            const qty = Number(addQty) || 0;
+            if (!qty) throw new Error('กรุณาระบุจำนวนรับเข้าสต็อก');
+            const nextQty = Math.round(it.stockQty + qty);
+            if (nextQty < 0) throw new Error(`สต็อกคงเหลือไม่เพียงพอ (${it.stockQty} แผ่น)`);
+            it.stockQty = nextQty;
+            it.updatedAt = new Date().toISOString();
+            if (note) it.notes = String(note).trim();
+            return await persistFilterPaperMutation(fp, 'FILTER_PAPER_STOCK_ADJUST', 'ปรับยอดสต็อกกระดาษกรอง', `${qty > 0 ? 'รับเข้า' : 'ปรับลด'} ${it.brand} ${it.model} ${Math.abs(qty).toLocaleString()} แผ่น (คงเหลือ ${nextQty.toLocaleString()} แผ่น)`);
+        },
+        deleteItem: async (itemId) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงาน');
+            const fp = normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+            const target = fp.items.find(x => x.id === itemId);
+            if (!target) return null;
+            fp.items = fp.items.filter(x => x.id !== itemId);
+            fp.machines.forEach(m => {
+                m.recipe = (m.recipe || []).filter(r => r.itemId !== itemId);
+            });
+            return await persistFilterPaperMutation(fp, 'FILTER_PAPER_STOCK_DELETE', 'ลบรายการกระดาษกรอง', `ลบกระดาษกรอง ${target.brand} รุ่น ${target.model}`);
+        },
+        saveSettings: async (nextMachines, nextAlerts) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงาน');
+            const fp = normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+            if (Array.isArray(nextMachines) && nextMachines.length > 0) {
+                const prevMap = new Map(fp.machines.map(m => [m.id, m]));
+                fp.machines = nextMachines.map((m, idx) => {
+                    const prev = prevMap.get(m.id);
+                    return {
+                        id: String(m.id || `fp_m${idx + 1}`).trim(),
+                        name: String(m.name || `เครื่องกรองที่ ${idx + 1}`).trim(),
+                        active: m.active !== false,
+                        sheetsPerChange: Math.max(1, Math.round(Number(m.sheetsPerChange) || 40)),
+                        recipe: Array.isArray(m.recipe) ? m.recipe.filter(r => r && r.itemId && Number(r.qty) > 0).map(r => ({ itemId: String(r.itemId), qty: Math.round(Number(r.qty)) })) : [],
+                        lastChangedAt: prev?.lastChangedAt ?? m.lastChangedAt ?? null,
+                        lastRateLitersPerSheet: prev?.lastRateLitersPerSheet ?? Number(m.lastRateLitersPerSheet) ?? 0,
+                        notes: String(m.notes || '').trim()
+                    };
+                });
+            }
+            if (nextAlerts && typeof nextAlerts === 'object') {
+                fp.alerts = {
+                    preventiveThresholdPct: Math.min(100, Math.max(50, Number(nextAlerts.preventiveThresholdPct) || 85)),
+                    fallbackRatedVolumePerChange: Math.max(0, Number(nextAlerts.fallbackRatedVolumePerChange) || 0)
+                };
+            }
+            return await persistFilterPaperMutation(fp, 'FILTER_PAPER_SETTINGS', 'ตั้งค่าเครื่องกรอง & เกณฑ์แจ้งเตือน', `อัปเดตตั้งค่าเครื่องกรอง ${fp.machines.filter(m => m.active !== false).length} เครื่อง (แจ้งเตือนล่วงหน้า ${fp.alerts.preventiveThresholdPct}%)`);
+        },
+        replaceCycle: async ({ machineId, changedAt, filteredVolume, itemsUsed, note }) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงาน');
+            const payload = readWorkingPayload(fId);
+            const fp = normalizeFilterPaperData(payload.filter_paper_data);
+            const machine = fp.machines.find(m => m.id === machineId) || fp.machines[0];
+            if (!machine) throw new Error('ไม่พบข้อมูลเครื่องกรอง');
+            const vol = Math.max(0, Number(filteredVolume) || 0);
+            if (!Array.isArray(itemsUsed) || itemsUsed.length === 0) throw new Error('กรุณาเลือกกระดาษกรองอย่างน้อย 1 รุ่น');
+
+            const aggregatedBySku = {};
+            for (const row of itemsUsed) {
+                const qty = Math.round(Number(row.qty) || 0);
+                if (!row.itemId || qty <= 0) continue;
+                aggregatedBySku[row.itemId] = (aggregatedBySku[row.itemId] || 0) + qty;
+            }
+            const skuIds = Object.keys(aggregatedBySku);
+            if (!skuIds.length) throw new Error('จำนวนแผ่นที่เปลี่ยนต้องมากกว่า 0 แผ่น');
+
+            const resolvedRows = [];
+            let totalSheets = 0;
+            let totalCost = 0;
+            for (const itemId of skuIds) {
+                const sku = fp.items.find(x => x.id === itemId);
+                if (!sku) throw new Error('ไม่พบรหัสกระดาษกรองในสต็อก กรุณาเพิ่มสต็อกก่อนเปลี่ยน');
+                const needQty = aggregatedBySku[itemId];
+                if (sku.stockQty < needQty) {
+                    throw new Error(`สต็อก "${sku.brand} ${sku.model}" คงเหลือ ${sku.stockQty.toLocaleString()} แผ่น ไม่พอตัดใช้ ${needQty.toLocaleString()} แผ่น`);
+                }
+                const lineCost = Number((needQty * sku.unitPrice).toFixed(2));
+                resolvedRows.push({
+                    itemId: sku.id,
+                    brand: sku.brand,
+                    model: sku.model,
+                    qty: needQty,
+                    unitPrice: sku.unitPrice,
+                    lineCost
+                });
+                totalSheets += needQty;
+                totalCost += lineCost;
+            }
+
+            // Atomic stock deduction
+            resolvedRows.forEach(r => {
+                const sku = fp.items.find(x => x.id === r.itemId);
+                if (sku) {
+                    sku.stockQty = Math.max(0, sku.stockQty - r.qty);
+                    sku.updatedAt = new Date().toISOString();
+                }
+            });
+
+            const prevRate = Number(machine.lastRateLitersPerSheet) || 0;
+            const prevChangedAt = machine.lastChangedAt || null;
+            const changedIso = changedAt ? new Date(changedAt).toISOString() : new Date().toISOString();
+            const rateLitersPerSheet = totalSheets > 0 ? Number((vol / totalSheets).toFixed(2)) : 0;
+            const costPerLiter = vol > 0 ? Number((totalCost / vol).toFixed(4)) : 0;
+            const session = getSession();
+
+            const record = {
+                id: `fp_cy_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                changedAt: changedIso,
+                prevChangedAt,
+                machineId: machine.id,
+                machineName: machine.name,
+                itemsUsed: resolvedRows,
+                totalSheets,
+                filteredVolume: Number(vol.toFixed(2)),
+                rateLitersPerSheet,
+                totalCost: Number(totalCost.toFixed(2)),
+                costPerLiter,
+                note: String(note || '').trim(),
+                operator: session ? session.username : fId
+            };
+            machine.lastChangedAt = changedIso;
+            if (rateLitersPerSheet > 0) machine.lastRateLitersPerSheet = rateLitersPerSheet;
+            fp.history.unshift(record);
+
+            const skuSummary = resolvedRows.map(r => `${r.brand} ${r.model} x${r.qty}`).join(' + ');
+            const metrics = await persistFilterPaperMutation(
+                fp,
+                'FILTER_PAPER_CHANGE',
+                'เปลี่ยนกระดาษกรอง & ตัดสต็อก',
+                `${machine.name}: ใช้ ${totalSheets} แผ่น (${skuSummary}) • กรอง ${vol.toLocaleString()} L • อัตรา ${rateLitersPerSheet.toLocaleString()} L/แผ่น`
+            );
+            const rateDeltaPct = prevRate > 0 ? Number((((rateLitersPerSheet - prevRate) / prevRate) * 100).toFixed(1)) : null;
+            return { record, metrics, prevRate, rateDeltaPct };
+        },
+        deleteCycle: async (cycleId) => {
+            const fId = getActiveFactoryId();
+            if (!fId) throw new Error('ไม่พบรหัสโรงงาน');
+            const fp = normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+            const target = fp.history.find(h => h.id === cycleId);
+            if (!target) return null;
+            fp.history = fp.history.filter(h => h.id !== cycleId);
+            const m = fp.machines.find(x => x.id === target.machineId);
+            if (m) {
+                const latestForM = fp.history.find(h => h.machineId === m.id) || null;
+                m.lastChangedAt = latestForM ? latestForM.changedAt : null;
+                m.lastRateLitersPerSheet = latestForM ? latestForM.rateLitersPerSheet : 0;
+            }
+            return await persistFilterPaperMutation(fp, 'FILTER_PAPER_CYCLE_DELETE', 'ลบบันทึกเปลี่ยนกระดาษกรอง', `ลบรอบเปลี่ยน ${target.machineName} (${target.totalSheets} แผ่น)`);
+        }
+    };
+    window.StockMSFilterPaper = StockMSFilterPaperEngine;
 
     // Unified Calculation Engine (used by Mobile Hero Card + Admin Multi-Factory Comparison + Recommendations)
     function computeFactoryAnalytics(payload) {
@@ -1356,6 +2034,7 @@
         const coverageDays = pack30d > 0 ? Math.round(totalVol / (pack30d / 30)) : null;
         let pendingQc24hCount = 0;
         try { pendingQc24hCount = computePendingQcReminders(payload).overdueTotal || 0; } catch (e) { }
+        const fpStats = computeFilterPaperMetrics(payload);
 
         return {
             username: payload.username,
@@ -1403,7 +2082,13 @@
             packTotal: Math.round(packTotal),
             daysLeft70,
             coverageDays,
-            pendingQc24hCount
+            pendingQc24hCount,
+            filterPaperRateLatest: fpStats.latestRateLitersPerSheet,
+            filterPaperRateAvg: fpStats.avgRateLitersPerSheet,
+            filterPaperStockTotal: fpStats.totalStockQty,
+            filterPaperLowStockCount: fpStats.lowStockCount,
+            filterPaperPreventiveDueCount: fpStats.preventiveDueCount,
+            filterPaperCostPerLiter: fpStats.costPerLiter
         };
     }
 
@@ -1583,6 +2268,29 @@
             text: `11) โครงสร้างพอร์ตดีกรี & ความสดใหม่ข้อมูล: สัดส่วน 70° (${pct70Mix.toFixed(1)}%) • 40° (${pct40Mix.toFixed(1)}%) • ดีกรีต่ำ 35°/30°/28° (${pctLowMix.toFixed(1)}%) | ${staleWarn ? `ข้อมูลไม่อัปเดตมาแล้ว ${staleDays} วัน ควรติดตามฝ่ายคลังลงบัญชีประจำวัน` : `ข้อมูลล่าสุดอัปเดตปกติ (${staleDays !== null ? (staleDays === 0 ? 'วันนี้' : `${staleDays} วันที่แล้ว`) : 'ล่าสุด'})`}`
         });
 
+        const fpRate = Number(analytics.filterPaperRateAvg || analytics.filterPaperRateLatest || 0);
+        const fpStock = Number(analytics.filterPaperStockTotal || 0);
+        const fpLow = Number(analytics.filterPaperLowStockCount || 0);
+        const fpDue = Number(analytics.filterPaperPreventiveDueCount || 0);
+        const fpCostL = Number(analytics.filterPaperCostPerLiter || 0);
+        let fpLvl = 'info';
+        if (fpDue > 0 || fpLow > 0) {
+            fpLvl = fpLow > 0 ? 'critical' : 'warn';
+            if (fpLow > 0 && riskLevel !== 'critical') riskLevel = 'watch';
+        } else if (fpRate > 0) {
+            fpLvl = 'ok';
+        }
+        const fpAlerts = [];
+        if (fpLow > 0) fpAlerts.push(`สต็อกถึงเกณฑ์แจ้งเตือน ${fpLow} รุ่น`);
+        if (fpDue > 0) fpAlerts.push(`ถึงรอบเปลี่ยนกระดาษกรอง ${fpDue} เครื่อง`);
+        fleetItems.push({
+            category: 'fleet',
+            level: fpLvl,
+            text: fpRate > 0
+                ? `12) ประสิทธิภาพกระดาษกรองหลังปรุง: อัตราการใช้เฉลี่ย ${fpRate.toLocaleString(undefined, { maximumFractionDigits: 2 })} L/แผ่น (ล่าสุด ${(Number(analytics.filterPaperRateLatest) || fpRate).toLocaleString(undefined, { maximumFractionDigits: 2 })} L/แผ่น • ต้นทุน ${fpCostL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} บ./L) • คงคลังรวม ${fpStock.toLocaleString()} แผ่น${fpAlerts.length ? ' ⚠️ ' + fpAlerts.join(' และ ') : ' (ปกติ)'}`
+                : `12) ประสิทธิภาพกระดาษกรองหลังปรุง: คงคลัง ${fpStock.toLocaleString()} แผ่น • ${fpAlerts.length ? '⚠️ ' + fpAlerts.join(' และ ') : 'ยังไม่มีประวัติรอบเปลี่ยน (เปิดเมนู "กระดาษกรอง" เพื่อบันทึกสต็อกและรอบเปลี่ยน)'}`
+        });
+
         categories.push(
             { id: 'policy', label: 'นโยบายสต็อก & พื้นที่คลัง', icon: 'fa-warehouse', badgeCls: 'bg-blue-50 text-blue-700 border-blue-200', items: policyItems },
             { id: 'production', label: 'การผลิต ยอดบรรจุ & อันดับ Top-N', icon: 'fa-industry', badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200', items: productionItems },
@@ -1635,9 +2343,75 @@
         }
     }
 
+    async function readOfflineFallbackPayload(factoryId) {
+        const idbPayload = await idbGet('tenants', factoryId);
+        const memOrWorking = readTenantLocalPayload(factoryId);
+        if (idbPayload && (!memOrWorking.initialized || (idbPayload.liquor_transactions?.length || 0) >= (memOrWorking.liquor_transactions?.length || 0))) {
+            idbPayload.custom_tanks = ensureReferencedTanksInList(idbPayload.custom_tanks, idbPayload.liquor_transactions);
+            memoryTenantPayloads[factoryId] = clonePayloadSnapshot(idbPayload) || idbPayload;
+            return idbPayload;
+        }
+        return memOrWorking;
+    }
+
+    async function fetchLiveFactoryChunksDirect(docRef, docData) {
+        const chunksCol = docRef.collection('chunks');
+        const getChunkSnap = async (docId) => {
+            try { return await chunksCol.doc(docId).get({ source: 'server' }); }
+            catch (e) {
+                try { return await chunksCol.doc(docId).get(); } catch (e2) { return null; }
+            }
+        };
+
+        const hintCount = Number(docData?.summary?.liveChunkCount)
+            || Math.ceil((Number(docData?.summary?.txCount) || 0) / TX_CHUNK_SIZE)
+            || 1;
+        const expectedCount = Math.max(1, Math.min(200, hintCount));
+
+        const chunkDocs = await Promise.all(
+            Array.from({ length: expectedCount }, (_, i) => getChunkSnap(`chunk_${i}`))
+        );
+        const ordered = [];
+        chunkDocs.forEach((s, i) => {
+            if (s && s.exists) {
+                const cd = s.data() || {};
+                ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+            }
+        });
+
+        // Probe forward only if extra live chunks exist beyond hint (stopped at first missing chunk_N)
+        for (let i = expectedCount; i < expectedCount + 20; i++) {
+            const extraSnap = await getChunkSnap(`chunk_${i}`);
+            if (!extraSnap || !extraSnap.exists) break;
+            const cd = extraSnap.data() || {};
+            ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+        }
+
+        let txs = ordered
+            .sort((a, b) => a.idx - b.idx)
+            .reduce((acc, c) => acc.concat(c.txs), []);
+
+        // Safety fallback: range-query ONLY chunk_* IDs (never touches snap_* rollback chunks)
+        if (txs.length === 0 && Number(docData?.summary?.txCount) > 0 && typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) {
+            try {
+                const docId = firebase.firestore.FieldPath.documentId();
+                let qSnap;
+                try { qSnap = await chunksCol.where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get({ source: 'server' }); }
+                catch (e) { qSnap = await chunksCol.where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get(); }
+                const fallbackParts = [];
+                qSnap.forEach(c => {
+                    const cd = c.data() || {};
+                    fallbackParts.push({ idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+                });
+                txs = fallbackParts.sort((a, b) => a.idx - b.idx).reduce((acc, c) => acc.concat(c.txs), []);
+            } catch (e) { }
+        }
+        return txs;
+    }
+
     async function loadFactoryFromCloud(factoryId) {
         if (!fbDb || !fbAuth || !fbAuth.currentUser) {
-            return readTenantLocalPayload(factoryId);
+            return await readOfflineFallbackPayload(factoryId);
         }
         try {
             cloudStatus = 'syncing';
@@ -1649,18 +2423,10 @@
             if (!snap.exists) {
                 cloudStatus = 'online';
                 updateCloudBadgeUI();
-                return readTenantLocalPayload(factoryId);
+                return await readOfflineFallbackPayload(factoryId);
             }
             const docData = snap.data() || {};
-            let chunksSnap;
-            try { chunksSnap = await docRef.collection('chunks').orderBy('chunkIndex').get({ source: 'server' }); }
-            catch (cErr) { chunksSnap = await docRef.collection('chunks').orderBy('chunkIndex').get(); }
-            let txs = [];
-            chunksSnap.forEach(c => {
-                if (c.id.startsWith('snap_')) return;
-                const cd = c.data();
-                if (Array.isArray(cd.transactions)) txs = txs.concat(cd.transactions);
-            });
+            let txs = await fetchLiveFactoryChunksDirect(docRef, docData);
             // Legacy fallback if older doc stored inline transactions array
             if (txs.length === 0 && Array.isArray(docData.transactions)) {
                 txs = docData.transactions;
@@ -1682,6 +2448,10 @@
                 txs
             );
 
+            const rawPlanning = (docData.planningData && typeof docData.planningData === 'object') ? { ...docData.planningData } : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
+            const cloudFilterPaper = normalizeFilterPaperData(rawPlanning.filterPaper);
+            delete rawPlanning.filterPaper;
+
             const cloudPayload = {
                 username: factoryId,
                 factoryName: docData.factoryName || factoryId,
@@ -1690,15 +2460,16 @@
                 liquor_transactions: txs,
                 tank_config: docData.tankConfig || {},
                 active_tanks: docData.activeTanks || { high: null, deg40: null, nextHigh: null, next40: null },
-                planning_data: docData.planningData || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
+                planning_data: rawPlanning,
                 custom_tanks: mergedCustomTanks,
                 custom_buildings: docData.customBuildings || JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
                 global_settings: docData.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
                 tank_settings_history: Array.isArray(docData.tankSettingsHistory) ? docData.tankSettingsHistory : [],
-                custom_qc_limits: docData.customQCLimits || {}
+                custom_qc_limits: docData.customQCLimits || {},
+                filter_paper_data: cloudFilterPaper
             };
 
-            const localPayload = readTenantLocalPayload(factoryId);
+            const localPayload = await readOfflineFallbackPayload(factoryId);
             const cloudTs = Date.parse(cloudPayload.updatedAt || '0') || 0;
             const localTs = Date.parse(localPayload.updatedAt || '0') || 0;
 
@@ -1724,17 +2495,11 @@
             cloudStatus = 'offline';
             cloudStatusNote = 'ใช้ข้อมูลแคชภายในเครื่อง (Offline Cache)';
             updateCloudBadgeUI();
-            return readTenantLocalPayload(factoryId);
+            return await readOfflineFallbackPayload(factoryId);
         }
     }
 
-    async function saveFactoryToCloudNow(factoryId, explicitPayload) {
-        if (!factoryId) return false;
-        const payload = explicitPayload || readWorkingPayload(factoryId);
-        payload.updatedAt = new Date().toISOString();
-        const session = getSession();
-        writeTenantLocalPayload(factoryId, payload);
-
+    async function saveFactoryToCloudNowImpl(factoryId, payload) {
         if (!fbDb || !fbAuth || !fbAuth.currentUser) {
             cloudStatus = 'offline';
             cloudStatusNote = 'บันทึกในแคชเครื่อง (รอซิงค์ออนไลน์)';
@@ -1745,11 +2510,20 @@
         try {
             cloudStatus = 'syncing';
             updateCloudBadgeUI();
+            const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
+            const chunkCount = Math.max(1, Math.ceil(txs.length / TX_CHUNK_SIZE));
             const summary = computeFactoryAnalytics(payload);
+            summary.liveChunkCount = chunkCount;
+
             const docRef = fbDb.collection('factories').doc(factoryId);
             const safeFactoryName = String(payload.factoryName || factoryId).trim().slice(0, 120) || factoryId;
+            const session = getSession();
             const safeUpdatedBy = String(session ? session.username : factoryId).trim().slice(0, 64) || factoryId;
             const plainObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+            const planningForCloud = {
+                ...plainObj(payload.planning_data),
+                filterPaper: normalizeFilterPaperData(payload.filter_paper_data)
+            };
             const factoryWriteData = {
                 username: factoryId,
                 factoryName: safeFactoryName,
@@ -1759,7 +2533,7 @@
                 summary,
                 tankConfig: plainObj(payload.tank_config),
                 activeTanks: (payload.active_tanks && typeof payload.active_tanks === 'object') ? payload.active_tanks : {},
-                planningData: plainObj(payload.planning_data),
+                planningData: planningForCloud,
                 customTanks: Array.isArray(payload.custom_tanks) ? payload.custom_tanks : UNIFIED_DEFAULT_TANKS,
                 customBuildings: plainObj(payload.custom_buildings || UNIFIED_DEFAULT_BUILDINGS),
                 globalSettings: plainObj(payload.global_settings),
@@ -1778,27 +2552,25 @@
                 }
             }
 
-            // Chunk transactions so Firestore 1 MiB document cap is never reached
-            const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
-            const chunkCount = Math.max(1, Math.ceil(txs.length / TX_CHUNK_SIZE));
-            for (let i = 0; i < chunkCount; i++) {
+            // Write live chunk_0..chunk_{N-1} in parallel (never scans snap_* rollback chunks)
+            const chunksCol = docRef.collection('chunks');
+            await Promise.all(Array.from({ length: chunkCount }, (_, i) => {
                 const slice = txs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE);
-                await docRef.collection('chunks').doc(`chunk_${i}`).set({
+                return chunksCol.doc(`chunk_${i}`).set({
                     chunkIndex: i,
                     transactions: slice,
                     updatedAt: payload.updatedAt
                 });
+            }));
+
+            // Remove stale extra live chunks forward until first missing chunk_N
+            for (let i = chunkCount; i < chunkCount + 25; i++) {
+                try {
+                    const staleSnap = await chunksCol.doc(`chunk_${i}`).get();
+                    if (!staleSnap.exists) break;
+                    await staleSnap.ref.delete();
+                } catch (e) { break; }
             }
-            // Remove stale extra live chunks only (preserve snap_* rollback snapshot chunks)
-            const existingChunks = await docRef.collection('chunks').get();
-            const deletePromises = [];
-            existingChunks.forEach(doc => {
-                const idx = doc.data()?.chunkIndex;
-                if (doc.id.startsWith('chunk_') && typeof idx === 'number' && idx >= chunkCount) {
-                    deletePromises.push(doc.ref.delete());
-                }
-            });
-            if (deletePromises.length) await Promise.all(deletePromises);
 
             lastSnapshotSyncAt = new Date().toISOString();
             cloudStatus = 'online';
@@ -1814,6 +2586,21 @@
         }
     }
 
+    function saveFactoryToCloudNow(factoryId, explicitPayload) {
+        if (!factoryId) return Promise.resolve(false);
+        const payload = clonePayloadSnapshot(explicitPayload || readWorkingPayload(factoryId)) || (explicitPayload || readWorkingPayload(factoryId));
+        payload.updatedAt = new Date().toISOString();
+        writeTenantLocalPayload(factoryId, payload);
+
+        const nextGen = (saveGenerationByFactory[factoryId] || 0) + 1;
+        saveGenerationByFactory[factoryId] = nextGen;
+        const prevQueue = saveQueueByFactory[factoryId] || Promise.resolve(true);
+
+        const nextPromise = prevQueue.catch(() => false).then(() => saveFactoryToCloudNowImpl(factoryId, payload));
+        saveQueueByFactory[factoryId] = nextPromise;
+        return nextPromise;
+    }
+
     function scheduleCloudSync() {
         const factoryId = getActiveFactoryId();
         if (!factoryId) return;
@@ -1821,6 +2608,7 @@
         payload.initialized = true; // Any active save implies initialized factory workspace
         payload.updatedAt = new Date().toISOString();
         writeTenantLocalPayload(factoryId, payload);
+        try { localStorage.setItem(WORKING_OWNER_KEY, factoryId); } catch (e) { }
 
         cloudStatus = 'syncing';
         cloudStatusNote = 'กำลังซิงค์ Snapshot ลงฐานข้อมูล...';
@@ -1828,6 +2616,7 @@
 
         if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
         cloudSyncTimer = setTimeout(() => {
+            cloudSyncTimer = null;
             saveFactoryToCloudNow(factoryId, readTenantLocalPayload(factoryId));
             refreshMobileShellData();
         }, 120);
@@ -1849,7 +2638,7 @@
             // Only pull if updated externally (e.g. another tab/device) and newer
             if (Date.parse(d.updatedAt || '0') > Date.parse(localMeta.updatedAt || '0') + 1500) {
                 const fresh = await loadFactoryFromCloud(factoryId);
-                applyPayloadToWorkingLocalStorage(fresh);
+                applyPayloadToWorkingLocalStorage(fresh, factoryId);
                 if (fresh && fresh.initialized) closeModal('firstTimeSetupModal');
                 triggerHostPageReload();
                 refreshMobileShellData();
@@ -1889,6 +2678,7 @@
         if (JSON.stringify(prevPayload.planning_data || {}) !== JSON.stringify(nextPayload.planning_data || {})) settingDiffs.push('แผนผลิต');
         if (JSON.stringify(prevPayload.active_tanks || {}) !== JSON.stringify(nextPayload.active_tanks || {})) settingDiffs.push('ถังใช้งานหลัก');
         if (JSON.stringify(prevPayload.custom_qc_limits || {}) !== JSON.stringify(nextPayload.custom_qc_limits || {})) settingDiffs.push('เกณฑ์ QC');
+        if (JSON.stringify(prevPayload.filter_paper_data || {}) !== JSON.stringify(nextPayload.filter_paper_data || {})) settingDiffs.push('กระดาษกรอง');
 
         let action = 'DATA_UPDATE';
         let category = 'data';
@@ -1947,7 +2737,7 @@
             parts.push(`แก้ไขข้อมูล ${modifiedTxs.length} รายการ (ถัง ${modifiedTxs[0].tankId || '-'})`);
         } else if (addedTxs.length > 0 || removedTxs.length > 0 || modifiedTxs.length > 0) {
             category = 'tx';
-            action = 'TX_RECONCILE_OR_BULK';
+            action = 'TX_BULK_UPDATE';
             actionLabel = 'ปรับปรุง/รับ-จ่ายรายการคลัง';
             parts.push(`เพิ่ม ${addedTxs.length}, ลบ ${removedTxs.length}, แก้ไข ${modifiedTxs.length} รายการ`);
         } else if (settingDiffs.length > 0) {
@@ -2225,22 +3015,25 @@
         const keptLogs = allLogs.filter(l => !delIds.has(l.id));
         saveLocalAuditLogs(keptLogs);
 
-        const snapMap = readLocalSnapshotsMap();
-        matches.forEach(m => { delete snapMap[m.id]; });
-        try { localStorage.setItem(LOCAL_SNAPSHOTS_KEY, JSON.stringify(snapMap)); } catch (e) { }
+        matches.forEach(m => {
+            delete memorySnapshotsMap[m.id];
+            idbDelete('snapshots', m.id).catch(() => { });
+        });
+        try { localStorage.removeItem(LOCAL_SNAPSHOTS_KEY); } catch (e) { }
 
         if (fbDb && fbAuth?.currentUser) {
+            const docIdField = (typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) ? firebase.firestore.FieldPath.documentId() : null;
             for (const m of matches) {
                 try { await fbDb.collection('auditLogs').doc(m.id).delete(); } catch (e) { }
                 if (m.target && m.target !== 'admin') {
                     try {
-                        const chunks = await fbDb.collection('factories').doc(m.target).collection('chunks').get();
-                        const p1 = `snap_${m.id}_b_`;
-                        const p2 = `snap_${m.id}_a_`;
+                        const prefix = `snap_${m.id}_`;
+                        const chunksCol = fbDb.collection('factories').doc(m.target).collection('chunks');
                         const ops = [];
-                        chunks.forEach(doc => {
-                            if (doc.id.startsWith(p1) || doc.id.startsWith(p2)) ops.push(doc.ref.delete());
-                        });
+                        if (docIdField) {
+                            const qSnap = await chunksCol.where(docIdField, '>=', prefix).where(docIdField, '<', prefix + '\uf8ff').get();
+                            qSnap.forEach(doc => ops.push(doc.ref.delete()));
+                        }
                         if (ops.length) await Promise.all(ops);
                     } catch (e) { }
                 }
@@ -2290,7 +3083,7 @@
         clearWorkingLocalStorage();
 
         const payload = await loadFactoryFromCloud(factoryId);
-        applyPayloadToWorkingLocalStorage(payload);
+        applyPayloadToWorkingLocalStorage(payload, factoryId);
         writeTenantLocalPayload(factoryId, payload);
 
         if (typeof window.updateBuildingDropdowns === 'function') {
@@ -2307,8 +3100,12 @@
         refreshMobileShellData();
         refreshQcPendingReminders();
 
-        // First-Time Setup Check (Only prompt factory users when uninitialized; admin can click Setup if desired)
-        if (!payload.initialized && session.role === 'factory') {
+        // First-Time Setup Check (Only prompt factory users when truly uninitialized & empty; admin can click Setup if desired)
+        const hasAnyData = Boolean(
+            payload.initialized
+            || (Array.isArray(payload.liquor_transactions) && payload.liquor_transactions.length > 0)
+        );
+        if (!hasAnyData && session.role === 'factory') {
             openFirstTimeSetupModal(payload);
         } else {
             closeModal('firstTimeSetupModal');
@@ -2330,8 +3127,7 @@
                 if (!prevPayload) return;
                 const nextPayload = clonePayloadSnapshot(readTenantLocalPayload(fId));
                 await recordWorkspaceChangeLog(fId, prevPayload, nextPayload);
-                await saveFactoryToCloudNow(fId, nextPayload);
-            }, 60);
+            }, 90);
         };
 
         if (!window.__stockmsUnloadSyncBound) {
@@ -2357,11 +3153,13 @@
         if (typeof window.saveData === 'function' && !window.saveData.__stockmsWrapped) {
             const origSaveData = window.saveData;
             const wrapped = function () {
+                purgeLegacyLocalStorageBloat();
                 const fId = getActiveFactoryId();
                 const beforeSnap = (!isApplyingRollback && fId) ? (pendingDiffBeforeMap[fId] || clonePayloadSnapshot(readTenantLocalPayload(fId))) : null;
                 const res = origSaveData.apply(this, arguments);
                 try {
                     if (fId) {
+                        localStorage.setItem(WORKING_OWNER_KEY, fId);
                         const metaRaw = localStorage.getItem(`${TENANT_PREFIX}${fId}::__meta`);
                         const meta = metaRaw ? JSON.parse(metaRaw) : {};
                         meta.initialized = true;
@@ -2723,8 +3521,8 @@
                     : 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง'));
         }
 
-        let cloudUserDoc = null;
-        if (fbDb && authRes.ok) {
+        let cloudUserDoc = authRes.cloudUserDoc || null;
+        if (!cloudUserDoc && fbDb && authRes.ok) {
             try {
                 let snap;
                 try { snap = await fbDb.collection('users').doc(username).get({ source: 'server' }); }
@@ -2888,8 +3686,8 @@
             try { await fbAuth.signOut(); } catch (e) { }
         }
         ['firstTimeSetupModal', 'changePasswordModal', 'adminUserManagerModal', 'adminCompareModal',
-            'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'stockmsSeamlessHostFrame',
-            'reconcileModal', 'dailyReportModal', 'stockLayoutModal',
+            'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'filterPaperModal', 'stockmsSeamlessHostFrame',
+            'dailyReportModal', 'stockLayoutModal',
             'masterSetupModal', 'auditReportModal', 'qcAnomalyModal'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
@@ -2914,6 +3712,10 @@
         if (newPwd !== confirmPwd) throw new Error('รหัสผ่านใหม่และการยืนยันไม่ตรงกัน');
         if (newPwd.length < 4) throw new Error('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร');
 
+        if (fbAuth && !fbAuth.currentUser) {
+            await waitForFirebaseAuthRestore(2500);
+        }
+
         const reg = getLocalUsersRegistry();
         let userDoc = reg[session.username];
         let cloudDocExisted = false;
@@ -2930,9 +3732,12 @@
         }
         if (!userDoc) throw new Error('ไม่พบข้อมูลบัญชี');
 
-        const checkHash = hashPasswordWithSalt(currentPwd, userDoc.salt);
-        if (checkHash !== userDoc.passwordHash) {
-            throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง');
+        // When offline, validate against local hash; when online, Firebase Auth reauthenticate/probe is authoritative
+        if (!fbAuth || !cloudAvailable) {
+            const checkHash = hashPasswordWithSalt(currentPwd, userDoc.salt);
+            if (checkHash !== userDoc.passwordHash) {
+                throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง');
+            }
         }
 
         const oldAuthPass = deriveFirebaseAuthSecret(session.username, currentPwd);
@@ -2941,13 +3746,17 @@
         const newAuthPass = deriveFirebaseAuthSecret(session.username, newPwd);
         const nowIso = new Date().toISOString();
 
-        // Ensure live Firebase Auth session & re-authenticate before updating password (prevents auth/requires-recent-login)
+        // Ensure live active non-revoked Firebase Auth session & re-authenticate before updating password
         let authUpdated = false;
         if (fbAuth && cloudAvailable) {
             if (!fbAuth.currentUser || fbAuth.currentUser.isAnonymous) {
                 const loginRes = await authenticateFirebaseUser(session.username, currentPwd, userDoc.authVersion || 1, userDoc);
                 if (!loginRes.ok || !fbAuth.currentUser || fbAuth.currentUser.isAnonymous) {
-                    throw new Error('ไม่สามารถยืนยันตัวตนกับระบบกลางได้ กรุณาตรวจสอบอินเทอร์เน็ตหรือให้ผู้ดูแลรีเซ็ตรหัสผ่าน');
+                    throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง หรือไม่สามารถยืนยันตัวตนกับระบบกลางได้');
+                }
+                if (loginRes.cloudUserDoc) {
+                    userDoc = loginRes.cloudUserDoc;
+                    cloudDocExisted = true;
                 }
             }
             const curEmail = fbAuth.currentUser.email || buildAuthEmail(session.username, userDoc.authVersion || 1);
@@ -2958,37 +3767,69 @@
                 }
             } catch (reauthErr) {
                 const code = reauthErr?.code || '';
-                if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
-                    throw new Error('รหัสผ่านปัจจุบันไม่ตรงกับฐานข้อมูลกลาง กรุณาติดต่อผู้ดูแลระบบรีเซ็ตรหัสผ่าน');
+                if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials' || code === 'auth/user-mismatch') {
+                    // Retry once via version probe in case session held a stale .vN email
+                    const relog = await authenticateFirebaseUser(session.username, currentPwd, userDoc.authVersion || 1, userDoc);
+                    if (!relog.ok || !fbAuth.currentUser) {
+                        throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง');
+                    }
+                    if (relog.cloudUserDoc) {
+                        userDoc = relog.cloudUserDoc;
+                        cloudDocExisted = true;
+                    }
+                } else {
+                    throw new Error('ไม่สามารถยืนยันสิทธิ์ก่อนเปลี่ยนรหัสผ่านได้ (' + (code || reauthErr.message) + ')');
                 }
-                throw new Error('ไม่สามารถยืนยันสิทธิ์ก่อนเปลี่ยนรหัสผ่านได้ (' + (code || reauthErr.message) + ')');
             }
             try {
                 await fbAuth.currentUser.updatePassword(newAuthPass);
+                await fbAuth.currentUser.getIdToken(true);
                 authUpdated = true;
             } catch (upErr) {
                 throw new Error('อัปเดตรหัสผ่านเข้าระบบกลางไม่สำเร็จ (' + (upErr?.code || upErr?.message || 'error') + ')');
             }
         }
 
-        // Sync ONLY allowed self-update fields to Firestore /users/{username}; rollback Auth password if Firestore write fails
+        // Sync metadata to Firestore /users/{username}; if live Console rules reject with permission-denied,
+        // keep Firebase Auth credential updated so login across all devices still works cleanly.
         if (fbDb && fbAuth?.currentUser && !fbAuth.currentUser.isAnonymous) {
             const userRef = fbDb.collection('users').doc(session.username);
             if (!cloudDocExisted) {
                 try {
                     const checkSnap = await userRef.get({ source: 'server' });
-                    cloudDocExisted = !!checkSnap.exists;
+                    if (checkSnap.exists) {
+                        cloudDocExisted = true;
+                        userDoc = checkSnap.data();
+                    }
                 } catch (e) { }
+            }
+            const fullPatch = {
+                salt: newSalt,
+                passwordHash: newHash,
+                authUid: fbAuth.currentUser.uid,
+                updatedAt: nowIso,
+                passwordChangedByUserAt: nowIso
+            };
+            if (cloudDocExisted) {
+                if (!userDoc.authEmail && fbAuth.currentUser.email) fullPatch.authEmail = fbAuth.currentUser.email;
+                if (!userDoc.authVersion) fullPatch.authVersion = Number(userDoc.authVersion) || 1;
             }
             try {
                 if (cloudDocExisted) {
-                    await userRef.update({
-                        salt: newSalt,
-                        passwordHash: newHash,
-                        authUid: fbAuth.currentUser.uid,
-                        updatedAt: nowIso,
-                        passwordChangedByUserAt: nowIso
-                    });
+                    try {
+                        await userRef.update(fullPatch);
+                    } catch (uErr) {
+                        if (uErr?.code === 'permission-denied') {
+                            await userRef.update({
+                                salt: newSalt,
+                                passwordHash: newHash,
+                                authUid: fbAuth.currentUser.uid,
+                                updatedAt: nowIso
+                            });
+                        } else {
+                            throw uErr;
+                        }
+                    }
                 } else {
                     await userRef.set({
                         username: session.username,
@@ -3007,10 +3848,14 @@
                     });
                 }
             } catch (dbErr) {
-                if (authUpdated) {
-                    try { await fbAuth.currentUser.updatePassword(oldAuthPass); } catch (rbErr) { }
+                if (authUpdated && dbErr?.code === 'permission-denied') {
+                    console.info('User doc mirror skipped (permission-denied); Firebase Auth credential updated');
+                } else {
+                    if (authUpdated) {
+                        try { await fbAuth.currentUser.updatePassword(oldAuthPass); } catch (rbErr) { }
+                    }
+                    throw new Error(`ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ (${dbErr?.code || dbErr?.message || 'sync-failed'})`);
                 }
-                throw new Error('ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ กรุณาลองใหม่อีกครั้ง (' + (dbErr?.code || dbErr?.message || 'sync-failed') + ')');
             }
         }
 
@@ -3243,8 +4088,9 @@
                             updatedAt: nowIso,
                             updatedBy: session.username
                         }, { merge: true });
-                        if (oldFSnap.exists) {
-                            const oldChunks = await oldFRef.collection('chunks').get();
+                        if (oldFSnap.exists && typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) {
+                            const docId = firebase.firestore.FieldPath.documentId();
+                            const oldChunks = await oldFRef.collection('chunks').where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get();
                             for (const cDoc of oldChunks.docs) {
                                 await newFRef.collection('chunks').doc(cDoc.id).set(cDoc.data());
                             }
@@ -3324,7 +4170,8 @@
             if (activeNow === u.username) {
                 const livePayload = readWorkingPayload(u.username);
                 analytics = computeFactoryAnalytics(livePayload);
-                if (cDoc && fbDb && fbAuth?.currentUser && Number(cDoc.summary?.packTotal || -1) !== Number(analytics.packTotal)) {
+                analytics.liveChunkCount = Math.max(1, Math.ceil((livePayload.liquor_transactions?.length || 0) / TX_CHUNK_SIZE));
+                if (cDoc && fbDb && fbAuth?.currentUser && (Number(cDoc.summary?.packTotal || -1) !== Number(analytics.packTotal) || Number(cDoc.summary?.filterPaperRateAvg || -1) !== Number(analytics.filterPaperRateAvg))) {
                     fbDb.collection('factories').doc(u.username).update({ summary: analytics, customTanks: livePayload.custom_tanks }).catch(() => { });
                 }
             } else if (cDoc) {
@@ -3332,10 +4179,11 @@
                 if (fbDb && fbAuth?.currentUser) {
                     try {
                         const fullCloud = await loadFactoryFromCloud(u.username);
-                        if (fullCloud && Array.isArray(fullCloud.liquor_transactions) && fullCloud.liquor_transactions.length > 0) {
+                        if (fullCloud && ((Array.isArray(fullCloud.liquor_transactions) && fullCloud.liquor_transactions.length > 0) || (fullCloud.filter_paper_data?.history?.length > 0))) {
                             computedFromChunks = computeFactoryAnalytics(fullCloud);
+                            computedFromChunks.liveChunkCount = Math.max(1, Math.ceil((fullCloud.liquor_transactions?.length || 0) / TX_CHUNK_SIZE));
                             computedFromChunks.factoryName = u.displayName || cDoc.factoryName || computedFromChunks.factoryName;
-                            if (!cDoc.summary || Number(cDoc.summary.packTotal || 0) !== Number(computedFromChunks.packTotal) || Number(cDoc.summary.pack30d || 0) !== Number(computedFromChunks.pack30d)) {
+                            if (!cDoc.summary || Number(cDoc.summary.packTotal || 0) !== Number(computedFromChunks.packTotal) || Number(cDoc.summary.pack30d || 0) !== Number(computedFromChunks.pack30d) || Number(cDoc.summary.filterPaperRateAvg || -1) !== Number(computedFromChunks.filterPaperRateAvg)) {
                                 fbDb.collection('factories').doc(u.username).update({ summary: computedFromChunks, customTanks: fullCloud.custom_tanks }).catch(() => { });
                             }
                         }
@@ -3366,7 +4214,9 @@
                 'v70', 'v40', 'v40Total', 'v35', 'v30', 'v28', 'vLowOther', 'freeCap70', 'freeCap40', 'freeCapTotal',
                 'shortfallTo95', 'shortfall70To95', 'shortfall40To95', 'ready70', 'aging70', 'bondedCount', 'repairCount',
                 'activeTankCount', 'totalTanks', 'qcTotal', 'qcIssues', 'in30d', 'out30d', 'distill30d', 'blend30d',
-                'blendOut30d', 'pendingQc24hCount'
+                'blendOut30d', 'pendingQc24hCount',
+                'filterPaperRateLatest', 'filterPaperRateAvg', 'filterPaperStockTotal',
+                'filterPaperLowStockCount', 'filterPaperPreventiveDueCount', 'filterPaperCostPerLiter'
             ];
             numKeys.forEach(k => { analytics[k] = Number(analytics[k]) || 0; });
             if (analytics.qcPassRate === undefined || analytics.qcPassRate === null) {
@@ -3596,7 +4446,7 @@
 
 <!-- 2. FIRST-TIME FACTORY ONBOARDING MODAL -->
 <div id="firstTimeSetupModal" class="stockms-modal-backdrop hidden">
-    <div class="stockms-modal-card max-w-xl p-6 sm:p-7">
+    <div class="stockms-modal-card max-w-xl p-4 sm:p-7">
         <div class="flex items-center gap-3 mb-4">
             <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-lg">
                 <i class="fas fa-industry"></i>
@@ -3640,7 +4490,7 @@
 
 <!-- 3. SELF-SERVICE CHANGE PASSWORD MODAL -->
 <div id="changePasswordModal" class="stockms-modal-backdrop hidden">
-    <div class="stockms-modal-card max-w-md p-6">
+    <div class="stockms-modal-card max-w-md p-4 sm:p-6">
         <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-200 dark:border-slate-700">
             <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i class="fas fa-key"></i></div>
@@ -3675,7 +4525,7 @@
 
 <!-- 4. ADMIN: USER MANAGEMENT MODAL -->
 <div id="adminUserManagerModal" class="stockms-modal-backdrop hidden">
-    <div class="stockms-modal-card max-w-4xl p-5 sm:p-6">
+    <div class="stockms-modal-card max-w-4xl p-3.5 sm:p-6">
         <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-200 dark:border-slate-700">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-users-cog"></i></div>
@@ -3771,6 +4621,7 @@
                             <th class="px-3 py-2.5 text-right text-blue-700">40° คงคลัง</th>
                             <th class="px-3 py-2.5 text-right text-blue-700">พื้นที่ว่าง 40° (L)</th>
                             <th class="px-3 py-2.5 text-center">QC ผ่าน</th>
+                            <th class="px-3 py-2.5 text-right text-cyan-700">กระดาษกรอง (L/แผ่น)</th>
                             <th class="px-3 py-2.5 text-center">เปิดดู</th>
                         </tr>
                     </thead>
@@ -3851,7 +4702,7 @@
 
 <!-- 5B. ADMIN: REAL-TIME ACTIVITY LOGS & ROLLBACK MODAL -->
 <div id="adminAuditLogsModal" class="stockms-modal-backdrop hidden">
-    <div class="stockms-modal-card max-w-6xl p-5 sm:p-6">
+    <div class="stockms-modal-card max-w-6xl p-3.5 sm:p-6">
         <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-200 flex-wrap gap-2">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 to-indigo-600 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-history"></i></div>
@@ -3933,7 +4784,7 @@
 
 <!-- 5C. ALL-USERS ONLINE PRESENCE MODAL -->
 <div id="onlineUsersModal" class="stockms-modal-backdrop hidden">
-    <div class="stockms-modal-card max-w-lg p-5">
+    <div class="stockms-modal-card max-w-lg p-3.5 sm:p-5">
         <div class="flex justify-between items-center mb-3.5 pb-3 border-b border-slate-200">
             <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow"><i class="fas fa-signal"></i></div>
@@ -3980,6 +4831,182 @@
     </div>
 </div>
 
+<!-- 5B. FILTER PAPER STOCK, MULTI-MACHINE & PREVENTIVE REPLACEMENT MODAL -->
+<div id="filterPaperModal" class="stockms-modal-backdrop hidden fixed inset-0 z-[99935] bg-slate-900/65 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="stockms-modal-card w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-700 my-auto">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-teal-500 text-white flex items-center justify-center text-lg shadow flex-shrink-0"><i class="fas fa-filter"></i></div>
+                <div class="min-w-0">
+                    <h3 class="text-base sm:text-lg font-extrabold text-slate-800 truncate">กระดาษกรองสุราหลังปรุง &amp; Preventive Change</h3>
+                    <p class="text-[11px] text-slate-500">คุมสต็อกหลายยี่ห้อ/รุ่น • ตั้งค่า 1-2+ เครื่องกรอง • ตัดสต็อกและคำนวณ ลิตร/แผ่น อัตโนมัติ</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.StockMSUI.closeModal('filterPaperModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center flex-shrink-0"><i class="fas fa-times"></i></button>
+        </div>
+
+        <div id="fpAlertBanner" class="hidden mb-3.5 space-y-1.5"></div>
+        <div id="fpKpiStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4"></div>
+
+        <div class="flex flex-wrap gap-1.5 mb-4 border-b border-slate-200 pb-2.5">
+            <button type="button" id="fpTabBtnReplace" onclick="window.StockMSUI.switchFilterPaperTab('replace')" class="px-3.5 py-2 rounded-xl bg-cyan-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5"><i class="fas fa-sync-alt"></i> เปลี่ยนกระดาษกรอง &amp; ประวัติ</button>
+            <button type="button" id="fpTabBtnStock" onclick="window.StockMSUI.switchFilterPaperTab('stock')" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5"><i class="fas fa-boxes"></i> สต็อกกระดาษกรอง (ยี่ห้อ/รุ่น)</button>
+            <button type="button" id="fpTabBtnSettings" onclick="window.StockMSUI.switchFilterPaperTab('settings')" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5"><i class="fas fa-sliders-h"></i> ตั้งค่าเครื่องกรอง &amp; แจ้งเตือน</button>
+        </div>
+
+        <!-- TAB 1: REPLACE FILTER PAPER & CYCLE HISTORY -->
+        <div id="fpPaneReplace" class="space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <form id="fpReplaceForm" class="lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-exchange-alt text-cyan-600 mr-1.5"></i> บันทึกเปลี่ยนกระดาษกรอง (ตัดสต็อกอัตโนมัติ)</h4>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">เครื่องกรอง</label>
+                            <select id="fpReplaceMachineSelect" onchange="window.StockMSUI.onFilterPaperMachineChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">วันที่-เวลาเปลี่ยน</label>
+                            <input type="datetime-local" id="fpReplaceDate" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none">
+                        </div>
+                    </div>
+
+                    <div id="fpMachineProgressBox" class="p-2.5 rounded-xl bg-white border border-slate-200 text-[11px]"></div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="text-[10px] font-bold text-slate-500 uppercase">ปริมาณสุราหลังปรุงที่กรองในรอบนี้ (ลิตร)</label>
+                            <span id="fpAutoVolHint" class="text-[10px] font-bold text-cyan-700"></span>
+                        </div>
+                        <input type="number" id="fpReplaceVolume" step="0.01" min="0" required oninput="window.StockMSUI.updateFilterPaperReplacePreview()" placeholder="เช่น 12000" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 outline-none">
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-[10px] font-bold text-slate-500 uppercase">กระดาษกรองที่ใช้ (เพิ่มผสมได้ 2+ ยี่ห้อ/รุ่น)</label>
+                            <button type="button" onclick="window.StockMSUI.addFilterPaperReplaceRow()" class="px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-[10px] font-extrabold"><i class="fas fa-plus mr-1"></i> เพิ่มรุ่นผสม</button>
+                        </div>
+                        <div id="fpReplaceRows" class="space-y-2"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">หมายเหตุรอบเปลี่ยน (ถ้ามี)</label>
+                        <input type="text" id="fpReplaceNote" placeholder="เช่น ความดันหน้าเครื่องกรองสูง / กรองชุดปรุง Batch ล่าสุด" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 outline-none">
+                    </div>
+
+                    <div id="fpReplaceLivePreview" class="p-2.5 rounded-xl bg-cyan-50/80 border border-cyan-200 text-[11px] font-bold text-cyan-900"></div>
+
+                    <button type="submit" id="btnFpExecuteReplace" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2">
+                        <i class="fas fa-check-circle"></i> ยืนยันเปลี่ยนกระดาษกรอง &amp; คำนวณ L/แผ่น
+                    </button>
+                </form>
+
+                <div class="lg:col-span-7 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 flex flex-col min-w-0">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-history text-indigo-600 mr-1.5"></i> ตารางประวัติการเปลี่ยน &amp; อัตราการใช้กระดาษกรอง</h4>
+                        <span id="fpHistoryCountBadge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">0 รอบ</span>
+                    </div>
+                    <div class="overflow-x-auto flex-1 max-h-[52vh] rounded-xl border border-slate-200">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-100 text-[10px] font-bold uppercase text-slate-600 sticky top-0">
+                                <tr>
+                                    <th class="px-2.5 py-2">รอบ / วันที่</th>
+                                    <th class="px-2.5 py-2">เครื่อง</th>
+                                    <th class="px-2.5 py-2">ยี่ห้อ / รุ่น / จำนวน</th>
+                                    <th class="px-2.5 py-2 text-right">สุราหลังปรุง (L)</th>
+                                    <th class="px-2.5 py-2 text-right text-cyan-700">ลิตร/แผ่น</th>
+                                    <th class="px-2.5 py-2 text-right">ต้นทุน (บาท)</th>
+                                    <th class="px-2.5 py-2 text-center">ลบ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fpHistoryTableBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: STOCK INVENTORY CRUD -->
+        <div id="fpPaneStock" class="hidden space-y-4">
+            <form id="fpItemForm" class="p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
+                <input type="hidden" id="fpItemId" value="">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <h4 id="fpItemFormTitle" class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-plus-circle text-emerald-600 mr-1.5"></i> เพิ่ม / แก้ไขสต็อกกระดาษกรอง</h4>
+                    <button type="button" onclick="window.StockMSUI.resetFilterPaperItemForm()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600">ล้างฟอร์มเพิ่มใหม่</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ยี่ห้อกระดาษกรอง *</label>
+                        <input type="text" id="fpItemBrand" required placeholder="เช่น Pall / Filtrox" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">รุ่นกระดาษกรอง *</label>
+                        <input type="text" id="fpItemModel" required placeholder="เช่น Supra K100" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ราคาต่อหน่วย (บ./แผ่น)</label>
+                        <input type="number" id="fpItemPrice" step="0.01" min="0" value="0" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">คงเหลือในสต็อก (แผ่น)</label>
+                        <input type="number" id="fpItemQty" step="1" min="0" value="0" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-rose-600 uppercase mb-1">เกณฑ์แจ้งเตือนใกล้หมด (แผ่น)</label>
+                        <input type="number" id="fpItemMinStock" step="1" min="0" value="80" required class="w-full px-3 py-2 rounded-xl border border-rose-200 bg-rose-50/40 text-xs font-bold outline-none">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm">บันทึกรายการ</button>
+                    </div>
+                </div>
+            </form>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-slate-100 text-[10px] font-bold uppercase text-slate-600">
+                        <tr>
+                            <th class="px-3 py-2.5">ยี่ห้อ / รุ่นกระดาษกรอง</th>
+                            <th class="px-3 py-2.5 text-right">ราคา/แผ่น (บาท)</th>
+                            <th class="px-3 py-2.5 text-right">คงเหลือ (แผ่น)</th>
+                            <th class="px-3 py-2.5 text-right">เกณฑ์แจ้งเตือน</th>
+                            <th class="px-3 py-2.5 text-right">มูลค่าคงคลัง (บาท)</th>
+                            <th class="px-3 py-2.5 text-center">สถานะ</th>
+                            <th class="px-3 py-2.5 text-center">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fpStockTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 3: MULTI-MACHINE & PREVENTIVE SETTINGS -->
+        <div id="fpPaneSettings" class="hidden space-y-4">
+            <div class="p-3.5 sm:p-4 rounded-2xl bg-amber-50/60 border border-amber-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-800 uppercase mb-1">เกณฑ์แจ้งเตือน Preventive ล่วงหน้า (% ของรอบเดิม)</label>
+                    <input type="number" id="fpAlertPct" min="50" max="100" step="1" value="85" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold outline-none">
+                    <p class="text-[10px] text-amber-700 mt-1">ระบบเทียบปริมาณสุราปรุงสะสมตั้งแต่เปลี่ยนล่าสุดกับรอบก่อนหน้า (≥85% เตือนใกล้ถึงรอบ, ≥100% ครบกำหนดเปลี่ยน)</p>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-extrabold text-amber-800 uppercase mb-1">ปริมาตรเป้าหมายตั้งต้น กรณียังไม่เคยเปลี่ยนรอบแรก (ลิตร/รอบ, 0 = รอบันทึกรอบแรก)</label>
+                    <input type="number" id="fpAlertFallbackVol" min="0" step="100" value="0" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold outline-none">
+                    <p class="text-[10px] text-amber-700 mt-1">กำหนดชั่วคราวเพื่อให้แจ้งเตือน Preventive ทำงานทันทีแม้ยังไม่จบรอบแรก</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-between items-center gap-2">
+                <h4 class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-cogs text-indigo-600 mr-1.5"></i> ตั้งค่าเครื่องกรอง (รองรับ 1, 2 เครื่องขึ้นไป &amp; ผสมหลายยี่ห้อต่อรอบ)</h4>
+                <button type="button" onclick="window.StockMSUI.addFilterPaperMachine()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold"><i class="fas fa-plus mr-1"></i> เพิ่มเครื่องกรอง</button>
+            </div>
+            <div id="fpMachinesConfigList" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+            <div class="flex justify-end">
+                <button type="button" onclick="window.StockMSUI.submitFilterPaperSettings()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-extrabold shadow-md"><i class="fas fa-save mr-1.5"></i> บันทึกการตั้งค่าเครื่องกรอง &amp; แจ้งเตือน</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- SEAMLESS CROSS-PAGE FULLSCREEN HOST FRAME -->
 <iframe id="stockmsSeamlessHostFrame" class="hidden" title="StockMS Seamless View"></iframe>
 
@@ -3996,6 +5023,10 @@
                 </p>
             </div>
             <div class="flex items-center gap-1.5">
+                <button type="button" id="kmBtnFilterPaperAlert" onclick="window.StockMSUI.openFilterPaperModal()" class="kosmate-icon-btn relative" title="กระดาษกรองสุราหลังปรุง">
+                    <span id="kmFilterPaperBadge" class="stockms-qc-alert-badge hidden bg-cyan-600 text-white mr-0.5 text-[9px] min-w-[16px] h-[16px] px-1">0</span>
+                    <i class="fas fa-filter text-cyan-600"></i>
+                </button>
                 <button type="button" id="kmBtnPendingQcReminder" onclick="window.StockMSUI.openQcPendingReminderModal()" class="kosmate-icon-btn stockms-qc-alert-btn" title="แจ้งเตือนกรอกผล QC ถัง ≥95% (เกิน 24 ชม.)">
                     <span id="kmPendingQcBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white mr-0.5 text-[9px] min-w-[16px] h-[16px] px-1">0</span>
                     <i class="fas fa-flask text-amber-600"></i>
@@ -4144,6 +5175,10 @@
                     <span class="flex items-center gap-3"><i class="fas fa-expand text-slate-600 w-4 stockms-fs-icon"></i> <span class="stockms-fs-label">ขยายเต็มหน้าจอ</span></span>
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
                 </button>
+                <button type="button" class="kosmate-profile-item" onclick="window.StockMSUI.openFilterPaperModal()">
+                    <span class="flex items-center gap-3"><i class="fas fa-filter text-cyan-600 w-4"></i> จัดการกระดาษกรอง &amp; อัตราใช้งาน</span>
+                    <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                </button>
                 <a id="kmCrossPageLink" href="dashboard.html" class="kosmate-profile-item">
                     <span class="flex items-center gap-3"><i class="fas fa-chart-pie text-rose-500 w-4"></i> <span id="kmCrossPageLabel">เปิด Executive Dashboard</span></span>
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
@@ -4205,15 +5240,16 @@
                 <span class="kosmate-radial-label">ตรวจ QC</span>
             </button>
 
-            <button type="button" class="kosmate-radial-item" data-radial-slot="3" data-radial-action="reconcile" data-radial-title="วัดระดับ &amp; ปรับเทียบถัง">
+            <button type="button" class="kosmate-radial-item" data-radial-slot="3" data-radial-action="layout" data-radial-title="ผังถังสุรา (Stock Layout)">
                 <div class="kosmate-radial-circle">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 13l4-4"></path>
-                        <path d="M4.6 18a9 9 0 1 1 14.8 0"></path>
-                        <circle cx="12" cy="14" r="1.2"></circle>
+                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.4"></rect>
+                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"></rect>
+                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"></rect>
+                        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"></rect>
                     </svg>
                 </div>
-                <span class="kosmate-radial-label">วัดถัง</span>
+                <span class="kosmate-radial-label">ผังถัง</span>
             </button>
 
             <button type="button" id="kosmateRadialCloseBtn" class="kosmate-radial-close-btn" aria-label="ปิดเมนูลัด">
@@ -4285,6 +5321,11 @@
                         <div id="navAdminOnlineUsersList" class="flex flex-wrap items-center gap-1"></div>
                     </div>
 
+                    <button type="button" id="navBtnFilterPaperAlert" onclick="window.StockMSUI.openFilterPaperModal()" class="btn-glass px-2.5 py-1 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-300/90 font-bold text-[11px] flex items-center gap-1.5 whitespace-nowrap" title="จัดการสต็อกและเปลี่ยนกระดาษกรองสุราหลังปรุง">
+                        <span id="navFilterPaperBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
+                        <i class="fas fa-filter text-cyan-600"></i>
+                        <span>กระดาษกรอง</span>
+                    </button>
                     <button type="button" id="navBtnPendingQcReminder" onclick="window.StockMSUI.openQcPendingReminderModal()" class="hidden btn-glass stockms-qc-alert-btn px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300/90 font-bold text-[11px] items-center gap-1.5 whitespace-nowrap" title="แจ้งเตือนกรอกผลวิเคราะห์ถัง ≥95% (เกิน 24 ชั่วโมง)">
                         <span id="navPendingQcBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
                         <i class="fas fa-flask text-rose-500"></i>
@@ -4437,11 +5478,12 @@
                             custom_buildings: buildingsToImport,
                             global_settings: imported.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
                             tank_settings_history: imported.tankSettingsHistory || [],
-                            custom_qc_limits: imported.customQCLimits || {}
+                            custom_qc_limits: imported.customQCLimits || {},
+                            filter_paper_data: normalizeFilterPaperData(imported.filterPaperData || imported.filter_paper_data)
                         };
                         const beforePayload = clonePayloadSnapshot(readTenantLocalPayload(activeFactory));
                         writeTenantLocalPayload(activeFactory, payload);
-                        applyPayloadToWorkingLocalStorage(payload);
+                        applyPayloadToWorkingLocalStorage(payload, activeFactory);
                         if (fbDb && fbAuth?.currentUser) await ensureCloudUserDocExists(activeFactory);
                         let savedCloud = await saveFactoryToCloudNow(activeFactory, payload);
                         if (!savedCloud && fbDb && fbAuth?.currentUser) {
@@ -4484,7 +5526,7 @@
                 const payload = getDefaultFactoryPayload(activeFactory, userMeta.displayName);
                 payload.initialized = true;
                 writeTenantLocalPayload(activeFactory, payload);
-                applyPayloadToWorkingLocalStorage(payload);
+                applyPayloadToWorkingLocalStorage(payload, activeFactory);
                 if (fbDb && fbAuth?.currentUser) await ensureCloudUserDocExists(activeFactory);
                 let savedCloud = await saveFactoryToCloudNow(activeFactory, payload);
                 if (!savedCloud && fbDb && fbAuth?.currentUser) {
@@ -4517,7 +5559,14 @@
             cpForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const errBox = document.getElementById('cpErrorBox');
+                const submitBtn = cpForm.querySelector('button[type="submit"]');
+                if (submitBtn && submitBtn.disabled) return;
                 errBox.classList.add('hidden');
+                const origHtml = submitBtn ? submitBtn.innerHTML : '';
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> กำลังบันทึก...';
+                }
                 try {
                     await changeOwnPassword(
                         document.getElementById('cpCurrent').value,
@@ -4526,10 +5575,15 @@
                     );
                     closeModal('changePasswordModal');
                     cpForm.reset();
-                    if (typeof Swal !== 'undefined') Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ!', 'รหัสผ่านใหม่ถูกบันทึกเข้าระบบแล้ว', 'success');
+                    if (typeof Swal !== 'undefined') Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ!', 'รหัสผ่านใหม่ถูกบันทึกเข้าระบบและซิงค์ข้ามเครื่องแล้ว', 'success');
                 } catch (err) {
                     errBox.textContent = err.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
                     errBox.classList.remove('hidden');
+                } finally {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = origHtml;
+                    }
                 }
             });
         }
@@ -4580,6 +5634,21 @@
         if (logFilterCat) logFilterCat.addEventListener('change', () => renderAdminLogsModal());
         const logSearch = document.getElementById('adminLogSearchInput');
         if (logSearch) logSearch.addEventListener('input', () => renderAdminLogsModal());
+
+        const fpReplaceForm = document.getElementById('fpReplaceForm');
+        if (fpReplaceForm) {
+            fpReplaceForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                await submitFilterPaperReplace();
+            });
+        }
+        const fpItemForm = document.getElementById('fpItemForm');
+        if (fpItemForm) {
+            fpItemForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                await submitFilterPaperItem();
+            });
+        }
 
         bindRadialFabMenuEvents();
     }
@@ -5258,6 +6327,589 @@
         }).join('');
     }
 
+    // =========================================================================
+    // FILTER PAPER UI CONTROLLER & PREVENTIVE ALERT BADGES
+    // =========================================================================
+    let fpActiveTab = 'replace';
+    let fpSettingsDraftMachines = null;
+
+    function toLocalDatetimeInputValue(dateObj) {
+        const d = dateObj instanceof Date ? dateObj : new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function refreshFilterPaperBadges() {
+        const fId = getActiveFactoryId();
+        if (!fId) return;
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const totalAlerts = Number(m.alertCount) || 0;
+        const hasCritical = m.lowStockCount > 0 || m.preventiveDueMachines.some(x => x.preventiveStatus === 'due');
+
+        ['navFilterPaperBadge', 'kmFilterPaperBadge'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = totalAlerts > 99 ? '99+' : String(totalAlerts);
+            el.classList.toggle('hidden', totalAlerts <= 0);
+            el.classList.toggle('bg-rose-600', hasCritical);
+            el.classList.toggle('bg-amber-500', !hasCritical);
+        });
+
+        const navBtn = document.getElementById('navBtnFilterPaperAlert');
+        if (navBtn) {
+            navBtn.classList.toggle('bg-rose-50', totalAlerts > 0 && hasCritical);
+            navBtn.classList.toggle('border-rose-300', totalAlerts > 0 && hasCritical);
+            navBtn.classList.toggle('text-rose-800', totalAlerts > 0 && hasCritical);
+            navBtn.classList.toggle('bg-amber-50', totalAlerts > 0 && !hasCritical);
+            navBtn.classList.toggle('border-amber-300', totalAlerts > 0 && !hasCritical);
+            navBtn.classList.toggle('bg-cyan-50', totalAlerts <= 0);
+            navBtn.classList.toggle('border-cyan-300/90', totalAlerts <= 0);
+            navBtn.classList.toggle('text-cyan-800', totalAlerts <= 0);
+        }
+
+        const mainBadge = document.getElementById('navMainFilterPaperBadge');
+        if (mainBadge) {
+            mainBadge.textContent = totalAlerts > 0 ? String(totalAlerts) : '';
+            mainBadge.classList.toggle('hidden', totalAlerts <= 0);
+        }
+        if (typeof window.renderFilterPaperPlanningCard === 'function') {
+            try { window.renderFilterPaperPlanningCard(); } catch (e) { }
+        }
+    }
+
+    function switchFilterPaperTab(tab) {
+        fpActiveTab = (tab === 'stock' || tab === 'settings') ? tab : 'replace';
+        const btnMap = {
+            replace: document.getElementById('fpTabBtnReplace'),
+            stock: document.getElementById('fpTabBtnStock'),
+            settings: document.getElementById('fpTabBtnSettings')
+        };
+        const paneMap = {
+            replace: document.getElementById('fpPaneReplace'),
+            stock: document.getElementById('fpPaneStock'),
+            settings: document.getElementById('fpPaneSettings')
+        };
+        Object.keys(btnMap).forEach(k => {
+            const active = k === fpActiveTab;
+            if (btnMap[k]) {
+                btnMap[k].className = active
+                    ? 'px-3.5 py-2 rounded-xl bg-cyan-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5'
+                    : 'px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5';
+            }
+            if (paneMap[k]) paneMap[k].classList.toggle('hidden', !active);
+        });
+        renderFilterPaperModal();
+    }
+
+    function openFilterPaperModal(initialTab) {
+        if (!getSession()) return;
+        const modal = document.getElementById('filterPaperModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        bringModalToFront('filterPaperModal');
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        fpSettingsDraftMachines = JSON.parse(JSON.stringify(m.data.machines));
+        if (initialTab) {
+            switchFilterPaperTab(initialTab);
+        } else {
+            renderFilterPaperModal();
+        }
+        const dateInp = document.getElementById('fpReplaceDate');
+        if (dateInp && !dateInp.value) dateInp.value = toLocalDatetimeInputValue(new Date());
+    }
+
+    function buildFpSkuOptionsHtml(items, selectedId) {
+        if (!items.length) return '<option value="">-- กรุณาเพิ่มสต็อกกระดาษกรองในแท็บ 2 ก่อน --</option>';
+        return items.map(it => {
+            const label = `${it.brand} • ${it.model} (คงเหลือ ${it.stockQty.toLocaleString()} แผ่น • ${it.unitPrice.toLocaleString()} บ./แผ่น)`;
+            return `<option value="${escapeHtml(it.id)}" ${it.id === selectedId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('');
+    }
+
+    function addFilterPaperReplaceRow(defaultItemId, defaultQty) {
+        const container = document.getElementById('fpReplaceRows');
+        if (!container) return;
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const selId = defaultItemId || (m.items[0]?.id || '');
+        const qtyVal = Math.max(1, Math.round(Number(defaultQty) || 20));
+        const row = document.createElement('div');
+        row.className = 'fp-replace-row flex items-center gap-2 p-2 rounded-xl bg-white border border-slate-200';
+        row.innerHTML = `
+            <select class="fp-row-item flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none" onchange="window.StockMSUI.updateFilterPaperReplacePreview()">
+                ${buildFpSkuOptionsHtml(m.items, selId)}
+            </select>
+            <input type="number" min="1" step="1" value="${qtyVal}" oninput="window.StockMSUI.updateFilterPaperReplacePreview()" class="fp-row-qty w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-extrabold text-right outline-none" placeholder="แผ่น">
+            <span class="text-[10px] font-bold text-slate-500">แผ่น</span>
+            <button type="button" onclick="window.StockMSUI.removeFilterPaperReplaceRow(this)" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs flex items-center justify-center flex-shrink-0" title="ลบแถว"><i class="fas fa-times"></i></button>
+        `;
+        container.appendChild(row);
+        updateFilterPaperReplacePreview();
+    }
+
+    function removeFilterPaperReplaceRow(btn) {
+        const container = document.getElementById('fpReplaceRows');
+        if (!container) return;
+        if (container.querySelectorAll('.fp-replace-row').length <= 1) return;
+        btn.closest('.fp-replace-row')?.remove();
+        updateFilterPaperReplacePreview();
+    }
+
+    function updateFilterPaperReplacePreview() {
+        const previewEl = document.getElementById('fpReplaceLivePreview');
+        if (!previewEl) return;
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const itemMap = new Map(m.items.map(it => [it.id, it]));
+        const vol = Math.max(0, Number(document.getElementById('fpReplaceVolume')?.value) || 0);
+        let sheets = 0;
+        let cost = 0;
+        let stockWarn = [];
+        document.querySelectorAll('#fpReplaceRows .fp-replace-row').forEach(row => {
+            const id = row.querySelector('.fp-row-item')?.value || '';
+            const qty = Math.max(0, Math.round(Number(row.querySelector('.fp-row-qty')?.value) || 0));
+            const sku = itemMap.get(id);
+            sheets += qty;
+            if (sku) {
+                cost += qty * sku.unitPrice;
+                if (qty > sku.stockQty) stockWarn.push(`${sku.brand} ${sku.model} ขาด ${(qty - sku.stockQty).toLocaleString()} แผ่น`);
+            }
+        });
+        const rate = sheets > 0 ? (vol / sheets) : 0;
+        const costPerL = vol > 0 ? (cost / vol) : 0;
+        previewEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>รวมใช้: <b>${sheets.toLocaleString()}</b> แผ่น • ต้นทุน <b>${cost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b> บาท</span>
+                <span class="px-2 py-0.5 rounded-lg bg-cyan-600 text-white text-[11px] font-black">คาดการณ์ ${rate.toLocaleString(undefined, { maximumFractionDigits: 2 })} ลิตร/แผ่น</span>
+            </div>
+            <div class="text-[10px] mt-1 ${stockWarn.length ? 'text-rose-700 font-extrabold' : 'text-cyan-700'}">
+                ${stockWarn.length ? '⚠️ สต็อกไม่พอ: ' + escapeHtml(stockWarn.join(', ')) : `ต้นทุนกรอง ${costPerL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} บาท/ลิตร (ตัดสต็อกอัตโนมัติทันทีที่กดบันทึก)`}
+            </div>
+        `;
+    }
+
+    function onFilterPaperMachineChange() {
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const sel = document.getElementById('fpReplaceMachineSelect');
+        if (!sel) return;
+        const machine = m.machines.find(x => x.id === sel.value) || m.machines[0];
+        if (!machine) return;
+
+        const progBox = document.getElementById('fpMachineProgressBox');
+        if (progBox) {
+            const statusPill = machine.preventiveStatus === 'due'
+                ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-extrabold text-[10px]">ถึงกำหนดเปลี่ยน Preventive!</span>'
+                : (machine.preventiveStatus === 'warn'
+                    ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[10px]">ใกล้ถึงรอบเปลี่ยน</span>'
+                    : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-extrabold text-[10px]">ปกติ</span>');
+            const barColor = machine.preventiveStatus === 'due' ? 'bg-rose-500' : (machine.preventiveStatus === 'warn' ? 'bg-amber-500' : 'bg-cyan-600');
+            progBox.innerHTML = `
+                <div class="flex flex-wrap justify-between items-center gap-1.5 mb-1">
+                    <span class="font-extrabold text-slate-700">สะสมหลังเปลี่ยนล่าสุด: <b>${machine.volumeSinceLastChange.toLocaleString()} L</b>${machine.targetCycleVolume > 0 ? ` / ${machine.targetCycleVolume.toLocaleString()} L (${machine.usagePct}%)` : ''}</span>
+                    ${statusPill}
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div class="h-full ${barColor} rounded-full transition-all" style="width:${Math.min(100, machine.usagePct || (machine.volumeSinceLastChange > 0 ? 20 : 0))}%"></div>
+                </div>
+                <div class="text-[10px] text-slate-500 mt-1">ตั้งค่ามาตรฐานเครื่อง: <b>${machine.sheetsPerChange} แผ่น/รอบ</b>${machine.benchmarkRate > 0 ? ` • อัตราอ้างอิงเดิม <b>${machine.benchmarkRate.toLocaleString()} L/แผ่น</b>` : ' • ยังไม่มีอัตรารอบก่อน'}</div>
+            `;
+        }
+
+        const volInp = document.getElementById('fpReplaceVolume');
+        const autoHint = document.getElementById('fpAutoVolHint');
+        if (volInp && (!volInp.dataset.userEdited || volInp.value === '' || volInp.dataset.machineId !== machine.id)) {
+            volInp.value = machine.volumeSinceLastChange > 0 ? String(machine.volumeSinceLastChange) : '';
+            volInp.dataset.machineId = machine.id;
+        }
+        if (autoHint) {
+            autoHint.textContent = machine.volumeSinceLastChange > 0
+                ? `(ดึงอัตโนมัติ ${machine.volumeSinceLastChange.toLocaleString()} L)`
+                : '(ไม่มียอด BLEND_IN ใหม่ — กรอกเองได้)';
+        }
+
+        const rowsWrap = document.getElementById('fpReplaceRows');
+        if (rowsWrap) {
+            rowsWrap.innerHTML = '';
+            if (machine.recipe && machine.recipe.length > 0) {
+                machine.recipe.forEach(r => addFilterPaperReplaceRow(r.itemId, r.qty));
+            } else {
+                addFilterPaperReplaceRow(m.items[0]?.id || '', machine.sheetsPerChange || 40);
+            }
+        }
+        updateFilterPaperReplacePreview();
+    }
+
+    async function submitFilterPaperReplace() {
+        const machineId = document.getElementById('fpReplaceMachineSelect')?.value;
+        const dateVal = document.getElementById('fpReplaceDate')?.value;
+        const now = new Date();
+        const nowHm = toLocalDatetimeInputValue(now);
+        const changedAtIso = (!dateVal || dateVal.slice(0, 16) === nowHm)
+            ? now.toISOString()
+            : new Date(dateVal).toISOString();
+        const volVal = document.getElementById('fpReplaceVolume')?.value;
+        const noteVal = document.getElementById('fpReplaceNote')?.value || '';
+        const itemsUsed = [];
+        document.querySelectorAll('#fpReplaceRows .fp-replace-row').forEach(row => {
+            const itemId = row.querySelector('.fp-row-item')?.value;
+            const qty = Number(row.querySelector('.fp-row-qty')?.value) || 0;
+            if (itemId && qty > 0) itemsUsed.push({ itemId, qty });
+        });
+        try {
+            const res = await StockMSFilterPaperEngine.replaceCycle({
+                machineId,
+                changedAt: changedAtIso,
+                filteredVolume: Number(volVal) || 0,
+                itemsUsed,
+                note: noteVal
+            });
+            const volInp = document.getElementById('fpReplaceVolume');
+            if (volInp) {
+                delete volInp.dataset.userEdited;
+                volInp.value = '';
+            }
+            const noteEl = document.getElementById('fpReplaceNote');
+            if (noteEl) noteEl.value = '';
+            const dateInp = document.getElementById('fpReplaceDate');
+            if (dateInp) dateInp.value = toLocalDatetimeInputValue(new Date());
+            renderFilterPaperModal();
+            if (typeof Swal !== 'undefined') {
+                const deltaText = res.rateDeltaPct !== null
+                    ? `<br><span class="text-xs text-slate-600">เทียบกับรอบก่อนหน้า (${res.prevRate.toLocaleString()} L/แผ่น): <b>${res.rateDeltaPct >= 0 ? '+' : ''}${res.rateDeltaPct}%</b></span>`
+                    : '';
+                Swal.fire({
+                    icon: 'success',
+                    title: 'บันทึกเปลี่ยนกระดาษกรองสำเร็จ!',
+                    html: `ตัดสต็อก <b>${res.record.totalSheets.toLocaleString()} แผ่น</b> เรียบร้อย<br>อัตราการใช้รอบนี้: <b class="text-cyan-700">${res.record.rateLitersPerSheet.toLocaleString()} ลิตร/แผ่น</b>${deltaText}`,
+                    confirmButtonText: 'ตกลง'
+                });
+            }
+        } catch (err) {
+            if (typeof Swal !== 'undefined') Swal.fire('ไม่สามารถบันทึกได้', err.message, 'error');
+        }
+    }
+
+    async function deleteFilterPaperCycle(cycleId) {
+        try {
+            await StockMSFilterPaperEngine.deleteCycle(cycleId);
+            renderFilterPaperModal();
+        } catch (err) {
+            if (typeof Swal !== 'undefined') Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+    }
+
+    function editFilterPaperItem(itemId) {
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const it = m.items.find(x => x.id === itemId);
+        if (!it) return;
+        document.getElementById('fpItemId').value = it.id;
+        document.getElementById('fpItemBrand').value = it.brand;
+        document.getElementById('fpItemModel').value = it.model;
+        document.getElementById('fpItemPrice').value = it.unitPrice;
+        document.getElementById('fpItemQty').value = it.stockQty;
+        document.getElementById('fpItemMinStock').value = it.minStock;
+        document.getElementById('fpItemFormTitle').innerHTML = `<i class="fas fa-edit text-amber-600 mr-1.5"></i> แก้ไขรายการ: ${escapeHtml(it.brand)} ${escapeHtml(it.model)}`;
+        switchFilterPaperTab('stock');
+    }
+
+    function resetFilterPaperItemForm() {
+        const form = document.getElementById('fpItemForm');
+        if (form) form.reset();
+        const idEl = document.getElementById('fpItemId');
+        if (idEl) idEl.value = '';
+        const minEl = document.getElementById('fpItemMinStock');
+        if (minEl) minEl.value = '80';
+        const tEl = document.getElementById('fpItemFormTitle');
+        if (tEl) tEl.innerHTML = '<i class="fas fa-plus-circle text-emerald-600 mr-1.5"></i> เพิ่ม / แก้ไขสต็อกกระดาษกรอง';
+    }
+
+    async function submitFilterPaperItem() {
+        try {
+            await StockMSFilterPaperEngine.upsertItem({
+                id: document.getElementById('fpItemId')?.value || '',
+                brand: document.getElementById('fpItemBrand')?.value || '',
+                model: document.getElementById('fpItemModel')?.value || '',
+                unitPrice: document.getElementById('fpItemPrice')?.value || 0,
+                stockQty: document.getElementById('fpItemQty')?.value || 0,
+                minStock: document.getElementById('fpItemMinStock')?.value || 0
+            });
+            resetFilterPaperItemForm();
+            renderFilterPaperModal();
+        } catch (err) {
+            if (typeof Swal !== 'undefined') Swal.fire('บันทึกไม่สำเร็จ', err.message, 'error');
+        }
+    }
+
+    async function promptAdjustFilterPaperStock(itemId) {
+        if (typeof Swal === 'undefined') return;
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        const it = m.items.find(x => x.id === itemId);
+        if (!it) return;
+        const { value: qtyStr } = await Swal.fire({
+            title: `รับเข้าสต็อก: ${it.brand} ${it.model}`,
+            input: 'number',
+            inputLabel: `คงเหลือปัจจุบัน ${it.stockQty.toLocaleString()} แผ่น (กรอกจำนวนรับเพิ่ม เช่น 200 หรือค่าติดลบเพื่อปรับลด)`,
+            inputValue: 100,
+            showCancelButton: true,
+            confirmButtonText: 'บันทึกยอด',
+            cancelButtonText: 'ยกเลิก'
+        });
+        if (!qtyStr) return;
+        try {
+            await StockMSFilterPaperEngine.adjustStock(itemId, Number(qtyStr));
+            renderFilterPaperModal();
+        } catch (err) {
+            Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+    }
+
+    async function deleteFilterPaperItem(itemId) {
+        try {
+            await StockMSFilterPaperEngine.deleteItem(itemId);
+            renderFilterPaperModal();
+        } catch (err) {
+            if (typeof Swal !== 'undefined') Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+    }
+
+    function syncDraftMachinesFromDom() {
+        const cards = document.querySelectorAll('#fpMachinesConfigList .fp-machine-card');
+        if (!cards.length) return;
+        fpSettingsDraftMachines = Array.from(cards).map((card, idx) => {
+            const recipe = [];
+            card.querySelectorAll('.fp-machine-recipe-row').forEach(r => {
+                const itemId = r.querySelector('.fp-rec-item')?.value;
+                const qty = Math.round(Number(r.querySelector('.fp-rec-qty')?.value) || 0);
+                if (itemId && qty > 0) recipe.push({ itemId, qty });
+            });
+            return {
+                id: card.dataset.machineId || `fp_m${idx + 1}`,
+                name: card.querySelector('.fp-m-name')?.value || `เครื่องกรองที่ ${idx + 1}`,
+                active: !!card.querySelector('.fp-m-active')?.checked,
+                sheetsPerChange: Math.max(1, Math.round(Number(card.querySelector('.fp-m-sheets')?.value) || 40)),
+                recipe
+            };
+        });
+    }
+
+    function renderFilterPaperSettingsPane(metrics) {
+        const listEl = document.getElementById('fpMachinesConfigList');
+        if (!listEl) return;
+        const machines = fpSettingsDraftMachines || metrics.data.machines;
+        const pctEl = document.getElementById('fpAlertPct');
+        if (pctEl) pctEl.value = metrics.data.alerts.preventiveThresholdPct || 85;
+        const fbEl = document.getElementById('fpAlertFallbackVol');
+        if (fbEl) fbEl.value = metrics.data.alerts.fallbackRatedVolumePerChange || 0;
+
+        listEl.innerHTML = machines.map((m, idx) => {
+            const recipeRows = (m.recipe || []).map((r, rIdx) => `
+                <div class="fp-machine-recipe-row flex items-center gap-1.5">
+                    <select class="fp-rec-item flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold">
+                        ${buildFpSkuOptionsHtml(metrics.items, r.itemId)}
+                    </select>
+                    <input type="number" min="1" step="1" value="${r.qty}" class="fp-rec-qty w-16 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-extrabold text-right">
+                    <button type="button" onclick="window.StockMSUI.removeFilterPaperRecipeRow(${idx}, ${rIdx})" class="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 text-[10px]"><i class="fas fa-times"></i></button>
+                </div>
+            `).join('');
+            return `
+                <div class="fp-machine-card p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5" data-machine-id="${escapeHtml(m.id)}">
+                    <div class="flex items-center justify-between gap-2">
+                        <input type="text" value="${escapeHtml(m.name)}" class="fp-m-name font-extrabold text-xs sm:text-sm text-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 flex-1 min-w-0" placeholder="ชื่อเครื่องกรอง">
+                        <label class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 whitespace-nowrap cursor-pointer">
+                            <input type="checkbox" class="fp-m-active rounded text-emerald-600" ${m.active !== false ? 'checked' : ''}> เปิดใช้งาน
+                        </label>
+                        ${machines.length > 1 ? `<button type="button" onclick="window.StockMSUI.removeFilterPaperMachine(${idx})" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 text-xs" title="ลบเครื่องกรอง"><i class="fas fa-trash"></i></button>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">จำนวนกระดาษที่ใช้ต่อรอบ (แผ่น)</label>
+                            <input type="number" min="1" step="1" value="${m.sheetsPerChange || 40}" class="fp-m-sheets w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-extrabold">
+                        </div>
+                        <div class="flex items-end">
+                            <button type="button" onclick="window.StockMSUI.addFilterPaperRecipeRow(${idx})" class="w-full py-1.5 px-2.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-[11px] font-extrabold"><i class="fas fa-plus mr-1"></i> ผูกสูตรยี่ห้อ/รุ่นประจำเครื่อง</button>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="text-[10px] font-bold text-slate-400">สูตรกระดาษกรองที่ใช้ในเครื่องนี้ (เพิ่มได้ 2+ ยี่ห้อ/รุ่นผสมกัน):</div>
+                        ${recipeRows || '<div class="text-[10px] text-slate-400 italic">ยังไม่ได้ผูกสูตร — ระบบจะเลือกจากสต็อกให้อัตโนมัติตอนกดเปลี่ยน</div>'}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function addFilterPaperMachine() {
+        syncDraftMachinesFromDom();
+        const nextIdx = (fpSettingsDraftMachines?.length || 1) + 1;
+        fpSettingsDraftMachines.push({
+            id: `fp_m${Date.now().toString(36).slice(-4)}`,
+            name: `เครื่องกรองที่ ${nextIdx}`,
+            active: true,
+            sheetsPerChange: 40,
+            recipe: []
+        });
+        renderFilterPaperSettingsPane(StockMSFilterPaperEngine.computeMetrics());
+    }
+
+    function removeFilterPaperMachine(idx) {
+        syncDraftMachinesFromDom();
+        if (!fpSettingsDraftMachines || fpSettingsDraftMachines.length <= 1) return;
+        fpSettingsDraftMachines.splice(idx, 1);
+        renderFilterPaperSettingsPane(StockMSFilterPaperEngine.computeMetrics());
+    }
+
+    function addFilterPaperRecipeRow(mIdx) {
+        syncDraftMachinesFromDom();
+        const m = StockMSFilterPaperEngine.computeMetrics();
+        if (!m.items.length) {
+            if (typeof Swal !== 'undefined') Swal.fire('ยังไม่มีรายการกระดาษกรอง', 'กรุณาเพิ่มยี่ห้อ/รุ่นในแท็บ "สต็อกกระดาษกรอง" ก่อนผูกสูตร', 'info');
+            return;
+        }
+        const target = fpSettingsDraftMachines[mIdx];
+        if (!target) return;
+        target.recipe = target.recipe || [];
+        target.recipe.push({ itemId: m.items[0].id, qty: Math.max(1, Math.round((target.sheetsPerChange || 40) / 2)) });
+        renderFilterPaperSettingsPane(m);
+    }
+
+    function removeFilterPaperRecipeRow(mIdx, rIdx) {
+        syncDraftMachinesFromDom();
+        const target = fpSettingsDraftMachines[mIdx];
+        if (!target || !Array.isArray(target.recipe)) return;
+        target.recipe.splice(rIdx, 1);
+        renderFilterPaperSettingsPane(StockMSFilterPaperEngine.computeMetrics());
+    }
+
+    async function submitFilterPaperSettings() {
+        syncDraftMachinesFromDom();
+        const pct = Number(document.getElementById('fpAlertPct')?.value) || 85;
+        const fbVol = Number(document.getElementById('fpAlertFallbackVol')?.value) || 0;
+        try {
+            await StockMSFilterPaperEngine.saveSettings(fpSettingsDraftMachines, {
+                preventiveThresholdPct: pct,
+                fallbackRatedVolumePerChange: fbVol
+            });
+            const fresh = StockMSFilterPaperEngine.computeMetrics();
+            fpSettingsDraftMachines = JSON.parse(JSON.stringify(fresh.data.machines));
+            renderFilterPaperModal();
+            if (typeof Swal !== 'undefined') Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'บันทึกตั้งค่าเครื่องกรองแล้ว', showConfirmButton: false, timer: 1800 });
+        } catch (err) {
+            if (typeof Swal !== 'undefined') Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+    }
+
+    function renderFilterPaperModal() {
+        if (!document.getElementById('filterPaperModal')) return;
+        const m = StockMSFilterPaperEngine.computeMetrics();
+
+        // Alert banner
+        const alertBanner = document.getElementById('fpAlertBanner');
+        if (alertBanner) {
+            const alertsHtml = [];
+            m.lowStockItems.forEach(it => {
+                alertsHtml.push(`<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex flex-wrap items-center justify-between gap-2"><span><i class="fas fa-exclamation-triangle mr-1.5 text-rose-600"></i> สต็อกกระดาษกรองใกล้หมด: <b>${escapeHtml(it.brand)} ${escapeHtml(it.model)}</b> คงเหลือ ${it.stockQty.toLocaleString()} แผ่น (เกณฑ์ ≤ ${it.minStock.toLocaleString()} แผ่น)</span><button type="button" onclick="window.StockMSUI.promptAdjustFilterPaperStock('${escapeHtml(it.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold">+ รับเข้าสต็อก</button></div>`);
+            });
+            m.preventiveDueMachines.forEach(mc => {
+                const isDue = mc.preventiveStatus === 'due';
+                alertsHtml.push(`<div class="p-2.5 rounded-xl ${isDue ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'} border text-xs font-bold flex flex-wrap items-center justify-between gap-2"><span><i class="fas fa-bell mr-1.5"></i> ${escapeHtml(mc.name)}: ${isDue ? 'ครบกำหนดเปลี่ยนกระดาษกรอง Preventive!' : 'ใกล้ถึงรอบเปลี่ยนกระดาษกรอง'} (กรองสะสม ${mc.volumeSinceLastChange.toLocaleString()} / ${mc.targetCycleVolume.toLocaleString()} L • ${mc.usagePct}%)</span><button type="button" onclick="window.StockMSUI.switchFilterPaperTab('replace')" class="px-2.5 py-1 rounded-lg bg-cyan-600 text-white text-[10px] font-extrabold">เปลี่ยนรอบนี้เลย</button></div>`);
+            });
+            alertBanner.innerHTML = alertsHtml.join('');
+            alertBanner.classList.toggle('hidden', alertsHtml.length === 0);
+        }
+
+        // KPI strip
+        const kpiEl = document.getElementById('fpKpiStrip');
+        if (kpiEl) {
+            kpiEl.innerHTML = `
+                <div class="p-3 rounded-2xl bg-cyan-50 border border-cyan-200">
+                    <div class="text-[10px] font-bold text-cyan-700 uppercase">อัตราการใช้กระดาษกรอง/แผ่น</div>
+                    <div class="text-lg sm:text-xl font-black text-cyan-900 tabular-nums mt-0.5">${m.latestRateLitersPerSheet > 0 ? m.latestRateLitersPerSheet.toLocaleString() : '-'} <span class="text-xs font-bold">ลิตร/แผ่น</span></div>
+                    <div class="text-[10px] text-cyan-700 mt-0.5">เฉลี่ยสะสม: <b>${m.avgRateLitersPerSheet > 0 ? m.avgRateLitersPerSheet.toLocaleString() + ' L/แผ่น' : 'รอรอบแรก'}</b></div>
+                </div>
+                <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+                    <div class="text-[10px] font-bold text-emerald-700 uppercase">สต็อกกระดาษกรองคงโรง</div>
+                    <div class="text-lg sm:text-xl font-black text-emerald-900 tabular-nums mt-0.5">${m.totalStockQty.toLocaleString()} <span class="text-xs font-bold">แผ่น</span></div>
+                    <div class="text-[10px] text-emerald-700 mt-0.5">มูลค่า ${m.totalStockValue.toLocaleString(undefined, { maximumFractionDigits: 0 })} บาท (${m.items.length} รุ่น)</div>
+                </div>
+                <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200">
+                    <div class="text-[10px] font-bold text-indigo-700 uppercase">ต้นทุนกระดาษกรองต่อลิตร</div>
+                    <div class="text-lg sm:text-xl font-black text-indigo-900 tabular-nums mt-0.5">${m.costPerLiter > 0 ? m.costPerLiter.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '-'} <span class="text-xs font-bold">บาท/L</span></div>
+                    <div class="text-[10px] text-indigo-700 mt-0.5">ใช้ไปแล้ว ${m.totalSheetsUsed.toLocaleString()} แผ่น • ${m.totalCost.toLocaleString(undefined, { maximumFractionDigits: 0 })} บ.</div>
+                </div>
+                <div class="p-3 rounded-2xl ${m.alertCount > 0 ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'} border">
+                    <div class="text-[10px] font-bold ${m.alertCount > 0 ? 'text-rose-700' : 'text-slate-600'} uppercase">แจ้งเตือนสต็อก &amp; Preventive</div>
+                    <div class="text-lg sm:text-xl font-black ${m.alertCount > 0 ? 'text-rose-800' : 'text-slate-800'} tabular-nums mt-0.5">${m.alertCount} <span class="text-xs font-bold">รายการ</span></div>
+                    <div class="text-[10px] ${m.alertCount > 0 ? 'text-rose-700' : 'text-slate-500'} mt-0.5">ใกล้หมด ${m.lowStockCount} รุ่น • ถึงรอบเปลี่ยน ${m.preventiveDueCount} เครื่อง</div>
+                </div>
+            `;
+        }
+
+        // Replace pane
+        const mSel = document.getElementById('fpReplaceMachineSelect');
+        if (mSel) {
+            const prevVal = mSel.value;
+            const activeMs = m.machines.filter(x => x.active !== false);
+            const listForSelect = activeMs.length ? activeMs : m.machines;
+            mSel.innerHTML = listForSelect.map(mc => `<option value="${escapeHtml(mc.id)}">${escapeHtml(mc.name)} (${mc.sheetsPerChange} แผ่น/รอบ)${mc.preventiveStatus === 'due' ? ' 🔴 ครบกำหนด' : (mc.preventiveStatus === 'warn' ? ' 🟠 ใกล้ถึงรอบ' : '')}</option>`).join('');
+            if (prevVal && listForSelect.some(x => x.id === prevVal)) mSel.value = prevVal;
+            const volInp = document.getElementById('fpReplaceVolume');
+            if (volInp && !volInp.__fpBound) {
+                volInp.__fpBound = true;
+                volInp.addEventListener('input', () => { volInp.dataset.userEdited = '1'; });
+            }
+            onFilterPaperMachineChange();
+        }
+
+        const hCount = document.getElementById('fpHistoryCountBadge');
+        if (hCount) hCount.textContent = `${m.history.length} รอบ`;
+        const hBody = document.getElementById('fpHistoryTableBody');
+        if (hBody) {
+            if (!m.history.length) {
+                hBody.innerHTML = '<tr><td colspan="7" class="px-3 py-8 text-center text-slate-400">ยังไม่มีประวัติการเปลี่ยนกระดาษกรอง</td></tr>';
+            } else {
+                hBody.innerHTML = m.history.map((h, idx) => {
+                    const dt = (h.changedAt || '').replace('T', ' ').slice(0, 16);
+                    const skuLines = (h.itemsUsed || []).map(u => `${escapeHtml(u.brand)} ${escapeHtml(u.model)} ×<b>${u.qty}</b>`).join('<br>');
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-2.5 py-2 whitespace-nowrap"><div class="font-extrabold text-slate-700">#${m.history.length - idx}</div><div class="text-[10px] font-mono text-slate-400">${escapeHtml(dt)}</div></td>
+                            <td class="px-2.5 py-2 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(h.machineName)}</td>
+                            <td class="px-2.5 py-2 text-[11px] text-slate-700">${skuLines} <div class="text-[10px] text-slate-400">รวม ${h.totalSheets.toLocaleString()} แผ่น</div></td>
+                            <td class="px-2.5 py-2 text-right font-bold tabular-nums">${h.filteredVolume.toLocaleString()}</td>
+                            <td class="px-2.5 py-2 text-right font-black text-cyan-700 tabular-nums">${h.rateLitersPerSheet.toLocaleString()}</td>
+                            <td class="px-2.5 py-2 text-right tabular-nums"><div class="font-bold">${h.totalCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div><div class="text-[10px] text-slate-400">${h.costPerLiter.toLocaleString(undefined, { maximumFractionDigits: 3 })} บ./L</div></td>
+                            <td class="px-2.5 py-2 text-center"><button type="button" onclick="window.StockMSUI.deleteFilterPaperCycle('${escapeHtml(h.id)}')" class="text-rose-500 hover:text-rose-700 p-1" title="ลบ"><i class="fas fa-trash-alt"></i></button></td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        // Stock pane
+        const sBody = document.getElementById('fpStockTableBody');
+        if (sBody) {
+            if (!m.items.length) {
+                sBody.innerHTML = '<tr><td colspan="7" class="px-3 py-8 text-center text-slate-400">ยังไม่มีสต็อกกระดาษกรอง กรุณาเพิ่มยี่ห้อและรุ่นด้านบน</td></tr>';
+            } else {
+                sBody.innerHTML = m.items.map(it => `
+                    <tr class="hover:bg-slate-50 ${it.isLowStock ? 'bg-rose-50/40' : ''}">
+                        <td class="px-3 py-2.5"><div class="font-extrabold text-slate-800">${escapeHtml(it.brand)}</div><div class="text-[11px] text-slate-500">รุ่น ${escapeHtml(it.model)}</div></td>
+                        <td class="px-3 py-2.5 text-right font-bold tabular-nums">${it.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="px-3 py-2.5 text-right font-black tabular-nums ${it.isLowStock ? 'text-rose-700' : 'text-slate-800'}">${it.stockQty.toLocaleString()}</td>
+                        <td class="px-3 py-2.5 text-right text-slate-500 tabular-nums">${it.minStock.toLocaleString()}</td>
+                        <td class="px-3 py-2.5 text-right font-bold tabular-nums">${it.stockValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>
+                        <td class="px-3 py-2.5 text-center">${it.isLowStock ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">⚠️ ใกล้หมด</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">✅ ปกติ</span>'}</td>
+                        <td class="px-3 py-2.5 text-center whitespace-nowrap space-x-1">
+                            <button type="button" onclick="window.StockMSUI.promptAdjustFilterPaperStock('${escapeHtml(it.id)}')" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">+ รับเข้า</button>
+                            <button type="button" onclick="window.StockMSUI.editFilterPaperItem('${escapeHtml(it.id)}')" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">แก้ไข</button>
+                            <button type="button" onclick="window.StockMSUI.deleteFilterPaperItem('${escapeHtml(it.id)}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold">ลบ</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        if (fpActiveTab === 'settings') renderFilterPaperSettingsPane(m);
+    }
+
     async function openAdminCompareModal() {
         const s = getSession();
         if (!s || s.role !== 'admin') return;
@@ -5318,6 +6970,10 @@
                     <td class="px-3 py-2.5 text-right text-blue-700 dark:text-blue-400 font-bold tabular-nums">${v40Tot.toLocaleString()}</td>
                     <td class="px-3 py-2.5 text-right text-blue-600 font-extrabold tabular-nums bg-blue-50/40">${free40.toLocaleString()}</td>
                     <td class="px-3 py-2.5 text-center font-bold ${a.qcIssues > 0 ? 'text-rose-600' : 'text-emerald-600'}">${a.qcPassRate}%</td>
+                    <td class="px-3 py-2.5 text-right tabular-nums">
+                        <div class="font-extrabold text-cyan-700">${(Number(a.filterPaperRateAvg) || Number(a.filterPaperRateLatest) || 0) > 0 ? `${(Number(a.filterPaperRateAvg) || Number(a.filterPaperRateLatest)).toLocaleString()} L/แผ่น` : '-'}</div>
+                        ${(a.filterPaperLowStockCount > 0 || a.filterPaperPreventiveDueCount > 0) ? `<div class="text-[9px] font-bold text-rose-600">เตือน ${(a.filterPaperLowStockCount || 0) + (a.filterPaperPreventiveDueCount || 0)} รายการ</div>` : `<div class="text-[9px] text-slate-400">${(Number(a.filterPaperStockTotal) || 0).toLocaleString()} แผ่น</div>`}
+                    </td>
                     <td class="px-3 py-2.5 text-center">
                         <button type="button" onclick="window.StockMSAuth.switchAdminFactory('${escapeHtml(a.username)}'); window.StockMSUI.closeModal('adminCompareModal');" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold">ดูคลัง</button>
                     </td>
@@ -6060,6 +7716,7 @@
         updateAdminLogsBadgeUI();
         renderOnlinePresenceUI();
         refreshQcPendingReminders();
+        refreshFilterPaperBadges();
 
         if (isAdmin) {
             const users = await loadAllUsersList();
@@ -6102,6 +7759,7 @@
         setTxt('kmPillLow', `${analytics.vLowOther.toLocaleString()} L`);
         const prog = document.getElementById('kmHeroProgress');
         if (prog) prog.style.width = `${Math.min(100, analytics.utilizationPct)}%`;
+        refreshFilterPaperBadges();
 
         const qcBadge = document.getElementById('kmQcBadge');
         if (qcBadge) {
@@ -6139,10 +7797,10 @@
                 { label: 'ผังถังสุรา', icon: 'fa-th', bg: '#dcfce7', color: '#15803d', fn: "if(typeof openStockLayout==='function') openStockLayout();" },
                 { label: 'เฝ้าระวัง QC', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
                 { label: 'บันทึกรับ-จ่าย', icon: 'fa-exchange-alt', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.openTransactionEntry()" },
-                { label: 'ปรับเทียบยอด', icon: 'fa-balance-scale', bg: '#ede9fe', color: '#6d28d9', fn: "if(typeof openReconcileModal==='function') openReconcileModal();" },
+                { label: 'กระดาษกรอง', icon: 'fa-filter', bg: '#cffafe', color: '#0e7490', fn: "window.StockMSUI.openFilterPaperModal()" },
                 { label: 'รายงานประจำวัน', icon: 'fa-file-alt', bg: '#ffe4e6', color: '#be123c', fn: "if(typeof openDailyReport==='function') openDailyReport();" },
                 { label: 'ตั้งค่าระบบ/ถัง', icon: 'fa-cogs', bg: '#ffedd5', color: '#c2410c', fn: "if(typeof openMasterSettingsModal==='function') openMasterSettingsModal();" },
-                { label: 'ทัณฑ์บน/ซ่อม', icon: 'fa-tools', bg: '#ccfbf1', color: '#0f766e', fn: "if(typeof manageTankSettings==='function') manageTankSettings();" },
+                { label: 'Audit Trail', icon: 'fa-search-location', bg: '#ede9fe', color: '#6d28d9', fn: "if(typeof openAuditReport==='function') openAuditReport();" },
                 { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'สำรอง/นำเข้า', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-database', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
             ];
             grid.innerHTML = items.map(it => `
@@ -6365,11 +8023,11 @@
         }
     }
 
-    function triggerReconcileAction() {
-        if (!isDashboardPage() && typeof window.openReconcileModal === 'function') {
-            window.openReconcileModal();
+    function triggerStockLayoutAction() {
+        if (!isDashboardPage() && typeof window.openStockLayout === 'function') {
+            window.openStockLayout();
         } else {
-            navigateSeamlessly('index.html#reconcile');
+            navigateSeamlessly('index.html#stock-layout');
         }
     }
 
@@ -6415,7 +8073,7 @@
         if (action === 'tx') openTransactionEntry();
         else if (action === 'daily') triggerDailyReportAction();
         else if (action === 'qc') window.StockMSUI.triggerQCAction();
-        else if (action === 'reconcile') triggerReconcileAction();
+        else if (action === 'layout') triggerStockLayoutAction();
     }
 
     function bindRadialFabMenuEvents() {
@@ -6545,6 +8203,25 @@
         openQuickQcEntryModal,
         computePendingQcReminders,
         refreshQcPendingReminders,
+        openFilterPaperModal,
+        switchFilterPaperTab,
+        refreshFilterPaperBadges,
+        onFilterPaperMachineChange,
+        addFilterPaperReplaceRow,
+        removeFilterPaperReplaceRow,
+        updateFilterPaperReplacePreview,
+        submitFilterPaperReplace,
+        deleteFilterPaperCycle,
+        editFilterPaperItem,
+        resetFilterPaperItemForm,
+        submitFilterPaperItem,
+        promptAdjustFilterPaperStock,
+        deleteFilterPaperItem,
+        addFilterPaperMachine,
+        removeFilterPaperMachine,
+        addFilterPaperRecipeRow,
+        removeFilterPaperRecipeRow,
+        submitFilterPaperSettings,
         navigateSeamlessly,
         handleSeamlessHostNav,
         openAdminCompareModal,
@@ -6560,7 +8237,7 @@
         switchMobileTab,
         openTransactionEntry,
         triggerDailyReportAction,
-        triggerReconcileAction,
+        triggerStockLayoutAction,
         openRadialMenu,
         closeRadialMenu,
         toggleRadialMenu,
@@ -6681,7 +8358,7 @@
             const h = window.location.hash;
             if (h === '#new-tx') setTimeout(() => window.StockMSUI.openTransactionEntry(), 250);
             else if (h === '#daily-report') setTimeout(() => window.StockMSUI.triggerDailyReportAction(), 250);
-            else if (h === '#reconcile') setTimeout(() => window.StockMSUI.triggerReconcileAction(), 250);
+            else if (h === '#stock-layout') setTimeout(() => window.StockMSUI.triggerStockLayoutAction(), 250);
         }
     }
 
