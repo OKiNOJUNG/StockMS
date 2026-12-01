@@ -329,126 +329,41 @@
     <!-- Main Container -->
     <main class="container mx-auto px-4 sm:px-6 space-y-8 relative z-10">
 
-        <!-- Top Hero Grid: 4 Critical Overview Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            <!-- 70 Degree Card (Emerald) -->
-            <div class="glass-card p-5 rounded-3xl border-t-4 border-t-emerald-500 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
-                <div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 70° สุราดีกรีสูง (In-Stock)
-                        </span>
-                        <i class="fas fa-info-circle text-slate-400 hover:text-emerald-600 cursor-pointer transition text-xs" onclick="showInfo('stock70')"></i>
+        <!-- Top Hero Grid: Dynamic Liquor Degree Cards (Smart Visibility) + Maturation Alert -->
+        <div id="dashHeroGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+
+        <!-- Stock Trend & Daily Net Analytics + Stock Planning (Dynamic Smart Visibility) -->
+        <div id="dashTrendAndPlanningSection" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 glass-card rounded-3xl p-5 sm:p-6 border border-white/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
+                            <span>Stock Trend &amp; Daily Net Analytics</span>
+                        </h3>
+                        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">แนวโน้มสต็อกคงเหลือและยอดเคลื่อนไหวสุทธิรายวันแยกตามประเภท/กลุ่มดีกรี</p>
                     </div>
-                    <div class="flex items-baseline gap-1.5 mt-3 mb-2">
-                        <span id="vol70" class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums">0</span>
-                        <span class="text-xs font-bold text-slate-400">L</span>
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                        <input type="month" id="dashChartFilterMonth" onchange="renderDashCombinedTrendChart()" class="glass-input rounded-xl px-2.5 py-1.5 text-xs font-semibold cursor-pointer">
+                        <div id="dashMonthlyNetSummary" class="flex flex-wrap gap-2"></div>
                     </div>
                 </div>
-                <div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-2 rounded-full overflow-hidden mb-2">
-                        <div id="bar70" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        <span id="cap70Label">Cap: 16,540,000 L</span>
-                        <span id="free70Label" class="text-emerald-600 dark:text-emerald-400 font-extrabold">รับได้อีก: 0 L</span>
-                        <span id="pct70" class="text-emerald-700 dark:text-emerald-300 font-extrabold">0%</span>
-                    </div>
+                <div class="relative h-72 sm:h-80 w-full">
+                    <canvas id="dashCombinedTrendChart"></canvas>
                 </div>
             </div>
 
-            <!-- 40 Degree Card (Amber) -->
-            <div class="glass-card p-5 rounded-3xl border-t-4 border-t-amber-500 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
+            <div class="glass-card rounded-3xl p-5 sm:p-6 border border-white/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between">
                 <div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> 40° สุราขาว (In-Stock)
-                        </span>
-                        <i class="fas fa-info-circle text-slate-400 hover:text-amber-600 cursor-pointer transition text-xs" onclick="showInfo('stock40')"></i>
+                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center"><i class="fas fa-clipboard-list"></i></div>
+                            <span>Stock Planning (วันคงเหลือ)</span>
+                        </h3>
+                        <a href="index.html" class="text-[10px] font-bold text-indigo-600 hover:underline">ตั้งค่าที่หน้าหลัก</a>
                     </div>
-                    <div class="flex items-baseline gap-1.5 mt-3 mb-2">
-                        <span id="vol40" class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums">0</span>
-                        <span class="text-xs font-bold text-slate-400">L</span>
-                    </div>
+                    <div id="dashStockPlanningCardsContainer" class="space-y-2.5"></div>
                 </div>
-                <div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-2 rounded-full overflow-hidden mb-2">
-                        <div id="bar40" class="bg-gradient-to-r from-amber-500 to-yellow-400 h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        <span id="cap40Label">Cap: - L</span>
-                        <span id="free40Label" class="text-amber-600 dark:text-amber-400 font-extrabold">รับได้อีก: 0 L</span>
-                        <span id="pct40" class="text-amber-700 dark:text-amber-300 font-extrabold">0%</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Low Degree Card (Multi 35°, 30°, 28°) -->
-            <div class="glass-card p-5 rounded-3xl border-t-4 border-t-fuchsia-500 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
-                <div class="flex justify-between items-center mb-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-fuchsia-700 dark:text-fuchsia-400 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-fuchsia-500 animate-pulse"></span> Low Degree (In-Stock)
-                    </span>
-                    <i class="fas fa-info-circle text-slate-400 hover:text-fuchsia-600 cursor-pointer transition text-xs" onclick="showInfo('stockLow')"></i>
-                </div>
-                <div class="space-y-2.5 my-1">
-                    <div>
-                        <div class="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
-                            <span class="flex items-center gap-1 text-sky-600 dark:text-sky-400"><i class="fas fa-wine-bottle"></i> 35° Degree</span>
-                            <span class="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums"><span id="vol35">0</span> <span class="text-[9px] text-slate-400 font-normal">L</span></span>
-                        </div>
-                        <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-1.5 rounded-full overflow-hidden">
-                            <div id="bar35" class="bg-sky-400 h-full transition-all duration-1000" style="width: 0%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
-                            <span class="flex items-center gap-1 text-purple-600 dark:text-purple-400"><i class="fas fa-wine-bottle"></i> 30° Degree</span>
-                            <span class="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums"><span id="vol30">0</span> <span class="text-[9px] text-slate-400 font-normal">L</span></span>
-                        </div>
-                        <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-1.5 rounded-full overflow-hidden">
-                            <div id="bar30" class="bg-purple-500 h-full transition-all duration-1000" style="width: 0%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
-                            <span class="flex items-center gap-1 text-pink-600 dark:text-pink-400"><i class="fas fa-wine-bottle"></i> 28° Degree</span>
-                            <span class="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums"><span id="vol28">0</span> <span class="text-[9px] text-slate-400 font-normal">L</span></span>
-                        </div>
-                        <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-1.5 rounded-full overflow-hidden">
-                            <div id="bar28" class="bg-pink-500 h-full transition-all duration-1000" style="width: 0%"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Maturation Alert Card -->
-            <div class="glass-card p-5 rounded-3xl border-t-4 border-t-indigo-500 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
-                <div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5">
-                            <i class="fas fa-hourglass-half text-indigo-500"></i> Maturation Alert
-                        </span>
-                        <i class="fas fa-info-circle text-slate-400 hover:text-indigo-600 cursor-pointer transition text-xs" onclick="showInfo('alert')"></i>
-                    </div>
-                    <div class="grid grid-cols-2 gap-3 mt-3">
-                        <div class="p-2.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
-                            <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold mb-1 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> 70° ดีกรีสูง
-                            </div>
-                            <div class="text-[11px] flex justify-between"><span class="text-slate-400">Ready:</span> <span id="ready70" class="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums">0 L</span></div>
-                            <div class="text-[11px] flex justify-between"><span class="text-slate-400">Aging:</span> <span id="aging70" class="text-amber-600 dark:text-amber-400 font-extrabold tabular-nums">0 L</span></div>
-                        </div>
-                        <div class="p-2.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
-                            <div class="text-[10px] text-amber-700 dark:text-amber-400 font-bold mb-1 flex items-center gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 40° สุราขาว
-                            </div>
-                            <div class="text-[11px] flex justify-between"><span class="text-slate-400">Ready:</span> <span id="ready40" class="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums">0 L</span></div>
-                            <div class="text-[11px] flex justify-between"><span class="text-slate-400">Aging:</span> <span id="aging40" class="text-amber-600 dark:text-amber-400 font-extrabold tabular-nums">0 L</span></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="text-[10px] text-slate-400 mt-2 text-center">บ่ม 14 วัน (70°) / บ่ม 7 วัน (40°)</div>
             </div>
         </div>
 
@@ -1236,7 +1151,7 @@
                             <span class="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                                 <i class="fas fa-wine-bottle text-indigo-500"></i> เลือกประเภทสุราที่ต้องการตั้งค่า:
                             </span>
-                            <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+                            <div id="qcSettingsDegreeBar" class="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
                                 <button id="deg_btn_70" onclick="switchQCSettingsDegree('70')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer">
                                     <span>🟢 70° สุราดีกรีสูง</span>
                                 </button>
@@ -1376,10 +1291,53 @@
             "Building_110": { name: "อาคาร 110 (70 ดีกรี, 40 ดีกรี)", type: "High" },
             "Building_111": { name: "อาคาร 111 (40 ดีกรี)", type: "40Deg" }
         };
-        let BUILDINGS = JSON.parse(localStorage.getItem('custom_buildings')) || DEFAULT_BUILDINGS;
-        if (BUILDINGS["Building_High"]?.name.includes("High Degree")) BUILDINGS["Building_High"].name = "โรงบ่ม (70 ดีกรี)";
-        if (BUILDINGS["Building_111"]?.name.includes("40 Degree")) BUILDINGS["Building_111"].name = "อาคาร 111 (40 ดีกรี)";
-        if (BUILDINGS["Building_110"]?.name.includes("High Degree")) BUILDINGS["Building_110"].name = "อาคาร 110 (70 ดีกรี, 40 ดีกรี)";
+        let BUILDINGS = (() => {
+            try {
+                const saved = JSON.parse(localStorage.getItem('custom_buildings'));
+                return (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+            } catch (e) {
+                return JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+            }
+        })();
+        let customDegreeGroups = (() => {
+            try {
+                return window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : [];
+            } catch (e) { return []; }
+        })();
+        function getDegreeGroups() {
+            if (window.StockMSDegreeGroups?.getAll) {
+                return window.StockMSDegreeGroups.getAll(customDegreeGroups.length ? customDegreeGroups : undefined);
+            }
+            return [
+                { id: 'High', degreeKey: '70', name: '70 ดีกรี (บ่ม/วัตถุดิบ)', shortName: '70° บ่ม/วัตถุดิบ', category: 'raw', color: '#10b981', agingDays: 14, isSystem: true },
+                { id: '40Deg', degreeKey: '40', name: '40 ดีกรี', shortName: '40° สุราขาว', category: 'finished', color: '#f59e0b', agingDays: 7, isSystem: true },
+                { id: '35Deg', degreeKey: '35', name: '35 ดีกรี', shortName: '35° สุราขาว', category: 'finished', color: '#3b82f6', agingDays: 7, isSystem: true },
+                { id: '30Deg', degreeKey: '30', name: '30 ดีกรี', shortName: '30° สุราขาว', category: 'finished', color: '#8b5cf6', agingDays: 7, isSystem: true },
+                { id: '28Deg', degreeKey: '28', name: '28 ดีกรี', shortName: '28° สุราขาว', category: 'finished', color: '#ec4899', agingDays: 7, isSystem: true }
+            ];
+        }
+        function resolveGroupMeta(idOrDeg) {
+            if (window.StockMSDegreeGroups?.getByIdOrDegree) {
+                return window.StockMSDegreeGroups.getByIdOrDegree(idOrDeg, getDegreeGroups());
+            }
+            const s = String(idOrDeg || '').trim();
+            return getDegreeGroups().find(g => g.id === s || g.degreeKey === s) || { id: s || '40Deg', degreeKey: s || '40', name: s ? `${s}°` : '40°', shortName: s ? `${s}°` : '40°', category: (s === 'High' || s === '70') ? 'raw' : 'finished', color: '#64748b', agingDays: 7 };
+        }
+        function resolveTankGroupMeta(tankDef) {
+            if (window.StockMSDegreeGroups?.resolveTankGroup) {
+                return window.StockMSDegreeGroups.resolveTankGroup(tankDef, BUILDINGS, getDegreeGroups());
+            }
+            return resolveGroupMeta(tankDef?.type || BUILDINGS[tankDef?.b]?.type || 'High');
+        }
+        function isRawGroup(typeOrDeg) {
+            if (window.StockMSDegreeGroups?.isRawCategory) {
+                return window.StockMSDegreeGroups.isRawCategory(typeOrDeg, getDegreeGroups());
+            }
+            return resolveGroupMeta(typeOrDeg)?.category === 'raw';
+        }
+        if (BUILDINGS["Building_High"]?.name?.includes("High Degree")) BUILDINGS["Building_High"].name = "โรงบ่ม (70 ดีกรี)";
+        if (BUILDINGS["Building_111"]?.name?.includes("40 Degree")) BUILDINGS["Building_111"].name = "อาคาร 111 (40 ดีกรี)";
+        if (BUILDINGS["Building_110"]?.name?.includes("High Degree")) BUILDINGS["Building_110"].name = "อาคาร 110 (70 ดีกรี, 40 ดีกรี)";
 
         const DEFAULT_TANKS = [
             ...Array.from({length: 14}, (_, i) => ({ id: `${i+1}/111`, b: "Building_111", cap: 112000, zone: "40Deg Zone 1", type: "40Deg" })),
@@ -1569,34 +1527,229 @@
             }
         }
 
+        let dashCombinedTrendChartInstance = null;
+
+        function syncDashboardDegreeControls() {
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+            const groups = getDegreeGroups();
+
+            const radarSel = document.getElementById('radarDegreeSelect');
+            if (radarSel) {
+                const curR = radarSel.value;
+                const nonRaw = groups.filter(g => g.category !== 'raw');
+                const opts = nonRaw.length ? nonRaw : groups;
+                radarSel.innerHTML = opts.map(g => `<option value="${esc(g.degreeKey)}">${esc(g.name)}</option>`).join('');
+                if (opts.some(g => g.degreeKey === curR)) radarSel.value = curR;
+            }
+
+            const compPills = document.getElementById('qcCompDegreePills');
+            if (compPills) {
+                compPills.innerHTML = groups.map(g => {
+                    const c = g.color || '#64748b';
+                    return `<button type="button" data-deg="${esc(g.degreeKey)}" onclick="toggleQcCompDegree('${esc(g.degreeKey)}')" class="qc-comp-deg-pill px-3 py-1.5 rounded-xl border bg-white text-xs font-extrabold transition cursor-pointer" style="border-color:${hexRgba(c, 0.45)};color:${esc(c)}">${esc(g.shortName || g.name)}</button>`;
+                }).join('');
+                if (typeof updateQcCompPillButtonsUI === 'function') updateQcCompPillButtonsUI();
+            }
+
+            const readingDeg = document.getElementById('customQcReadingDegree');
+            if (readingDeg) {
+                const curRD = readingDeg.value;
+                readingDeg.innerHTML = groups.map(g => `<option value="${esc(g.degreeKey)}">${esc(g.name)}</option>`).join('');
+                if (groups.some(g => g.degreeKey === curRD)) readingDeg.value = curRD;
+            }
+
+            const filterType = document.getElementById('qcFilterType');
+            if (filterType) {
+                const curFT = filterType.value;
+                filterType.innerHTML = '<option value="all">ทั้งหมด (All Spirits)</option>' +
+                    groups.map(g => `<option value="${esc(g.degreeKey)}">${esc(g.name)}</option>`).join('');
+                if (curFT === 'all' || groups.some(g => g.degreeKey === curFT)) filterType.value = curFT;
+            }
+
+            const settingsBar = document.getElementById('qcSettingsDegreeBar');
+            if (settingsBar) {
+                if (!groups.some(g => g.degreeKey === qcSettingsActiveDegree)) {
+                    qcSettingsActiveDegree = groups[0]?.degreeKey || '70';
+                }
+                settingsBar.innerHTML = groups.map(g => {
+                    const active = g.degreeKey === qcSettingsActiveDegree;
+                    const cls = active
+                        ? 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer'
+                        : 'px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition flex items-center gap-1.5 cursor-pointer';
+                    return `<button id="deg_btn_${esc(g.degreeKey)}" onclick="switchQCSettingsDegree('${esc(g.degreeKey)}')" class="${cls}"><span class="w-2 h-2 rounded-full" style="background:${esc(g.color || '#64748b')}"></span><span>${esc(g.shortName || g.name)}</span></button>`;
+                }).join('');
+            }
+        }
+
         function loadData() {
             const storedB = safeParseLocalJSON('custom_buildings', null);
-            if (storedB && typeof storedB === 'object') BUILDINGS = storedB;
+            BUILDINGS = (storedB && typeof storedB === 'object' && !Array.isArray(storedB))
+                ? storedB
+                : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+            customDegreeGroups = window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups();
             const txs = safeParseLocalJSON('liquor_transactions', []);
             let customTanks = safeParseLocalJSON('custom_tanks', null);
             if (!customTanks || !Array.isArray(customTanks) || customTanks.length === 0) {
-                customTanks = DEFAULT_TANKS;
+                customTanks = JSON.parse(JSON.stringify(DEFAULT_TANKS));
             }
             if (typeof window.ensureReferencedTanksInList === 'function') {
                 customTanks = window.ensureReferencedTanksInList(customTanks, txs);
             }
             const tankConfig = safeParseLocalJSON('tank_config', {});
             const globalSettings = safeParseLocalJSON('global_settings', {});
-            return { txs, customTanks, tankConfig, globalSettings };
+            const planningData = safeParseLocalJSON('planning_data', { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+            return { txs, customTanks, tankConfig, globalSettings, planningData };
+        }
+
+        function renderDashCombinedTrendChart(explicitData) {
+            const canvas = document.getElementById('dashCombinedTrendChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            const ctx = canvas.getContext('2d');
+            const normDate = window.normalizeDateBE || (s => String(s || '').trim());
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+
+            const data = explicitData || loadData();
+            const txs = data.txs || [];
+            const customTanks = data.customTanks || [];
+            const tankConfig = data.tankConfig || {};
+            const groups = getDegreeGroups();
+            const visibilityList = explicitData?.visibilityList || (window.StockMSDegreeGroups?.computeDegreeVisibility
+                ? window.StockMSDegreeGroups.computeDegreeVisibility(txs, explicitData?.compatStates || {}, customTanks, BUILDINGS, tankConfig, groups)
+                : []);
+
+            const filterInput = document.getElementById('dashChartFilterMonth');
+            const filterVal = filterInput && filterInput.value ? normDate(filterInput.value) : null;
+            const fmtDate = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const dates = [];
+            if (filterVal) {
+                let [yr, mo] = filterVal.split('-');
+                let yNum = parseInt(yr, 10);
+                if (yNum > 2400) yNum -= 543;
+                const daysInMonth = new Date(yNum, parseInt(mo, 10), 0).getDate();
+                for (let i = 1; i <= daysInMonth; i++) dates.push(fmtDate(new Date(yNum, parseInt(mo, 10) - 1, i)));
+            } else {
+                const today = new Date();
+                for (let i = 29; i >= 0; i--) {
+                    const d = new Date(today);
+                    d.setDate(today.getDate() - i);
+                    dates.push(fmtDate(d));
+                }
+            }
+
+            const nets = {};
+            groups.forEach(g => { nets[g.degreeKey] = { in: 0, out: 0 }; });
+            const todayStr = fmtDate(new Date());
+            const allNeededDates = [];
+            let iterDate = new Date(dates[0]);
+            const endIter = new Date(todayStr);
+            while (iterDate <= endIter) {
+                allNeededDates.push(fmtDate(iterDate));
+                iterDate.setDate(iterDate.getDate() + 1);
+            }
+            const dailyNetByDeg = {}; dates.forEach(d => { dailyNetByDeg[d] = {}; });
+            const fullNetByDeg = {}; allNeededDates.forEach(d => { fullNetByDeg[d] = {}; });
+
+            txs.forEach(tx => {
+                if (tankConfig[tx.tankId]?.status === 'bonded') return;
+                const typeUpper = String(tx.type || '').toUpperCase();
+                if (typeUpper.includes('TRANSFER')) return;
+                const deg = window.StockMSDegreeGroups?.resolveTxDegreeKey
+                    ? window.StockMSDegreeGroups.resolveTxDegreeKey(tx, customTanks, BUILDINGS, groups)
+                    : String(tx.targetDegree || '40');
+                const txDateStr = normDate(tx.date);
+                const vol = parseFloat(tx.volume) || 0;
+                const isTypeIn = typeUpper === 'IN' || typeUpper === 'BLEND_IN' || typeUpper === 'INITIAL_IN' || typeUpper === 'RECEIVE' || (typeUpper.includes('IN') && !typeUpper.includes('OUT')) || (typeUpper.includes('BLEND') && !typeUpper.includes('OUT'));
+                const isTypeOut = typeUpper === 'OUT' || typeUpper === 'BLEND_OUT' || typeUpper === 'PAY' || typeUpper === 'PACK' || (typeUpper.includes('OUT') && !typeUpper.includes('IN'));
+
+                const isInFilter = filterVal ? (txDateStr.substring(0, 7) === filterVal) : dates.some(d => txDateStr.startsWith(d));
+                if (isInFilter) {
+                    if (!nets[deg]) nets[deg] = { in: 0, out: 0 };
+                    if (isTypeIn) nets[deg].in += vol;
+                    else if (isTypeOut) nets[deg].out += vol;
+                }
+                const sign = isTypeIn ? 1 : (isTypeOut ? -1 : 0);
+                if (sign !== 0) {
+                    const dDay = dates.find(d => txDateStr.startsWith(d));
+                    if (dDay && dailyNetByDeg[dDay]) dailyNetByDeg[dDay][deg] = (dailyNetByDeg[dDay][deg] || 0) + (vol * sign);
+                    const fDay = allNeededDates.find(d => txDateStr.startsWith(d));
+                    if (fDay && fullNetByDeg[fDay]) fullNetByDeg[fDay][deg] = (fullNetByDeg[fDay][deg] || 0) + (vol * sign);
+                }
+            });
+
+            const activeEntries = visibilityList.filter(e => e.isVisible || (nets[e.group.degreeKey] && (nets[e.group.degreeKey].in > 0 || nets[e.group.degreeKey].out > 0)));
+            const sumEl = document.getElementById('dashMonthlyNetSummary');
+            if (sumEl) {
+                sumEl.innerHTML = activeEntries.length
+                    ? activeEntries.map(entry => {
+                        const grp = entry.group;
+                        const deg = grp.degreeKey;
+                        const n = nets[deg] || { in: 0, out: 0 };
+                        const c = grp.color || '#64748b';
+                        return `<div class="glass-panel rounded-xl px-2.5 py-1 flex items-center gap-2 text-[10px] tabular-nums border" style="background:${hexRgba(c, 0.08)};border-color:${hexRgba(c, 0.3)}"><span class="font-bold border-r pr-1.5 flex items-center gap-1" style="color:${esc(c)};border-color:${hexRgba(c, 0.3)}"><span class="w-2 h-2 rounded-full" style="background:${esc(c)}"></span>${esc(grp.shortName || deg + '°')}</span><span class="text-slate-600 dark:text-slate-300">IN <b>${n.in.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b></span><span class="text-rose-600">OUT <b>${n.out.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b></span></div>`;
+                    }).join('')
+                    : `<span class="text-[11px] text-slate-400 font-bold">ยังไม่มีความเคลื่อนไหว</span>`;
+            }
+
+            const datasets = [];
+            activeEntries.forEach((entry, idx) => {
+                const grp = entry.group;
+                const deg = grp.degreeKey;
+                const color = grp.color || '#64748b';
+                let runVal = entry.currentVol || 0;
+                const hist = {};
+                [...allNeededDates].reverse().forEach(d => {
+                    hist[d] = runVal;
+                    runVal = Math.max(0, runVal - ((fullNetByDeg[d] && fullNetByDeg[d][deg]) || 0));
+                });
+                datasets.push({
+                    label: `${grp.shortName || deg + '°'} Stock (L)`,
+                    data: dates.map(d => hist[d] !== undefined ? hist[d] : 0),
+                    type: 'line', borderColor: color, backgroundColor: hexRgba(color, 0.10), fill: idx < 2,
+                    yAxisID: 'y', tension: 0.35, pointRadius: 2, borderWidth: 2.5, order: idx + 1
+                });
+                datasets.push({
+                    label: `Net ${deg}° (L/Day)`,
+                    data: dates.map(d => (dailyNetByDeg[d] && dailyNetByDeg[d][deg]) || 0),
+                    backgroundColor: hexRgba(color, 0.50), borderColor: color, borderWidth: 1, borderRadius: 4,
+                    yAxisID: 'y1', order: activeEntries.length + idx + 1, barPercentage: 0.5, categoryPercentage: 0.8
+                });
+            });
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(241, 245, 249, 0.9)';
+            if (dashCombinedTrendChartInstance) dashCombinedTrendChartInstance.destroy();
+            dashCombinedTrendChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: dates.map(d => d.slice(5)), datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, usePointStyle: true, color: textColor, font: { family: 'Sarabun', size: 10, weight: 'bold' } } }, datalabels: { display: false } },
+                    scales: {
+                        y: { type: 'linear', position: 'left', beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, callback: v => (v / 1000).toLocaleString() + 'k' } },
+                        y1: { type: 'linear', position: 'right', grid: { drawOnChartArea: false }, ticks: { color: textColor, callback: v => (v >= 0 ? '+' : '') + (v / 1000).toFixed(0) + 'k' } },
+                        x: { grid: { display: false }, ticks: { color: textColor, font: { family: 'Sarabun', size: 10, weight: 'bold' } } }
+                    }
+                }
+            });
         }
 
         function updateAllData() {
             if (sessionStorage.getItem('qc_power_user') !== 'unlocked' && isQCPowerUserUnlocked) {
                 lockQCPowerUser(true);
             }
-            const { txs, customTanks, tankConfig, globalSettings } = loadData();
+            const { txs, customTanks, tankConfig, globalSettings, planningData } = loadData();
+            syncDashboardDegreeControls();
             const now = new Date();
             const tankStates = {};
 
             if (!document.getElementById('flowDateFilter').value) toggleFlowInputs();
 
             customTanks.forEach(t => {
-                tankStates[t.id] = { id: t.id, vol: 0, cap: t.cap, b: t.b, type: isBlendingTank(t.id) ? '40Deg' : (t.type || (BUILDINGS[t.b] ? BUILDINGS[t.b].type : 'High')), layers: [] };
+                const grpT = resolveTankGroupMeta(t);
+                tankStates[t.id] = { id: t.id, vol: 0, cap: t.cap, b: t.b, type: isBlendingTank(t.id) ? '40Deg' : (t.type || (BUILDINGS[t.b] ? BUILDINGS[t.b].type : 'High')), agingDays: grpT?.agingDays || (grpT?.category === 'raw' ? 14 : 7), category: grpT?.category || 'raw', degreeKey: grpT?.degreeKey || '70', layers: [] };
             });
 
             [...txs].sort((a, b) => new Date(a.date) - new Date(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
@@ -1644,9 +1797,11 @@
                 t.layers = t.layers.filter(l => l.vol > 0.001);
                 const lastLayer = t.layers[t.layers.length - 1];
                 if (lastLayer && lastLayer.targetDegree) {
-                    const td = String(lastLayer.targetDegree);
-                    if (td === '70') t.type = 'High';
-                    else if (['40', '35', '30', '28'].includes(td)) t.type = `${td}Deg`;
+                    const grp = resolveGroupMeta(lastLayer.targetDegree);
+                    t.type = grp.id;
+                    t.degreeKey = grp.degreeKey;
+                    t.category = grp.category;
+                    t.agingDays = grp.agingDays;
                 }
             });
 
@@ -1656,31 +1811,32 @@
             });
 
             const forecastData = {
-                high: days.map(d => ({ total: 0, tanks: {} })),
-                deg40: days.map(d => ({ total: 0, tanks: {} }))
+                high: days.map(() => ({ total: 0, tanks: {} })),
+                deg40: days.map(() => ({ total: 0, tanks: {} }))
             };
 
             let ready70 = 0, aging70 = 0, ready40 = 0, aging40 = 0;
 
             Object.values(tankStates).forEach(t => {
                 if (isBlendingTank(t.id)) return;
-                const threshold = t.type === 'High' ? 14 : 7;
+                const isRaw = t.category === 'raw' || isRawGroup(t.type);
+                const threshold = t.agingDays || (isRaw ? 14 : 7);
                 t.layers.forEach(l => {
                     const matureDate = new Date(l.date);
                     matureDate.setDate(matureDate.getDate() + threshold);
                     const diffDays = Math.max(0, Math.ceil((matureDate - now) / (1000 * 60 * 60 * 24)));
-                    const dataset = t.type === 'High' ? forecastData.high : forecastData.deg40;
+                    const dataset = isRaw ? forecastData.high : forecastData.deg40;
 
                     if (diffDays <= 0) {
                         dataset[0].total += l.vol;
                         dataset[0].tanks[t.id] = (dataset[0].tanks[t.id] || 0) + l.vol;
-                        if (t.type === 'High') ready70 += l.vol; else ready40 += l.vol;
+                        if (isRaw) ready70 += l.vol; else ready40 += l.vol;
                     } else if (diffDays <= 7) {
                         dataset[diffDays].total += l.vol;
                         dataset[diffDays].tanks[t.id] = (dataset[diffDays].tanks[t.id] || 0) + l.vol;
-                        if (t.type === 'High') aging70 += l.vol; else aging40 += l.vol;
+                        if (isRaw) aging70 += l.vol; else aging40 += l.vol;
                     } else {
-                        if (t.type === 'High') aging70 += l.vol; else aging40 += l.vol;
+                        if (isRaw) aging70 += l.vol; else aging40 += l.vol;
                     }
                 });
             });
@@ -1703,58 +1859,125 @@
 
             updateDailyFlow();
 
-            const isTankActive = (t) => tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair';
-            const totalHighCap = customTanks.filter(t => isTankActive(t) && (t.type || BUILDINGS[t.b]?.type) === 'High').reduce((s, t) => s + (t.cap || 0), 0);
-            const total40Cap = customTanks.filter(t => isTankActive(t) && !isBlendingTank(t.id) && (t.type || BUILDINGS[t.b]?.type) !== 'High').reduce((s, t) => s + (t.cap || 0), 0);
-            const effectiveCapHigh = (globalSettings && globalSettings.cap70 && globalSettings.cap70 > 0) ? globalSettings.cap70 : (totalHighCap || FIXED_CAP_HIGH);
-            const effectiveCap40 = (globalSettings && globalSettings.cap40 && globalSettings.cap40 > 0) ? globalSettings.cap40 : total40Cap;
-            const effectiveCap35 = (globalSettings && globalSettings.cap35 && globalSettings.cap35 > 0) ? globalSettings.cap35 : effectiveCap40;
-            const effectiveCap30 = (globalSettings && globalSettings.cap30 && globalSettings.cap30 > 0) ? globalSettings.cap30 : effectiveCap40;
-            const effectiveCap28 = (globalSettings && globalSettings.cap28 && globalSettings.cap28 > 0) ? globalSettings.cap28 : effectiveCap40;
+            // --- Dynamic Hero Grid + Stock Trend + Stock Planning (Smart Visibility) ---
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+            const groups = getDegreeGroups();
+            const compatStates = {};
+            Object.entries(tankStates).forEach(([id, ts]) => {
+                compatStates[id] = { currentVolume: ts.vol, layers: ts.layers.map(l => ({ ...l, volume: l.vol })) };
+            });
+            const visibilityList = window.StockMSDegreeGroups?.computeDegreeVisibility
+                ? window.StockMSDegreeGroups.computeDegreeVisibility(txs, compatStates, customTanks, BUILDINGS, tankConfig, groups)
+                : groups.map(g => ({ group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false }));
+            const visibleEntries = visibilityList.filter(e => e.isVisible);
 
-            let v70 = Object.values(tankStates).filter(t => t.type === 'High' && tankConfig[t.id]?.status !== 'bonded').reduce((s, t) => s + t.vol, 0);
-            let v40 = Object.values(tankStates).filter(t => t.type === '40Deg' && !isBlendingTank(t.id) && tankConfig[t.id]?.status !== 'bonded').reduce((s, t) => s + t.vol, 0);
-            let c40 = effectiveCap40;
-            
-            let v35 = Object.values(tankStates).filter(t => t.type === '35Deg' && !isBlendingTank(t.id) && tankConfig[t.id]?.status !== 'bonded').reduce((s, t) => s + t.vol, 0);
-            let c35 = effectiveCap35;
+            const heroGrid = document.getElementById('dashHeroGrid');
+            if (heroGrid) {
+                const cardsHtml = visibleEntries.map(entry => {
+                    const grp = entry.group;
+                    const cap = window.StockMSDegreeGroups?.getGroupCapacity
+                        ? window.StockMSDegreeGroups.getGroupCapacity(grp, globalSettings, customTanks, tankConfig, BUILDINGS, groups)
+                        : 0;
+                    const v = entry.currentVol || 0;
+                    const free = Math.round(Math.max(0, cap - v));
+                    const pct = cap > 0 ? Math.min(100, (v / cap) * 100) : 0;
+                    const color = grp.color || '#64748b';
+                    return `
+                        <div class="glass-card p-5 rounded-3xl border-t-4 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between" style="border-top-color:${esc(color)}" data-dash-deg-card="${esc(grp.degreeKey)}">
+                            <div>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5" style="color:${esc(color)}">
+                                        <span class="w-2 h-2 rounded-full animate-pulse" style="background:${esc(color)}"></span>
+                                        <span>${esc(grp.name)} (In-Stock)</span>
+                                    </span>
+                                    <i class="fas fa-info-circle text-slate-400 cursor-pointer text-xs" onclick="showInfo('${grp.category === 'raw' ? 'stock70' : 'stock40'}')"></i>
+                                </div>
+                                <div class="flex items-baseline gap-1.5 mt-3 mb-2">
+                                    <span class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums">${Math.round(v).toLocaleString()}</span>
+                                    <span class="text-xs font-bold text-slate-400">L</span>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="w-full bg-slate-100 dark:bg-slate-800/80 h-2 rounded-full overflow-hidden mb-2">
+                                    <div class="h-full rounded-full transition-all duration-1000" style="width:${pct}%;background:${esc(color)}"></div>
+                                </div>
+                                <div class="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                                    <span>Cap: ${cap > 0 ? cap.toLocaleString() : 'Auto'} L</span>
+                                    <span style="color:${esc(color)}">ว่าง: ${cap > 0 ? free.toLocaleString() : '-'} L</span>
+                                    <span class="font-extrabold" style="color:${esc(color)}">${pct.toFixed(1)}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
 
-            let v30 = Object.values(tankStates).filter(t => t.type === '30Deg' && !isBlendingTank(t.id) && tankConfig[t.id]?.status !== 'bonded').reduce((s, t) => s + t.vol, 0);
-            let c30 = effectiveCap30;
+                const maturationCardHtml = `
+                    <div class="glass-card p-5 rounded-3xl border-t-4 border-t-indigo-500 relative group hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5">
+                                    <i class="fas fa-hourglass-half text-indigo-500"></i> Maturation Alert
+                                </span>
+                                <i class="fas fa-info-circle text-slate-400 hover:text-indigo-600 cursor-pointer transition text-xs" onclick="showInfo('alert')"></i>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3 mt-3">
+                                <div class="p-2.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
+                                    <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold mb-1 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> บ่ม/วัตถุดิบ (Raw)
+                                    </div>
+                                    <div class="text-[11px] flex justify-between"><span class="text-slate-400">Ready:</span> <span class="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums">${Math.round(ready70).toLocaleString()} L</span></div>
+                                    <div class="text-[11px] flex justify-between"><span class="text-slate-400">Aging:</span> <span class="text-amber-600 dark:text-amber-400 font-extrabold tabular-nums">${Math.round(aging70).toLocaleString()} L</span></div>
+                                </div>
+                                <div class="p-2.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
+                                    <div class="text-[10px] text-amber-700 dark:text-amber-400 font-bold mb-1 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> สุราปรุง/บรรจุ
+                                    </div>
+                                    <div class="text-[11px] flex justify-between"><span class="text-slate-400">Ready:</span> <span class="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums">${Math.round(ready40).toLocaleString()} L</span></div>
+                                    <div class="text-[11px] flex justify-between"><span class="text-slate-400">Aging:</span> <span class="text-amber-600 dark:text-amber-400 font-extrabold tabular-nums">${Math.round(aging40).toLocaleString()} L</span></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-2 text-center">ติดตามอายุบ่มแยกตามเกณฑ์ของแต่ละกลุ่มดีกรี</div>
+                    </div>
+                `;
 
-            let v28 = Object.values(tankStates).filter(t => t.type === '28Deg' && !isBlendingTank(t.id) && tankConfig[t.id]?.status !== 'bonded').reduce((s, t) => s + t.vol, 0);
-            let c28 = effectiveCap28;
-
-            document.getElementById('vol70').innerText = Math.round(v70).toLocaleString();
-            document.getElementById('vol40').innerText = Math.round(v40).toLocaleString();
-            document.getElementById('cap70Label').innerText = `Cap: ${(effectiveCapHigh).toLocaleString()} L`;
-            document.getElementById('cap40Label').innerText = `Cap: ${c40.toLocaleString()} L`;
-
-            if (document.getElementById('vol35')) {
-                document.getElementById('vol35').innerText = Math.round(v35).toLocaleString();
-                document.getElementById('bar35').style.width = (c35 > 0 ? (v35 / c35 * 100) : (v35 > 0 ? 100 : 0)) + '%';
+                const emptyHeroNote = visibleEntries.length === 0
+                    ? `<div class="glass-card p-5 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 md:col-span-2 lg:col-span-3 flex items-center justify-center text-center"><div class="text-xs text-slate-400 font-bold">ยังไม่มีปริมาณน้ำสุราหรือรายการเคลื่อนไหว (การ์ดดีกรีจะแสดงอัตโนมัติเมื่อเริ่มรับ-จ่ายหรือมียอดยกมา)</div></div>`
+                    : '';
+                heroGrid.innerHTML = cardsHtml + emptyHeroNote + maturationCardHtml;
             }
-            if (document.getElementById('vol30')) {
-                document.getElementById('vol30').innerText = Math.round(v30).toLocaleString();
-                document.getElementById('bar30').style.width = (c30 > 0 ? (v30 / c30 * 100) : (v30 > 0 ? 100 : 0)) + '%';
+
+            const planBox = document.getElementById('dashStockPlanningCardsContainer');
+            if (planBox) {
+                planBox.innerHTML = visibleEntries.length === 0
+                    ? `<div class="p-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-[11px] text-slate-400">ยังไม่มีกลุ่มน้ำสุราที่มีความเคลื่อนไหวในระบบ</div>`
+                    : visibleEntries.map(entry => {
+                        const grp = entry.group;
+                        const p = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0, supply: 0 };
+                        const daysLeft = p.usage > 0 ? Math.floor((entry.currentVol || 0) / (p.usage / 30)) : null;
+                        const daysCls = daysLeft !== null && daysLeft < (grp.agingDays || 7) ? 'text-red-500' : 'text-slate-700 dark:text-slate-100';
+                        const color = grp.color || '#64748b';
+                        return `
+                            <div class="p-3 rounded-2xl border flex justify-between items-center gap-2" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.30)}" data-dash-plan-card="${esc(grp.degreeKey)}">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold flex items-center gap-1.5 truncate" style="color:${esc(color)}">
+                                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(color)}"></span>
+                                        <span class="truncate">${esc(grp.name)}</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">แผนใช้: <b>${p.usage.toLocaleString()}</b> L/ด.${grp.category === 'raw' ? ` • แผนรับ: <b>${p.supply.toLocaleString()}</b>` : ''}</div>
+                                </div>
+                                <div class="text-right font-sans tabular-nums flex-shrink-0">
+                                    <span class="text-lg font-black ${daysCls}">${daysLeft !== null ? daysLeft.toLocaleString() : '∞'}</span>
+                                    <span class="text-[10px] text-slate-400 block leading-none">วันคงเหลือ</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
             }
-            if (document.getElementById('vol28')) {
-                document.getElementById('vol28').innerText = Math.round(v28).toLocaleString();
-                document.getElementById('bar28').style.width = (c28 > 0 ? (v28 / c28 * 100) : (v28 > 0 ? 100 : 0)) + '%';
-            }
 
-            document.getElementById('free70Label').innerText = `รับได้อีก: ${Math.round(Math.max(0, effectiveCapHigh - v70)).toLocaleString()} L`;
-            document.getElementById('free40Label').innerText = `รับได้อีก: ${Math.round(Math.max(0, c40 - v40)).toLocaleString()} L`;
+            renderDashCombinedTrendChart({ txs, customTanks, tankConfig, visibilityList, compatStates });
 
-            document.getElementById('pct70').innerText = (effectiveCapHigh > 0 ? (v70 / effectiveCapHigh * 100).toFixed(1) : 0) + '%';
-            document.getElementById('pct40').innerText = (c40 > 0 ? (v40 / c40 * 100).toFixed(1) : 0) + '%';
-            document.getElementById('bar70').style.width = Math.min(100, (effectiveCapHigh > 0 ? (v70 / effectiveCapHigh * 100) : 0)) + '%';
-            document.getElementById('bar40').style.width = Math.min(100, (c40 > 0 ? (v40 / c40 * 100) : 0)) + '%';
-
-            document.getElementById('ready70').innerText = Math.round(ready70).toLocaleString() + ' L';
-            document.getElementById('aging70').innerText = Math.round(aging70).toLocaleString() + ' L';
-            document.getElementById('ready40').innerText = Math.round(ready40).toLocaleString() + ' L';
-            document.getElementById('aging40').innerText = Math.round(aging40).toLocaleString() + ' L';
             document.getElementById('lastTime').innerText = now.toLocaleTimeString('th-TH');
             updateQCAlertBadges();
             if (document.getElementById('qcAnomalyModal') && !document.getElementById('qcAnomalyModal').classList.contains('hidden')) {
@@ -1898,7 +2121,7 @@
             filteredTxs.forEach(tx => {
                 const type = (tx.type || '').toUpperCase();
                 const tId = String(tx.tankId || tx.fromTank || '').trim();
-                const isPackTank = ((tankTypeMap[tId] && tankTypeMap[tId] !== 'High') || isBottlingTankId(tId)) && !isBlendingTank(tId);
+                const isPackTank = ((tankTypeMap[tId] && !isRawGroup(tankTypeMap[tId])) || isBottlingTankId(tId)) && !isBlendingTank(tId);
                 const isRealPack = isPackTank && (type === 'OUT' || type === 'PACK') && !type.includes('TRANSFER') && !type.includes('BLEND');
 
                 if (isRealPack) {
@@ -1943,8 +2166,8 @@
                     const srcFinal = fromTank !== 'ไม่ระบุ' ? fromTank : outTx.tankId;
                     const dstFinal = toTank !== 'ไม่ระบุ' ? toTank : inTx.tankId;
                     
-                    const isSrcHigh = !isBlendingTank(srcFinal) && !isBottlingTankId(srcFinal) && (tankTypeMap[srcFinal] === 'High' || (!String(srcFinal).includes('/111') && !String(srcFinal).startsWith('2319')));
-                    const isDstBlendOr40 = isBlendingTank(dstFinal) || isBottlingTankId(dstFinal) || tankTypeMap[dstFinal] !== 'High' || String(dstFinal).includes('/111') || String(dstFinal).startsWith('2319') || inTx.targetDegree == '40';
+                    const isSrcHigh = !isBlendingTank(srcFinal) && !isBottlingTankId(srcFinal) && (isRawGroup(tankTypeMap[srcFinal]) || (!tankTypeMap[srcFinal] && !String(srcFinal).includes('/111') && !String(srcFinal).startsWith('2319')));
+                    const isDstBlendOr40 = isBlendingTank(dstFinal) || isBottlingTankId(dstFinal) || !isRawGroup(tankTypeMap[dstFinal]) || String(dstFinal).includes('/111') || String(dstFinal).startsWith('2319') || inTx.targetDegree == '40';
 
                     let tType = (isBlendingTank(srcFinal) || isBlendingTank(dstFinal) || isBottlingTankId(srcFinal) || isBottlingTankId(dstFinal)) ? '40Deg' : (tankTypeMap[srcFinal] || tankTypeMap[dstFinal] || tankTypeMap[outTx.tankId] || tankTypeMap[inTx.tankId] || ((srcFinal.includes('/111') || srcFinal.startsWith('2319') || dstFinal.includes('/111') || dstFinal.startsWith('2319')) ? '40Deg' : 'High'));
 
@@ -1976,7 +2199,7 @@
                     flow.blendIn40.total += m.vol;
                     flow.blendIn40.items.push({ from: 'ถังปรุง', to: m.to, vol: m.vol, batch: m.batch });
                 } else {
-                    const cat = m.tType === 'High' ? 'transfer70' : 'transfer40';
+                    const cat = isRawGroup(m.tType) ? 'transfer70' : 'transfer40';
                     if (flow[cat]) {
                         flow[cat].total += m.vol;
                         flow[cat].items.push({ from: m.from, to: m.to, vol: m.vol, batch: m.batch });
@@ -2004,7 +2227,7 @@
                 const tankStr = String(tx.tankId || tx.fromTank || '').trim();
 
                 let cat = 'ignore', from = '-', to = '-';
-                const isPackTank = ((tType !== 'High') || isBottlingTankId(tankStr)) && !isBlendingTank(tankStr);
+                const isPackTank = (!isRawGroup(tType) || isBottlingTankId(tankStr)) && !isBlendingTank(tankStr);
                 const isRealPack = isPackTank && (type === 'OUT' || type === 'PACK') && !type.includes('TRANSFER') && !type.includes('BLEND');
 
                 if (isRealPack) {
@@ -2020,18 +2243,18 @@
                     } else {
                         const refTank = (from !== 'ไม่ระบุ' && tankTypeMap[from]) ? from : ((to !== 'ไม่ระบุ' && tankTypeMap[to]) ? to : tx.tankId);
                         tType = (isBlendingTank(refTank) || isBottlingTankId(refTank)) ? '40Deg' : (tankTypeMap[refTank] || ((String(refTank).includes('/111') || String(refTank).startsWith('2319')) ? '40Deg' : tType));
-                        cat = tType === 'High' ? 'transfer70' : 'transfer40';
+                        cat = isRawGroup(tType) ? 'transfer70' : 'transfer40';
                     }
                 } else if (type.includes('BLEND')) {
                     if (type === 'BLEND_IN' || type.includes('IN') || isBlendingTank(tx.tankId) || tx.targetDegree == '40' || tx.targetDegree == 40) {
                         cat = 'blendIn40'; from = tx.fromTank || 'ถังปรุง'; to = tx.tankId;
-                    } else if (type === 'BLEND_OUT' || type.includes('OUT') || tType === 'High') {
+                    } else if (type === 'BLEND_OUT' || type.includes('OUT') || isRawGroup(tType)) {
                         cat = 'blendOut70'; from = tx.fromTank || tx.tankId; to = 'ถังปรุง';
                     } else {
                         cat = 'blendIn40'; from = 'ถังปรุง'; to = tx.tankId;
                     }
                 } else if (type.includes('IN') || type === 'RECEIVE' || type === 'INITIAL_IN') {
-                    if (isBlendingTank(tx.tankId) || tType !== 'High' || tx.targetDegree == '40' || tx.targetDegree == 40) {
+                    if (isBlendingTank(tx.tankId) || !isRawGroup(tType) || tx.targetDegree == '40' || tx.targetDegree == 40) {
                         cat = 'blendIn40'; from = 'ถังปรุง'; to = tx.tankId;
                     } else {
                         cat = 'receive70'; from = 'รับกลั่น'; to = tx.tankId;
@@ -2243,13 +2466,16 @@
             ] : [40, 40, 25, 60, 35, 10];
 
             const avgSelected = calcAvg(txsSelected);
+            const selGrp = resolveGroupMeta(selectedDegree);
+            const selColor = selGrp?.color || '#f59e0b';
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(245,158,11,${a})`);
             if (radarChart40Instance) radarChart40Instance.destroy();
             radarChart40Instance = new Chart(document.getElementById('qcRadarChart40').getContext('2d'), {
                 type: 'radar',
                 data: {
                     labels: ['Degree', 'pH', 'Acid', 'Aldehyde', 'Fusel', 'Turbidity'],
                     datasets: [
-                        { label: `Avg ${selectedDegree}° Profile`, data: [avgSelected.deg, avgSelected.ph * 10, avgSelected.acid * 10, avgSelected.ald, avgSelected.fus, avgSelected.tur], backgroundColor: 'rgba(245, 158, 11, 0.25)', borderColor: '#f59e0b', borderWidth: 2 },
+                        { label: `Avg ${selectedDegree}° Profile`, data: [avgSelected.deg, avgSelected.ph * 10, avgSelected.acid * 10, avgSelected.ald, avgSelected.fus, avgSelected.tur], backgroundColor: hexRgba(selColor, 0.25), borderColor: selColor, borderWidth: 2 },
                         { label: `Golden Standard (${selectedDegree}°)`, data: goldenSelected, fill: false, borderColor: 'rgba(148, 163, 184, 0.6)', borderDash: [5, 5] }
                     ]
                 }, options: commonOptions
@@ -2440,8 +2666,10 @@
 
         function renderCategorizedHeatmap(states) {
             const container = document.getElementById('heatmapContainer');
+            if (!container) return;
             container.innerHTML = '';
-            const zones = ["Building_High", "Building_110", "Building_111"];
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const zones = Object.keys(BUILDINGS);
             const now = new Date();
             const sortMethod = document.getElementById('heatmapSort').value;
 
@@ -2450,7 +2678,7 @@
                 if (tanksInZone.length === 0) return;
 
                 let allLayers = [];
-                tanksInZone.forEach(tank => tank.layers.forEach(l => allLayers.push({ tankId: tank.id, type: tank.type, batch: l.batch, vol: l.vol, days: Math.max(0, Math.floor((now - new Date(l.date)) / (1000 * 60 * 60 * 24))) })));
+                tanksInZone.forEach(tank => tank.layers.forEach(l => allLayers.push({ tankId: tank.id, type: tank.type, agingDays: tank.agingDays, batch: l.batch, vol: l.vol, days: Math.max(0, Math.floor((now - new Date(l.date)) / (1000 * 60 * 60 * 24))) })));
 
                 if (sortMethod === 'daysDesc') allLayers.sort((a, b) => b.days - a.days);
                 else if (sortMethod === 'daysAsc') allLayers.sort((a, b) => a.days - b.days);
@@ -2460,13 +2688,13 @@
 
                 const groupDiv = document.createElement('div');
                 groupDiv.className = 'heatmap-group';
-                groupDiv.innerHTML = `<div class="heatmap-title"><div class="flex items-center gap-2"><i class="fas fa-warehouse text-indigo-500"></i> ${BUILDINGS[zKey].name}</div> <span class="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold px-2.5 py-0.5 rounded-full border border-indigo-500/20">${allLayers.length} Layers</span></div>`;
+                groupDiv.innerHTML = `<div class="heatmap-title"><div class="flex items-center gap-2"><i class="fas fa-warehouse text-indigo-500"></i> ${esc(BUILDINGS[zKey]?.name || zKey)}</div> <span class="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold px-2.5 py-0.5 rounded-full border border-indigo-500/20">${allLayers.length} Layers</span></div>`;
 
                 const tilesDiv = document.createElement('div');
                 tilesDiv.className = 'flex flex-wrap gap-2';
 
                 allLayers.forEach(l => {
-                    const threshold = l.type === 'High' ? 14 : 7;
+                    const threshold = l.agingDays || (isRawGroup(l.type) ? 14 : 7);
                     let color = l.days >= threshold ? 'bg-emerald-500 text-white shadow-emerald-500/20' : (l.days >= threshold * 0.7 ? 'bg-emerald-400 text-white shadow-emerald-400/20' : (l.days >= threshold * 0.4 ? 'bg-amber-400 text-slate-900 shadow-amber-400/20' : 'bg-red-400 text-white shadow-red-400/20'));
                     const tile = document.createElement('div');
                     tile.className = `${color} w-9 h-9 rounded-xl shadow-md flex items-center justify-center text-[10px] font-black cursor-help hover:scale-110 transition-transform tabular-nums`;
@@ -2660,9 +2888,27 @@ Batch: ${l.batch || '-'}
             }
         }
 
+        function getTisStandardForDegree(degreeKey = '70') {
+            const dk = String(degreeKey || '70').trim();
+            if (DEFAULT_TIS_STANDARDS[dk]) return DEFAULT_TIS_STANDARDS[dk];
+            const grp = resolveGroupMeta(dk);
+            const numDeg = parseFloat(dk);
+            const fallbackBase = grp?.category === 'raw' ? DEFAULT_TIS_STANDARDS['70'] : DEFAULT_TIS_STANDARDS['40'];
+            const degMin = !isNaN(numDeg) && numDeg > 0 ? Math.max(0, numDeg - 1) : fallbackBase.params.degree.min;
+            const degMax = !isNaN(numDeg) && numDeg > 0 ? numDeg + 1 : fallbackBase.params.degree.max;
+            const degTarget = !isNaN(numDeg) && numDeg > 0 ? numDeg : fallbackBase.params.degree.target;
+            return {
+                label: grp?.name || `${dk}°`,
+                params: {
+                    ...fallbackBase.params,
+                    degree: { ...fallbackBase.params.degree, min: degMin, max: degMax, target: degTarget }
+                }
+            };
+        }
+
         // Returns effective parameter standards with fallback to TIS (มอก.)
         function getEffectiveQCStandard(degreeKey = '70') {
-            const tisGroup = DEFAULT_TIS_STANDARDS[degreeKey] || DEFAULT_TIS_STANDARDS['70'];
+            const tisGroup = getTisStandardForDegree(degreeKey);
             const customLimits = getCustomQCLimits();
             const degreeCustom = customLimits[degreeKey] || {};
 
@@ -2925,75 +3171,44 @@ Batch: ${l.batch || '-'}
             const tId = String(item.tankId || item.fromTank || '').trim();
             const batch = String(item.batch || '').trim().toUpperCase();
             const type = String(item.type || '').trim();
-            const tInfo = tankTypeMap[tId] || { 
-                type: (tId.includes('/111') || tId.startsWith('23')) ? '40Deg' : 'High', 
-                b: (tId.includes('/111') || tId.startsWith('23')) ? 'Building_111' : (tId.includes('/110') ? 'Building_110' : 'Building_High') 
+            const firstBldg = Object.keys(BUILDINGS)[0] || 'Building_High';
+            const tInfo = tankTypeMap[tId] || {
+                type: (tId.includes('/111') || tId.startsWith('23')) ? '40Deg' : 'High',
+                b: (tId.includes('/111') || tId.startsWith('23')) ? 'Building_111' : (tId.includes('/110') ? 'Building_110' : firstBldg)
             };
-            
+            const tankGrp = resolveGroupMeta(tInfo.type || BUILDINGS[tInfo.b]?.type || 'High');
             let deg = '';
-            let bldg = tInfo.b || 'Building_High';
+            let bldg = tInfo.b || firstBldg;
 
-            // 1. Batch Letter Rule (Highest Priority):
-            // Batch ที่เป็นตัว 'I' = ประเภท 40 ดีกรี ที่ได้จากการปรุง
-            // Batch ที่เป็นตัว 'G' = ประเภท 70 ดีกรี ที่ได้จากรับกลั่น
             if (batch.includes('I')) {
-                deg = '40';
-                if (bldg === 'Building_High' || !BUILDINGS[bldg] || BUILDINGS[bldg].type === 'High') {
-                    bldg = 'Building_111';
-                }
+                deg = (item.targetDegree ? String(resolveGroupMeta(item.targetDegree).degreeKey) : '') || (tankGrp && tankGrp.category !== 'raw' ? tankGrp.degreeKey : '40');
+                if (isRawGroup(bldg && BUILDINGS[bldg]?.type) && BUILDINGS['Building_111']) bldg = 'Building_111';
             } else if (batch.includes('G')) {
                 deg = '70';
-                if (bldg === 'Building_111') {
-                    bldg = tId.includes('/110') ? 'Building_110' : 'Building_High';
+                if (bldg === 'Building_111' && (BUILDINGS['Building_110'] || BUILDINGS['Building_High'])) {
+                    bldg = tId.includes('/110') && BUILDINGS['Building_110'] ? 'Building_110' : (BUILDINGS['Building_High'] ? 'Building_High' : firstBldg);
                 }
             }
 
-            // 2. Transaction Type Rule:
-            // รับปรุง (BLEND_IN / BLEND) จะได้ผลวิเคราะห์ของ 40 ดีกรี
             if (!deg && (type === 'BLEND_IN' || type === 'BLEND')) {
-                deg = item.targetDegree ? String(item.targetDegree).replace(/[^0-9]/g, '') : '40';
-                bldg = 'Building_111';
+                deg = item.targetDegree ? String(resolveGroupMeta(item.targetDegree).degreeKey) : '40';
+                if (BUILDINGS['Building_111']) bldg = 'Building_111';
             }
 
-            // 3. Explicit targetDegree Rule:
             if (!deg && item.targetDegree) {
-                const cd = String(item.targetDegree).replace(/[^0-9]/g, '');
-                if (['70', '40', '35', '30', '28'].includes(cd)) {
-                    deg = cd;
-                    if (deg === '40' && bldg === 'Building_High') bldg = 'Building_111';
-                    else if (deg === '70' && bldg === 'Building_111') bldg = 'Building_High';
-                }
+                const tgGrp = resolveGroupMeta(item.targetDegree);
+                deg = tgGrp.degreeKey;
             }
 
-            // 4. Tank Definition & Building Type Rule:
             if (!deg) {
-                if (tInfo.type === '40Deg' || tId.includes('/111') || tId.startsWith('23')) {
-                    deg = '40';
-                    bldg = 'Building_111';
-                } else if (tInfo.type === '35Deg') {
-                    deg = '35';
-                } else if (tInfo.type === '30Deg') {
-                    deg = '30';
-                } else if (tInfo.type === '28Deg') {
-                    deg = '28';
-                } else {
-                    deg = '70';
-                    bldg = tId.includes('/110') ? 'Building_110' : (tInfo.b || 'Building_High');
-                }
+                deg = tankGrp?.degreeKey || ((tId.includes('/111') || tId.startsWith('23')) ? '40' : '70');
             }
 
-            // 5. Measured QC Degree Fallback:
-            // ป้องกันความผิดพลาดหากผลตรวจเป็น 40° แต่ไม่มีตัวย่อ Batch
-            if (item.qcData && item.qcData.degree && (!deg || deg === '70')) {
+            if (item.qcData && item.qcData.degree && (!deg || (deg === '70' && tankGrp?.degreeKey === '70'))) {
                 const measured = parseFloat(item.qcData.degree);
                 if (!isNaN(measured)) {
-                    if (measured <= 45 && deg === '70') {
-                        deg = '40';
-                        if (bldg === 'Building_High') bldg = 'Building_111';
-                    } else if (measured >= 65 && deg !== '70') {
-                        deg = '70';
-                        if (bldg === 'Building_111') bldg = 'Building_High';
-                    }
+                    if (measured <= 45 && deg === '70') deg = '40';
+                    else if (measured >= 65 && deg !== '70') deg = '70';
                 }
             }
 
@@ -3411,13 +3626,14 @@ Batch: ${l.batch || '-'}
                 if (typeof SoundFX !== 'undefined' && SoundFX.playClick) SoundFX.playClick();
             } catch(e) {}
             qcSettingsActiveDegree = deg;
-            ['70', '40', '35', '30', '28'].forEach(d => {
+            getDegreeGroups().forEach(g => {
+                const d = g.degreeKey;
                 const btn = document.getElementById(`deg_btn_${d}`);
                 if (btn) {
                     if (d === deg) {
-                        btn.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition';
+                        btn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer';
                     } else {
-                        btn.className = 'px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+                        btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition flex items-center gap-1.5 cursor-pointer';
                     }
                 }
             });
@@ -3429,7 +3645,7 @@ Batch: ${l.batch || '-'}
             if (!container) return;
 
             const effectiveStd = getEffectiveQCStandard(degreeKey);
-            const tisGroup = DEFAULT_TIS_STANDARDS[degreeKey] || DEFAULT_TIS_STANDARDS['70'];
+            const tisGroup = getTisStandardForDegree(degreeKey);
             const customLimits = getCustomQCLimits();
             const degreeCustom = customLimits[degreeKey] || {};
 
@@ -4339,10 +4555,19 @@ Batch: ${l.batch || '-'}
             renderCustomQcCompareChart();
         }
 
+        function getQcDegreePalette(deg) {
+            const dk = String(deg || '70');
+            if (QC_DEGREE_PALETTE[dk]) return QC_DEGREE_PALETTE[dk];
+            const grp = resolveGroupMeta(dk);
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+            const color = grp?.color || '#64748b';
+            return { label: grp?.shortName || grp?.name || `${dk}°`, color, bg: hexRgba(color, 0.16) };
+        }
+
         function updateQcCompPillButtonsUI() {
             document.querySelectorAll('#qcCompDegreePills .qc-comp-deg-pill').forEach(btn => {
                 const deg = btn.getAttribute('data-deg');
-                const pal = QC_DEGREE_PALETTE[deg];
+                const pal = getQcDegreePalette(deg);
                 if (selectedQcCompDegrees.has(deg) && pal) {
                     btn.style.backgroundColor = pal.color;
                     btn.style.borderColor = pal.color;
@@ -4350,8 +4575,8 @@ Batch: ${l.batch || '-'}
                     btn.classList.add('shadow-sm');
                 } else {
                     btn.style.backgroundColor = '';
-                    btn.style.borderColor = '';
-                    btn.style.color = '';
+                    btn.style.borderColor = pal?.color || '';
+                    btn.style.color = pal?.color || '';
                     btn.classList.remove('shadow-sm');
                 }
             });
@@ -4366,7 +4591,7 @@ Batch: ${l.batch || '-'}
         }
 
         function selectAllQcCompDegrees() {
-            ['70', '40', '35', '30', '28'].forEach(d => selectedQcCompDegrees.add(d));
+            getDegreeGroups().forEach(g => selectedQcCompDegrees.add(String(g.degreeKey)));
             updateQcCompPillButtonsUI();
             renderCustomQcCompareChart();
         }
@@ -4433,9 +4658,8 @@ Batch: ${l.batch || '-'}
             const customLimits = getCustomQCLimits();
             const extraReadingsMap = (customLimits.__extraReadings && typeof customLimits.__extraReadings === 'object') ? customLimits.__extraReadings : {};
             const normDate = (dStr) => {
-                let s = String(dStr || '').trim();
-                if (s.startsWith('2569-')) s = '2026-' + s.substring(5);
-                return s.slice(0, 10);
+                const norm = window.normalizeDateBE ? window.normalizeDateBE(dStr) : String(dStr || '').trim();
+                return norm.slice(0, 10);
             };
 
             // Map: pointsByParamDegDate[paramKey][degKey][date] = [val...]
@@ -4488,7 +4712,7 @@ Batch: ${l.batch || '-'}
                 const byDeg = pointsByParamDegDate[pKey] || {};
 
                 Array.from(selectedQcCompDegrees).sort((a, b) => Number(b) - Number(a)).forEach(deg => {
-                    const pal = QC_DEGREE_PALETTE[deg] || { label: `${deg}°`, color: '#64748b', bg: 'rgba(100,116,139,0.12)' };
+                    const pal = getQcDegreePalette(deg);
                     const stdParam = (typeof getEffectiveQCStandard === 'function') ? getEffectiveQCStandard(deg)?.params?.[pKey] : null;
                     const targetVal = (stdParam && stdParam.target !== null && stdParam.target !== undefined)
                         ? stdParam.target
@@ -4649,7 +4873,7 @@ Batch: ${l.batch || '-'}
 
         window.addEventListener('storage', (e) => {
             if (!window.StockMSAuth?.getSession?.()) return;
-            if (['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'global_settings', 'tank_config'].includes(e.key)) {
+            if (['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'custom_buildings', 'custom_degree_groups', 'global_settings', 'tank_config', 'planning_data', 'filter_paper_data'].includes(e.key)) {
                 updateAllData();
                 updateQCAlertBadges();
             }

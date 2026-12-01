@@ -436,112 +436,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                <!-- 70 Degree Card (Emerald) -->
-                <div class="p-4 rounded-2xl glass-panel bg-white/50 dark:bg-slate-900/50 border border-emerald-500/30 dark:border-emerald-500/20 relative group hover:shadow-lg transition-all duration-300">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> โรงบ่ม 70°
-                        </span>
-                        <span class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 font-sans tabular-nums bg-emerald-500/10 px-2 py-0.5 rounded-full" id="pct70">0.0%</span>
-                    </div>
-                    <div class="flex items-baseline gap-1.5 my-2">
-                        <p class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="kpi70">0.000</p>
-                        <span class="text-xs text-slate-400 font-bold">L</span>
-                    </div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-full h-1.5 mb-2 overflow-hidden">
-                        <div id="bar70" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                        <span>Max Cap: <b id="maxCap70" class="text-slate-600 dark:text-slate-400 font-sans tabular-nums">0.000</b> L</span>
-                        <i class="fas fa-info-circle cursor-pointer text-emerald-500 hover:text-emerald-700 transition" onclick="showTanksByDegree('70')" title="ดูพิกัดถัง 70°"></i>
-                    </div>
-                </div>
-
-                <!-- 40 Degree Card (Amber/Gold) -->
-                <div class="p-4 rounded-2xl glass-panel bg-white/50 dark:bg-slate-900/50 border border-amber-500/30 dark:border-amber-500/20 relative group hover:shadow-lg transition-all duration-300">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> น้ำสุรา 40°
-                        </span>
-                        <span class="text-xs font-extrabold text-amber-700 dark:text-amber-300 font-sans tabular-nums bg-amber-500/10 px-2 py-0.5 rounded-full" id="pct40">0.0%</span>
-                    </div>
-                    <div class="flex items-baseline gap-1.5 my-2">
-                        <p class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="kpi40">0.000</p>
-                        <span class="text-xs text-slate-400 font-bold">L</span>
-                    </div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-full h-1.5 mb-2 overflow-hidden">
-                        <div id="bar40" class="bg-gradient-to-r from-amber-500 to-yellow-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                        <span>Total Cap: <b id="capLabel40" class="text-slate-600 dark:text-slate-400 font-sans tabular-nums">1,568,000</b> L</span>
-                        <i class="fas fa-info-circle cursor-pointer text-amber-500 hover:text-amber-700 transition" onclick="showTanksByDegree('40')" title="ดูพิกัดถัง 40°"></i>
-                    </div>
-                </div>
-
-                <!-- 35 Degree Card (Sky Blue) -->
-                <div class="p-4 rounded-2xl glass-panel bg-white/50 dark:bg-slate-900/50 border border-blue-500/30 dark:border-blue-500/20 relative group hover:shadow-lg transition-all duration-300">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span> น้ำสุรา 35°
-                        </span>
-                        <span class="text-xs font-extrabold text-blue-700 dark:text-blue-300 font-sans tabular-nums bg-blue-500/10 px-2 py-0.5 rounded-full" id="pct35">0.0%</span>
-                    </div>
-                    <div class="flex items-baseline gap-1.5 my-2">
-                        <p class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="kpi35">0.000</p>
-                        <span class="text-xs text-slate-400 font-bold">L</span>
-                    </div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-full h-1.5 mb-2 overflow-hidden">
-                        <div id="bar35" class="bg-gradient-to-r from-blue-500 to-cyan-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                        <span>Total Cap: <b id="capLabel35" class="text-slate-600 dark:text-slate-400 font-sans tabular-nums">1,568,000</b> L</span>
-                        <i class="fas fa-info-circle cursor-pointer text-blue-500 hover:text-blue-700 transition" onclick="showTanksByDegree('35')" title="ดูพิกัดถัง 35°"></i>
-                    </div>
-                </div>
-
-                <!-- 30 Degree Card (Royal Purple) -->
-                <div class="p-4 rounded-2xl glass-panel bg-white/50 dark:bg-slate-900/50 border border-purple-500/30 dark:border-purple-500/20 relative group hover:shadow-lg transition-all duration-300">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-purple-500 animate-pulse"></span> น้ำสุรา 30°
-                        </span>
-                        <span class="text-xs font-extrabold text-purple-700 dark:text-purple-300 font-sans tabular-nums bg-purple-500/10 px-2 py-0.5 rounded-full" id="pct30">0.0%</span>
-                    </div>
-                    <div class="flex items-baseline gap-1.5 my-2">
-                        <p class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="kpi30">0.000</p>
-                        <span class="text-xs text-slate-400 font-bold">L</span>
-                    </div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-full h-1.5 mb-2 overflow-hidden">
-                        <div id="bar30" class="bg-gradient-to-r from-purple-500 to-indigo-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                        <span>Total Cap: <b id="capLabel30" class="text-slate-600 dark:text-slate-400 font-sans tabular-nums">1,568,000</b> L</span>
-                        <i class="fas fa-info-circle cursor-pointer text-purple-500 hover:text-purple-700 transition" onclick="showTanksByDegree('30')" title="ดูพิกัดถัง 30°"></i>
-                    </div>
-                </div>
-
-                <!-- 28 Degree Card (Rose Pink) -->
-                <div class="p-4 rounded-2xl glass-panel bg-white/50 dark:bg-slate-900/50 border border-pink-500/30 dark:border-pink-500/20 relative group hover:shadow-lg transition-all duration-300">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-pink-700 dark:text-pink-400 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></span> น้ำสุรา 28°
-                        </span>
-                        <span class="text-xs font-extrabold text-pink-700 dark:text-pink-300 font-sans tabular-nums bg-pink-500/10 px-2 py-0.5 rounded-full" id="pct28">0.0%</span>
-                    </div>
-                    <div class="flex items-baseline gap-1.5 my-2">
-                        <p class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="kpi28">0.000</p>
-                        <span class="text-xs text-slate-400 font-bold">L</span>
-                    </div>
-                    <div class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-full h-1.5 mb-2 overflow-hidden">
-                        <div id="bar28" class="bg-gradient-to-r from-pink-500 to-rose-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                        <span>Total Cap: <b id="capLabel28" class="text-slate-600 dark:text-slate-400 font-sans tabular-nums">1,568,000</b> L</span>
-                        <i class="fas fa-info-circle cursor-pointer text-pink-500 hover:text-pink-700 transition" onclick="showTanksByDegree('28')" title="ดูพิกัดถัง 28°"></i>
-                    </div>
-                </div>
-            </div>
+            <div id="storageOverviewGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"></div>
         </div>
 
         <!-- Section: Analytics & Stock Planning Hub (Level 2 Hierarchy) -->
@@ -567,43 +462,7 @@
                 </div>
 
                 <!-- Monthly Net Summary Pills -->
-                <div id="monthlyNetSummary" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 mb-5">
-                    <div class="glass-panel p-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/20 text-center">
-                        <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold uppercase mb-1 flex items-center justify-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> 70° Net (L)
-                        </div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">IN</span><span id="sumIn70" class="font-sans tabular-nums font-bold text-emerald-600 dark:text-emerald-400">0.000</span></div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">OUT</span><span id="sumOut70" class="font-sans tabular-nums font-bold text-red-500 dark:text-red-400">0.000</span></div>
-                    </div>
-                    <div class="glass-panel p-2.5 rounded-2xl border border-amber-500/25 bg-amber-50/40 dark:bg-amber-950/20 text-center">
-                        <div class="text-[10px] text-amber-700 dark:text-amber-400 font-bold uppercase mb-1 flex items-center justify-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 40° Net (L)
-                        </div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">IN</span><span id="sumIn40" class="font-sans tabular-nums font-bold text-amber-600 dark:text-amber-400">0.000</span></div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">OUT</span><span id="sumOut40" class="font-sans tabular-nums font-bold text-red-500 dark:text-red-400">0.000</span></div>
-                    </div>
-                    <div class="glass-panel p-2.5 rounded-2xl border border-blue-500/25 bg-blue-50/40 dark:bg-blue-950/20 text-center">
-                        <div class="text-[10px] text-blue-700 dark:text-blue-400 font-bold uppercase mb-1 flex items-center justify-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> 35° Net (L)
-                        </div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">IN</span><span id="sumIn35" class="font-sans tabular-nums font-bold text-blue-600 dark:text-blue-400">0.000</span></div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">OUT</span><span id="sumOut35" class="font-sans tabular-nums font-bold text-red-500 dark:text-red-400">0.000</span></div>
-                    </div>
-                    <div class="glass-panel p-2.5 rounded-2xl border border-purple-500/25 bg-purple-50/40 dark:bg-purple-950/20 text-center">
-                        <div class="text-[10px] text-purple-700 dark:text-purple-400 font-bold uppercase mb-1 flex items-center justify-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span> 30° Net (L)
-                        </div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">IN</span><span id="sumIn30" class="font-sans tabular-nums font-bold text-purple-600 dark:text-purple-400">0.000</span></div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">OUT</span><span id="sumOut30" class="font-sans tabular-nums font-bold text-red-500 dark:text-red-400">0.000</span></div>
-                    </div>
-                    <div class="glass-panel p-2.5 rounded-2xl border border-pink-500/25 bg-pink-50/40 dark:bg-pink-950/20 text-center">
-                        <div class="text-[10px] text-pink-700 dark:text-pink-400 font-bold uppercase mb-1 flex items-center justify-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-pink-500"></span> 28° Net (L)
-                        </div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">IN</span><span id="sumIn28" class="font-sans tabular-nums font-bold text-pink-600 dark:text-pink-400">0.000</span></div>
-                        <div class="flex justify-between px-1 text-[10px]"><span class="text-slate-400">OUT</span><span id="sumOut28" class="font-sans tabular-nums font-bold text-red-500 dark:text-red-400">0.000</span></div>
-                    </div>
-                </div>
+                <div id="monthlyNetSummary" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 mb-5"></div>
 
                 <!-- Canvas Chart -->
                 <div class="relative w-full h-[330px] rounded-2xl overflow-hidden p-1">
@@ -629,47 +488,8 @@
                         </button>
                     </div>
                     
-                    <!-- 70 Degree Raw Material Planning Card -->
-                    <div class="mb-4 p-4 rounded-2xl glass-panel bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-500/30 dark:border-emerald-500/20">
-                        <div class="flex justify-between items-center mb-2">
-                            <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase flex items-center gap-1.5">
-                                <i class="fas fa-leaf"></i> โรงบ่ม 70° (วัตถุดิบหลัก)
-                            </span>
-                            <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">Raw Material</span>
-                        </div>
-                        <div class="flex items-baseline justify-between my-2">
-                            <div class="text-2xl font-black text-slate-800 dark:text-slate-100 font-sans tabular-nums tracking-tight" id="daysLeft70">-</div>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Days Remaining</div>
-                        </div>
-                        <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 pt-2 border-t border-emerald-200/40 dark:border-emerald-800/40">
-                            <span>เป้าใช้: <b id="planUse70" class="text-slate-700 dark:text-slate-300 font-sans tabular-nums">0.000</b></span>
-                            <span>เป้ารับ: <b id="planSup70" class="text-emerald-700 dark:text-emerald-400 font-sans tabular-nums">0.000</b></span>
-                        </div>
-                    </div>
-
-                    <!-- Finished Goods 2x2 Grid -->
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="p-3 rounded-2xl glass-panel bg-amber-50/40 dark:bg-amber-950/20 border border-amber-500/30 dark:border-amber-500/20 flex flex-col justify-between">
-                            <div class="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase mb-1 border-b border-amber-200/50 dark:border-amber-800/50 pb-1">40° Bottle Plan</div>
-                            <div class="text-xl font-bold text-slate-800 dark:text-slate-100 font-sans tabular-nums my-1" id="daysLeft40">- <span class="text-[10px] font-normal text-slate-400">Days</span></div>
-                            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Target: <b id="planUse40" class="text-slate-700 dark:text-slate-300 font-sans tabular-nums">0.000</b> L</div>
-                        </div>
-                        <div class="p-3 rounded-2xl glass-panel bg-blue-50/40 dark:bg-blue-950/20 border border-blue-500/30 dark:border-blue-500/20 flex flex-col justify-between">
-                            <div class="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase mb-1 border-b border-blue-200/50 dark:border-blue-800/50 pb-1">35° Bottle Plan</div>
-                            <div class="text-xl font-bold text-slate-800 dark:text-slate-100 font-sans tabular-nums my-1" id="daysLeft35">- <span class="text-[10px] font-normal text-slate-400">Days</span></div>
-                            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Target: <b id="planUse35" class="text-slate-700 dark:text-slate-300 font-sans tabular-nums">0.000</b> L</div>
-                        </div>
-                        <div class="p-3 rounded-2xl glass-panel bg-purple-50/40 dark:bg-purple-950/20 border border-purple-500/30 dark:border-purple-500/20 flex flex-col justify-between">
-                            <div class="text-[10px] font-bold text-purple-700 dark:text-purple-400 uppercase mb-1 border-b border-purple-200/50 dark:border-purple-800/50 pb-1">30° Bottle Plan</div>
-                            <div class="text-xl font-bold text-slate-800 dark:text-slate-100 font-sans tabular-nums my-1" id="daysLeft30">- <span class="text-[10px] font-normal text-slate-400">Days</span></div>
-                            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Target: <b id="planUse30" class="text-slate-700 dark:text-slate-300 font-sans tabular-nums">0.000</b> L</div>
-                        </div>
-                        <div class="p-3 rounded-2xl glass-panel bg-pink-50/40 dark:bg-pink-950/20 border border-pink-500/30 dark:border-pink-500/20 flex flex-col justify-between">
-                            <div class="text-[10px] font-bold text-pink-700 dark:text-pink-400 uppercase mb-1 border-b border-pink-200/50 dark:border-pink-800/50 pb-1">28° Bottle Plan</div>
-                            <div class="text-xl font-bold text-slate-800 dark:text-slate-100 font-sans tabular-nums my-1" id="daysLeft28">- <span class="text-[10px] font-normal text-slate-400">Days</span></div>
-                            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Target: <b id="planUse28" class="text-slate-700 dark:text-slate-300 font-sans tabular-nums">0.000</b> L</div>
-                        </div>
-                    </div>
+                    <!-- Dynamic Degree Planning Cards (Only shown for active/recorded types) -->
+                    <div id="stockPlanningCardsContainer" class="space-y-3"></div>
 
                     <!-- Filter Paper Efficiency & Preventive Summary -->
                     <div id="stockPlanningFilterPaperCard" class="mt-3 p-3 rounded-2xl glass-panel bg-cyan-50/50 border border-cyan-500/30 text-xs">
@@ -696,9 +516,6 @@
                     <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Filter Building:</span>
                     <select id="buildingFilter" onchange="renderTankCharts()" class="glass-input rounded-xl px-3.5 py-2 text-xs font-semibold focus:outline-none shadow-sm cursor-pointer">
                         <option value="all" selected>ทุกอาคาร (All Buildings)</option>
-                        <option value="Building_High">อาคารโรงบ่ม (High Degree 70°)</option>
-                        <option value="Building_110">อาคาร 110 (Mixed 70°, 40°)</option>
-                        <option value="Building_111">อาคาร 111 (40 Degree)</option>
                     </select>
                 </div>
             </div>
@@ -925,6 +742,11 @@
                                 <option value="TRANSFER">โอนย้าย</option>
                                 <option value="BLEND">ปรุงสุรา</option>
                                 <option value="INITIAL_IN">ยอดยกมา</option>
+                            </select>
+
+                            <!-- Degree / Liquor Group Filter -->
+                            <select id="filterDegree" onchange="resetAndRender()" class="glass-input rounded-xl p-1.5 text-xs font-semibold cursor-pointer outline-none flex-1 sm:flex-none min-w-[100px]">
+                                <option value="">ทุกดีกรี/กลุ่ม</option>
                             </select>
 
                             <!-- Date Pickers -->
@@ -1209,6 +1031,100 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Building & Degree Group Manager Modal (Master Setup Sub-Manager) -->
+    <div id="buildingDegreeManagerModal" class="hidden fixed inset-0 z-[8600] bg-slate-900/65 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="stockms-modal-card w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 my-auto">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b border-slate-200 dark:border-slate-700">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center text-lg shadow flex-shrink-0"><i class="fas fa-city"></i></div>
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100 truncate">จัดการรายชื่ออาคาร &amp; ประเภท/กลุ่มดีกรีสุรา</h3>
+                        <p class="text-[11px] text-slate-500">สร้าง แก้ไข หรือลบประเภท/กลุ่มดีกรีสุรา เพื่อผูกกับอาคารและเชื่อมโยงทั่วระบบอัตโนมัติ</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeBuildingDegreeManager()" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center flex-shrink-0"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 mb-4 border-b border-slate-200 pb-2.5">
+                <button type="button" id="bmTabBtnBuildings" onclick="switchBuildingManagerTab('buildings')" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5"><i class="fas fa-building"></i> รายชื่ออาคาร (<span id="bmBldgCountBadge">0</span>)</button>
+                <button type="button" id="bmTabBtnDegrees" onclick="switchBuildingManagerTab('degrees')" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5"><i class="fas fa-tags"></i> ประเภท / กลุ่มดีกรี (<span id="bmDegCountBadge">0</span>)</button>
+            </div>
+
+            <!-- PANE 1: BUILDINGS CRUD -->
+            <div id="bmPaneBuildings" class="space-y-4">
+                <form id="bmBuildingForm" onsubmit="submitBuildingForm(event)" class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <input type="hidden" id="bmBldgEditKey" value="">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <h4 id="bmBldgFormTitle" class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-plus-circle text-indigo-600 mr-1.5"></i> เพิ่มอาคาร / โซนใหม่</h4>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="switchBuildingManagerTab('degrees')" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-extrabold"><i class="fas fa-plus mr-1"></i> สร้างประเภทดีกรีใหม่</button>
+                            <button type="button" onclick="resetBuildingForm()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600">ล้างฟอร์ม</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">รหัสอาคาร (ID)</label>
+                            <input type="text" id="bmBldgId" required placeholder="เช่น B_RUM / B_115" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ชื่ออาคาร (แสดงผล) *</label>
+                            <input type="text" id="bmBldgName" required placeholder="เช่น โกดังบ่มสุราพิเศษ" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ประเภท (กลุ่มดีกรี) *</label>
+                            <select id="bmBldgTypeSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none cursor-pointer"></select>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-sm"><i class="fas fa-save mr-1"></i> บันทึกอาคาร</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div id="bmBuildingList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <!-- PANE 2: DEGREE GROUPS / LIQUOR TYPES CRUD -->
+            <div id="bmPaneDegrees" class="hidden space-y-4">
+                <form id="bmDegreeForm" onsubmit="submitDegreeGroupForm(event)" class="p-3.5 sm:p-4 rounded-2xl bg-purple-50/50 border border-purple-200 space-y-3">
+                    <input type="hidden" id="bmDegEditId" value="">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <h4 id="bmDegFormTitle" class="text-xs sm:text-sm font-extrabold text-slate-800"><i class="fas fa-plus-circle text-purple-600 mr-1.5"></i> เพิ่มประเภท / กลุ่มดีกรีน้ำสุรา</h4>
+                        <button type="button" onclick="resetDegreeGroupForm()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600">ล้างฟอร์มเพิ่มใหม่</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">รหัสดีกรี / ชนิด *</label>
+                            <input type="text" id="bmDegCode" required placeholder="เช่น 45 หรือ 38 หรือ RUM" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                        </div>
+                        <div class="lg:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ชื่อกลุ่มแสดงผล *</label>
+                            <input type="text" id="bmDegName" required placeholder="เช่น น้ำสุราพิเศษ 45° / สุรากลั่นอื่น" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">หมวดการทำงาน</label>
+                            <select id="bmDegCategory" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none cursor-pointer">
+                                <option value="finished">สุราปรุง / บรรจุ (Finished)</option>
+                                <option value="raw">วัตถุดิบ / ต้นทางบ่ม (Raw)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">อายุบ่ม (วัน) &amp; สี</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="bmDegAgingDays" min="0" max="3650" value="7" class="w-20 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none" title="อายุบ่มมาตรฐาน (วัน)">
+                                <input type="color" id="bmDegColor" value="#06b6d4" class="h-9 w-11 rounded-xl border border-slate-200 bg-white cursor-pointer p-0.5" title="สีประจำกลุ่ม">
+                            </div>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs shadow-sm"><i class="fas fa-save mr-1"></i> บันทึกกลุ่มดีกรี</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div id="bmDegreeList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
             </div>
         </div>
     </div>
@@ -1514,36 +1430,41 @@ function setHistoryQuickFilter(range) {
 
 
 function showTanksByDegree(targetDeg) {
+    const groups = typeof getDegreeGroups === 'function' ? getDegreeGroups() : [];
+    const targetGrp = typeof resolveGroupMeta === 'function' ? resolveGroupMeta(targetDeg) : null;
+    const degKey = String(targetGrp?.degreeKey || targetDeg || '40');
     let foundTanks = [];
     for(const [id, tank] of Object.entries(tankStates)) {
         if(tankConfig[id]?.status === 'bonded') continue;
-        if(targetDeg === '40' && typeof isBlendingTank === 'function' && isBlendingTank(id)) continue;
+        if(degKey === '40' && typeof isBlendingTank === 'function' && isBlendingTank(id)) continue;
         const def = TANK_DEFINITIONS.find(t => t.id === id);
         if(def && tank.currentVolume > 0) {
-            const bType = def.type || BUILDINGS[def.b]?.type || 'High';
+            const grp = typeof resolveTankGroupMeta === 'function' ? resolveTankGroupMeta(def) : null;
             const lastLayer = tank.layers[tank.layers.length - 1];
-            let currentDeg = lastLayer?.targetDegree || (bType === 'High' ? "70" : "40");
-            
-            if(currentDeg === targetDeg) {
+            const currentDeg = String(lastLayer?.targetDegree || grp?.degreeKey || ((def.type || BUILDINGS[def.b]?.type || 'High') === 'High' ? '70' : '40'));
+            const resolvedCurrent = (typeof resolveGroupMeta === 'function' ? resolveGroupMeta(currentDeg)?.degreeKey : null) || currentDeg;
+            if(resolvedCurrent === degKey) {
                 foundTanks.push({ id: id, vol: tank.currentVolume, bldg: BUILDINGS[def.b]?.name || def.b || '-' });
             }
         }
     }
 
+    const displayLabel = targetGrp?.name || `${degKey}°`;
     if(foundTanks.length === 0) {
-        Swal.fire('พิกัดคลังสุรา', `ไม่มีน้ำสุรา ${targetDeg}° จัดเก็บในระบบขณะนี้`, 'info');
+        Swal.fire('พิกัดคลังสุรา', `ไม่มีน้ำสุรา ${displayLabel} จัดเก็บในระบบขณะนี้`, 'info');
         return;
     }
 
     foundTanks.sort((a, b) => b.vol - a.vol); // เรียงจากปริมาณมากไปน้อย
 
+    const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
     let html = '<div class="text-left space-y-2 max-h-64 overflow-y-auto pr-2">';
     foundTanks.forEach(t => {
         html += `
             <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg flex justify-between items-center shadow-sm">
                 <div>
-                    <div class="font-bold text-slate-700"><i class="fas fa-database text-indigo-400 mr-2"></i>${t.id}</div>
-                    <div class="text-[10px] text-slate-500 mt-1">${t.bldg}</div>
+                    <div class="font-bold text-slate-700"><i class="fas fa-database text-indigo-400 mr-2"></i>${esc(t.id)}</div>
+                    <div class="text-[10px] text-slate-500 mt-1">${esc(t.bldg)}</div>
                 </div>
                 <div class="font-sans tabular-nums font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-100">
                     ${t.vol.toLocaleString(undefined, {minimumFractionDigits: 0})} <span class="text-[9px] text-emerald-500">L</span>
@@ -1553,7 +1474,7 @@ function showTanksByDegree(targetDeg) {
     html += '</div>';
 
     Swal.fire({ 
-        title: `<i class="fas fa-wine-bottle text-amber-500 mr-2"></i>พิกัดถังสุรา ${targetDeg}°`, 
+        title: `<i class="fas fa-wine-bottle text-amber-500 mr-2"></i>พิกัดถังสุรา ${esc(displayLabel)}`, 
         html: html,
         confirmButtonColor: '#4f46e5',
         confirmButtonText: 'ปิดหน้าต่าง'
@@ -1862,17 +1783,58 @@ function generateShareLink() {
         Swal.fire('Error', 'ไม่สามารถสร้างลิงก์ได้ในขณะนี้', 'error');
     }
 }
+function getDegreeGroups() {
+    if (window.StockMSDegreeGroups?.getAll) {
+        return window.StockMSDegreeGroups.getAll(typeof customDegreeGroups !== 'undefined' ? customDegreeGroups : undefined);
+    }
+    return [
+        { id: 'High', degreeKey: '70', name: '70 ดีกรี (บ่ม/วัตถุดิบ)', shortName: '70° บ่ม/วัตถุดิบ', category: 'raw', color: '#10b981', agingDays: 14, isSystem: true },
+        { id: '40Deg', degreeKey: '40', name: '40 ดีกรี', shortName: '40° สุราขาว', category: 'finished', color: '#f59e0b', agingDays: 7, isSystem: true },
+        { id: '35Deg', degreeKey: '35', name: '35 ดีกรี', shortName: '35° สุราขาว', category: 'finished', color: '#3b82f6', agingDays: 7, isSystem: true },
+        { id: '30Deg', degreeKey: '30', name: '30 ดีกรี', shortName: '30° สุราขาว', category: 'finished', color: '#8b5cf6', agingDays: 7, isSystem: true },
+        { id: '28Deg', degreeKey: '28', name: '28 ดีกรี', shortName: '28° สุราขาว', category: 'finished', color: '#ec4899', agingDays: 7, isSystem: true }
+    ];
+}
+
+function resolveGroupMeta(idOrDeg) {
+    if (window.StockMSDegreeGroups?.getByIdOrDegree) {
+        return window.StockMSDegreeGroups.getByIdOrDegree(idOrDeg, typeof customDegreeGroups !== 'undefined' ? customDegreeGroups : undefined);
+    }
+    const groups = getDegreeGroups();
+    const s = String(idOrDeg || '').trim();
+    return groups.find(g => g.id === s || g.degreeKey === s) || { id: s || '40Deg', degreeKey: s || '40', name: s ? `${s}°` : '40°', shortName: s ? `${s}°` : '40°', category: s === 'High' || s === '70' ? 'raw' : 'finished', color: '#64748b', agingDays: 7 };
+}
+
+function resolveTankGroupMeta(tankDef) {
+    if (window.StockMSDegreeGroups?.resolveTankGroup) {
+        return window.StockMSDegreeGroups.resolveTankGroup(tankDef, BUILDINGS, typeof customDegreeGroups !== 'undefined' ? customDegreeGroups : undefined);
+    }
+    const rawType = tankDef?.type || (tankDef?.b && BUILDINGS[tankDef.b]?.type) || 'High';
+    return resolveGroupMeta(rawType);
+}
+
+function isRawGroup(typeOrDeg) {
+    if (window.StockMSDegreeGroups?.isRawCategory) {
+        return window.StockMSDegreeGroups.isRawCategory(typeOrDeg, typeof customDegreeGroups !== 'undefined' ? customDegreeGroups : undefined);
+    }
+    const g = resolveGroupMeta(typeOrDeg);
+    return g?.category === 'raw';
+}
+
 function getDegStyle(degree, bType) {
-    // หาค่าดีกรี ถ้าเลเยอร์นั้นไม่มีระบุ ให้ดึงจากประเภทอาคารเป็นค่า Default
-    const deg = degree ? degree.toString() : (bType === 'High' ? '70' : '40');
-    
+    const rawKey = (degree !== undefined && degree !== null && String(degree).trim() !== '') ? degree : bType;
+    const grp = resolveGroupMeta(rawKey);
+    const deg = String(grp?.degreeKey || degree || (isRawGroup(bType) ? '70' : '40'));
+    const fill = grp?.color || '#64748b';
+    const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+
     switch (deg) {
-        case '70': return { bg: 'deg-70', fill: '#10b981', text: 'text-emerald-700' };
-        case '40': return { bg: 'deg-40', fill: '#f59e0b', text: 'text-amber-700' };
-        case '35': return { bg: 'deg-35', fill: '#3b82f6', text: 'text-blue-700' };
-        case '30': return { bg: 'deg-30', fill: '#8b5cf6', text: 'text-purple-700' };
-        case '28': return { bg: 'deg-28', fill: '#ec4899', text: 'text-pink-700' };
-        default:   return { bg: 'bg-slate-500', fill: '#64748b', text: 'text-slate-700' };
+        case '70': return { bg: 'deg-70', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-emerald-700' };
+        case '40': return { bg: 'deg-40', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-amber-700' };
+        case '35': return { bg: 'deg-35', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-blue-700' };
+        case '30': return { bg: 'deg-30', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-purple-700' };
+        case '28': return { bg: 'deg-28', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-pink-700' };
+        default:   return { bg: 'bg-slate-500', fill, rgbaBg: hexRgba(fill, 0.14), rgbaBorder: hexRgba(fill, 0.35), text: 'text-slate-700' };
     }
 }
 // ตรวจสอบตอนเปิดไฟล์ว่ามีข้อมูลแชร์มาทางลิงก์หรือไม่
@@ -1927,11 +1889,25 @@ const DEFAULT_BUILDINGS = {
     "Building_110": { name: "อาคาร 110 (70 ดีกรี, 40 ดีกรี)", type: "High" } 
 };
 
-// สคริปต์เปลี่ยนชื่ออาคาร (ให้รันครั้งเดียวตอนโหลดระบบ)
-let BUILDINGS = JSON.parse(localStorage.getItem('custom_buildings')) || DEFAULT_BUILDINGS;
-if (BUILDINGS["Building_High"]?.name.includes("High Degree")) BUILDINGS["Building_High"].name = "โรงบ่ม (70 ดีกรี)";
-if (BUILDINGS["Building_111"]?.name.includes("40 Degree")) BUILDINGS["Building_111"].name = "อาคาร 111 (40 ดีกรี)";
-if (BUILDINGS["Building_110"]?.name.includes("High Degree")) BUILDINGS["Building_110"].name = "อาคาร 110 (70 ดีกรี, 40 ดีกรี)";
+// สคริปต์เปลี่ยนชื่ออาคาร (ไม่แชร์ reference กับ DEFAULT_BUILDINGS)
+let customDegreeGroups = (() => {
+    try {
+        return JSON.parse(JSON.stringify(window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups()));
+    } catch (e) {
+        return getDegreeGroups();
+    }
+})();
+let BUILDINGS = (() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem('custom_buildings'));
+        return (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+    } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+    }
+})();
+if (BUILDINGS["Building_High"]?.name?.includes("High Degree")) BUILDINGS["Building_High"].name = "โรงบ่ม (70 ดีกรี)";
+if (BUILDINGS["Building_111"]?.name?.includes("40 Degree")) BUILDINGS["Building_111"].name = "อาคาร 111 (40 ดีกรี)";
+if (BUILDINGS["Building_110"]?.name?.includes("High Degree")) BUILDINGS["Building_110"].name = "อาคาร 110 (70 ดีกรี, 40 ดีกรี)";
 // ค้นหาตาราง DEFAULT_TANKS เดิมแล้วแทนที่ด้วยชุดนี้
 const DEFAULT_TANKS = [
             ...Array.from({length: 14}, (_, i) => ({ id: `${i+1}/111`, b: "Building_111", cap: 112000, zone: "40Deg Zone 1" })),
@@ -1955,7 +1931,14 @@ const DEFAULT_TANKS = [
             ...Array.from({length: 4}, (_, i) => ({ id: `245/${i+1}`, b: "Building_High", cap: 221000, zone: "High Zone 5" })),
         ];
 
-        let TANK_DEFINITIONS = JSON.parse(localStorage.getItem('custom_tanks')) || DEFAULT_TANKS;
+        let TANK_DEFINITIONS = (() => {
+            try {
+                const saved = JSON.parse(localStorage.getItem('custom_tanks'));
+                return Array.isArray(saved) ? saved : JSON.parse(JSON.stringify(DEFAULT_TANKS));
+            } catch (e) {
+                return JSON.parse(JSON.stringify(DEFAULT_TANKS));
+            }
+        })();
         if (!TANK_DEFINITIONS.find(t => t.id === 'ถังปรุงสุรา 1')) {
             TANK_DEFINITIONS.push({ id: "ถังปรุงสุรา 1", b: "Building_110", cap: 50000, zone: "40Deg Zone 1", type: "40Deg" });
         }
@@ -2020,15 +2003,26 @@ const DEFAULT_TANKS = [
             let degreeKey = '40';
             if (degreeOrIsHigh === true || degreeOrIsHigh === '70') degreeKey = '70';
             else if (degreeOrIsHigh === false || degreeOrIsHigh === '40') degreeKey = '40';
-            else if (degreeOrIsHigh === '35' || degreeOrIsHigh === '30' || degreeOrIsHigh === '28') degreeKey = degreeOrIsHigh;
-            else if (typeof degreeOrIsHigh === 'string' && DEFAULT_QC_BASE_STANDARDS[degreeOrIsHigh]) degreeKey = degreeOrIsHigh;
+            else if (degreeOrIsHigh !== undefined && degreeOrIsHigh !== null && String(degreeOrIsHigh).trim() !== '') {
+                const grp = typeof resolveGroupMeta === 'function' ? resolveGroupMeta(String(degreeOrIsHigh)) : null;
+                degreeKey = grp?.degreeKey || String(degreeOrIsHigh).trim();
+            }
 
             let customLimits = {};
             try {
                 customLimits = JSON.parse(localStorage.getItem('custom_qc_limits')) || {};
             } catch(e) {}
             const custom = customLimits[degreeKey] || {};
-            const base = DEFAULT_QC_BASE_STANDARDS[degreeKey] || DEFAULT_QC_BASE_STANDARDS['40'];
+            let base = DEFAULT_QC_BASE_STANDARDS[degreeKey];
+            if (!base) {
+                const numDeg = parseFloat(degreeKey);
+                const degMin = !isNaN(numDeg) && numDeg > 0 ? Math.max(0, numDeg - 1) : DEFAULT_QC_BASE_STANDARDS['40'].degree.min;
+                const degMax = !isNaN(numDeg) && numDeg > 0 ? (numDeg + 1) : DEFAULT_QC_BASE_STANDARDS['40'].degree.max;
+                base = {
+                    ...DEFAULT_QC_BASE_STANDARDS['40'],
+                    degree: { min: degMin, max: degMax, name: 'Degree' }
+                };
+            }
 
             const resolveLimit = (key) => {
                 const c = custom[key] || {};
@@ -2061,34 +2055,35 @@ const DEFAULT_TANKS = [
             if (!qcData) return { status: 'INC', failures: [] };
             const bUpper = String(batch || '').toUpperCase();
             
-            // Resolve exact degreeKey ('70', '40', '35', '30', '28')
+            // Resolve exact degreeKey ('70', '40', '35', '30', '28', หรือ custom degreeKey)
             let degreeKey = '';
-            if (targetDegree && DEFAULT_QC_BASE_STANDARDS[String(targetDegree)]) {
-                degreeKey = String(targetDegree);
-            } else if (buildingType === '35Deg') {
-                degreeKey = '35';
-            } else if (buildingType === '30Deg') {
-                degreeKey = '30';
-            } else if (buildingType === '28Deg') {
-                degreeKey = '28';
-            } else if (bUpper.includes('I')) {
-                degreeKey = '40';
-            } else if (bUpper.includes('G')) {
-                degreeKey = '70';
-            } else if (txType === 'BLEND_IN' || txType === 'BLEND') {
-                degreeKey = targetDegree || '40';
-            } else if (qcData.degree && !isNaN(parseFloat(qcData.degree))) {
-                const dVal = parseFloat(qcData.degree);
-                if (dVal >= 65) degreeKey = '70';
-                else if (dVal >= 38 && dVal <= 45) degreeKey = '40';
-                else if (dVal >= 33 && dVal <= 37) degreeKey = '35';
-                else if (dVal >= 29 && dVal <= 32) degreeKey = '30';
-                else if (dVal <= 29) degreeKey = '28';
-                else degreeKey = '40';
-            } else if (buildingType === 'High') {
-                degreeKey = '70';
-            } else {
-                degreeKey = '40';
+            if (targetDegree !== undefined && targetDegree !== null && String(targetDegree).trim() !== '') {
+                const tgGrp = typeof resolveGroupMeta === 'function' ? resolveGroupMeta(String(targetDegree)) : null;
+                degreeKey = tgGrp?.degreeKey || String(targetDegree).trim();
+            } else if (buildingType) {
+                const bGrp = typeof resolveGroupMeta === 'function' ? resolveGroupMeta(String(buildingType)) : null;
+                if (bGrp && !bGrp.isSynthetic) degreeKey = bGrp.degreeKey;
+            }
+            if (!degreeKey) {
+                if (bUpper.includes('I')) degreeKey = '40';
+                else if (bUpper.includes('G')) degreeKey = '70';
+                else if (txType === 'BLEND_IN' || txType === 'BLEND') degreeKey = targetDegree || '40';
+                else if (qcData.degree && !isNaN(parseFloat(qcData.degree))) {
+                    const dVal = parseFloat(qcData.degree);
+                    const matched = (typeof getDegreeGroups === 'function' ? getDegreeGroups() : []).find(g => {
+                        const gn = parseFloat(g.degreeKey);
+                        return !isNaN(gn) && Math.abs(dVal - gn) <= 2.5;
+                    });
+                    if (matched) degreeKey = matched.degreeKey;
+                    else if (dVal >= 65) degreeKey = '70';
+                    else if (dVal >= 38 && dVal <= 45) degreeKey = '40';
+                    else if (dVal >= 33 && dVal <= 37) degreeKey = '35';
+                    else if (dVal >= 29 && dVal <= 32) degreeKey = '30';
+                    else if (dVal <= 29) degreeKey = '28';
+                    else degreeKey = '40';
+                } else {
+                    degreeKey = (typeof isRawGroup === 'function' && isRawGroup(buildingType)) ? '70' : '40';
+                }
             }
 
             const stds = getQCStandards(degreeKey);
@@ -2285,6 +2280,7 @@ function updateTrfRow(id, type, field, value) {
                 if (!tank) return;
                 
 		const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
+                		const grp = typeof resolveTankGroupMeta === 'function' ? resolveTankGroupMeta(def) : null;
                 		const bType = def?.type || BUILDINGS[def?.b]?.type || 'High'; // ให้ความสำคัญกับ Type ของถังก่อน
 
 if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' || tx.type === 'BLEND_IN') {
@@ -2313,7 +2309,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     
                 } else if (tx.type === 'OUT' || tx.type === 'TRANSFER_OUT' || tx.type === 'BLEND_OUT') {
                     let remaining = parseFloat(tx.volume || 0);
-                    const minDays = (bType === 'High') ? 14 : 7;
+                    const minDays = grp?.agingDays || (isRawGroup(bType) ? 14 : 7);
                     const txDate = new Date(tx.date);
                     
                     let agingAlert = false;
@@ -2365,8 +2361,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     tank.currentVolume -= parseFloat(tx.volume || 0);
                     
                     // สืบทอดดีกรีจากเลเยอร์ที่ถูกดึงไปใช้กับการเบิกจ่าย
-                    if (!tx.targetDegree && extractedLayers.length > 0) {
-                        tx.targetDegree = extractedLayers[0].targetDegree;
+                    if (!tx.targetDegree) {
+                        tx.targetDegree = extractedLayers.length > 0 ? extractedLayers[0].targetDegree : (grp?.degreeKey || (isRawGroup(bType) ? '70' : '40'));
                     }                  
                     if (Math.abs(tank.currentVolume) < 0.001 || tank.currentVolume < 0) tank.currentVolume = 0;
                     tank.layers = tank.layers.filter(l => l.volume > 0.001);
@@ -2427,6 +2423,12 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         function saveData() {
             if (window.StockMSAuth && !window.StockMSAuth.getSession()) return;
             try {
+                if (typeof getDegreeGroups === 'function') {
+                    customDegreeGroups = window.StockMSDegreeGroups?.normalize
+                        ? window.StockMSDegreeGroups.normalize(getDegreeGroups())
+                        : getDegreeGroups();
+                    localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
+                }
                 localStorage.setItem('liquor_transactions', JSON.stringify(transactions));
                 localStorage.setItem('tank_config', JSON.stringify(tankConfig));
                 localStorage.setItem('active_tanks', JSON.stringify(activeTanks));
@@ -2450,13 +2452,25 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
 
         function saveGlobalSettings() {
-            globalSettings.cap70 = parseFloat(document.getElementById('gsCap70').value) || 0;
-            globalSettings.cap40 = parseFloat(document.getElementById('gsCap40').value) || 0;
-            globalSettings.cap35 = parseFloat(document.getElementById('gsCap35').value) || 0;
-            globalSettings.cap30 = parseFloat(document.getElementById('gsCap30').value) || 0;
-            globalSettings.cap28 = parseFloat(document.getElementById('gsCap28').value) || 0;
+            if (!globalSettings || typeof globalSettings !== 'object') globalSettings = {};
+            if (!globalSettings.capByDegree || typeof globalSettings.capByDegree !== 'object') globalSettings.capByDegree = {};
+            document.querySelectorAll('input[data-gs-deg]').forEach(inp => {
+                const deg = String(inp.getAttribute('data-gs-deg') || '').trim();
+                if (!deg) return;
+                const val = parseFloat(inp.value) || 0;
+                globalSettings.capByDegree[deg] = val;
+                if (deg === '70') globalSettings.cap70 = val;
+                else if (deg === '40') globalSettings.cap40 = val;
+                else if (deg === '35') globalSettings.cap35 = val;
+                else if (deg === '30') globalSettings.cap30 = val;
+                else if (deg === '28') globalSettings.cap28 = val;
+            });
             saveData();
             updateDashboard();
+            const dailyModal = document.getElementById('dailyReportModal');
+            if (dailyModal && !dailyModal.classList.contains('hidden') && typeof loadDailyReportData === 'function') {
+                loadDailyReportData();
+            }
             Swal.fire('บันทึกสำเร็จ', 'อัปเดตความจุรวมเรียบร้อยแล้ว', 'success');
         }
 
@@ -2479,6 +2493,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 planningData, 
                 customTanks: TANK_DEFINITIONS, 
                 customBuildings: BUILDINGS, 
+                customDegreeGroups: getDegreeGroups(),
                 tankSettingsHistory,
                 globalSettings,
                 customQCLimits,
@@ -2501,6 +2516,14 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 try {
                     const importedData = JSON.parse(e.target.result);
                     if (importedData.customBuildings) BUILDINGS = importedData.customBuildings;
+                    const importedDeg = importedData.customDegreeGroups || importedData.planningData?.degreeGroups;
+                    if (Array.isArray(importedDeg) && importedDeg.length > 0 && window.StockMSDegreeGroups?.normalize) {
+                        customDegreeGroups = window.StockMSDegreeGroups.normalize(importedDeg);
+                        localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
+                    } else if (window.StockMSDegreeGroups?.getDefaults) {
+                        customDegreeGroups = window.StockMSDegreeGroups.getDefaults();
+                        localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
+                    }
                     if (importedData.globalSettings) globalSettings = importedData.globalSettings;
                     if (importedData.tankSettingsHistory) tankSettingsHistory = importedData.tankSettingsHistory;
                     if (importedData.tankConfig) tankConfig = importedData.tankConfig;
@@ -2538,13 +2561,14 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                             "B_70": "Building_110",
                             "B_40": "Building_111"
                         };
+                        const firstBldg = Object.keys(BUILDINGS)[0] || "Building_High";
                         tanksToImport.forEach(tank => {
-                            if (legacyMap[tank.b]) {
+                            if (legacyMap[tank.b] && BUILDINGS[legacyMap[tank.b]]) {
                                 tank.b = legacyMap[tank.b];
                             } else if (!BUILDINGS[tank.b]) {
-                                if (tank.id.includes('111')) tank.b = "Building_111";
-                                else if (tank.id.includes('110')) tank.b = "Building_110";
-                                else tank.b = "Building_High";
+                                if (tank.id.includes('111') && BUILDINGS["Building_111"]) tank.b = "Building_111";
+                                else if (tank.id.includes('110') && BUILDINGS["Building_110"]) tank.b = "Building_110";
+                                else tank.b = BUILDINGS["Building_High"] ? "Building_High" : firstBldg;
                             }
                         });
                         TANK_DEFINITIONS = tanksToImport;
@@ -2583,16 +2607,17 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     transactions = [];
                     tankConfig = {};
                     activeTanks = { high: null, deg40: null, nextHigh: null, next40: null };
-                    planningData = { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
+                    planningData = { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, usageByDegree: {}, supplyByDegree: {} };
                     TANK_DEFINITIONS = JSON.parse(JSON.stringify(DEFAULT_TANKS));
                     BUILDINGS = JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
-                    globalSettings = { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 };
+                    customDegreeGroups = window.StockMSDegreeGroups?.getDefaults ? window.StockMSDegreeGroups.getDefaults() : getDegreeGroups();
+                    globalSettings = { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0, capByDegree: {} };
                     tankSettingsHistory = [];
                     localStorage.removeItem('custom_qc_limits');
                     localStorage.removeItem('filter_paper_data');
                     saveData();
                     if (window.StockMSStorage?.syncNow) window.StockMSStorage.syncNow();
-                    recalculateState();
+                    syncAllDegreeAndBuildingUI();
                     Swal.fire('Cleared!', 'ล้างข้อมูลโรงงานเรียบร้อยแล้ว', 'success');
                 }
             });
@@ -2697,7 +2722,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
 
             const isBlend = isBlendingTank(id);
             const bType = isBlend ? '40Deg' : (BUILDINGS[bldg] ? BUILDINGS[bldg].type : 'High');
-            const zone = isBlend ? "40Deg Custom Zone" : (bType === 'High' ? "High Custom Zone" : "40Deg Custom Zone");
+            const zone = isBlend ? "40Deg Custom Zone" : (isRawGroup(bType) ? "High Custom Zone" : `${bType} Custom Zone`);
             TANK_DEFINITIONS.push({ id, b: bldg, cap, zone, type: bType });
             saveData();
             recalculateState();
@@ -2740,33 +2765,35 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 title.innerText = "ตั้งค่าความจุรวมของระบบ (Global Settings)";
                 actions.classList.remove('hidden');
                 actions.innerHTML = `<button onclick="saveGlobalSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded text-xs font-bold shadow-sm transition"><i class="fas fa-save mr-1"></i> บันทึกความจุ</button>`;
-                editor.innerHTML = `
-                    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm max-w-2xl mx-auto mt-4">
-                        <h4 class="text-lg font-bold text-slate-700 mb-4 border-b pb-2"><i class="fas fa-sliders-h text-indigo-500 mr-2"></i> กำหนดความจุรวม (Total Cap.) สำหรับแต่ละดีกรี</h4>
-                        
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">ความจุ 70 ดีกรี (L)</label>
-                                <input type="number" id="gsCap70" class="w-full border rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" value="${globalSettings.cap70}">
-                                <p class="text-[10px] text-slate-400 mt-1">ใส่ 0 หากต้องการใช้ผลรวมความจุจากถังทั้งหมด</p>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">ความจุ 40 ดีกรี (L)</label>
-                                <input type="number" id="gsCap40" class="w-full border rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" value="${globalSettings.cap40}">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">ความจุ 35 ดีกรี (L)</label>
-                                <input type="number" id="gsCap35" class="w-full border rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" value="${globalSettings.cap35}">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">ความจุ 30 ดีกรี (L)</label>
-                                <input type="number" id="gsCap30" class="w-full border rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" value="${globalSettings.cap30}">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">ความจุ 28 ดีกรี (L)</label>
-                                <input type="number" id="gsCap28" class="w-full border rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" value="${globalSettings.cap28}">
-                            </div>
+                const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+                const groups = getDegreeGroups();
+                const capInputsHtml = groups.map(grp => {
+                    const deg = grp.degreeKey;
+                    const explicitCap = (globalSettings?.capByDegree && globalSettings.capByDegree[deg] !== undefined)
+                        ? Number(globalSettings.capByDegree[deg])
+                        : (deg === '70' ? Number(globalSettings?.cap70 || 0)
+                            : deg === '40' ? Number(globalSettings?.cap40 || 0)
+                            : deg === '35' ? Number(globalSettings?.cap35 || 0)
+                            : deg === '30' ? Number(globalSettings?.cap30 || 0)
+                            : deg === '28' ? Number(globalSettings?.cap28 || 0) : 0);
+                    return `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(grp.color || '#64748b')}"></span>
+                                <span>ความจุ ${esc(grp.name)} (L)</span>
+                            </label>
+                            <input type="number" data-gs-deg="${esc(deg)}" class="w-full border border-slate-300 bg-white rounded-lg p-2 text-sm font-sans tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" value="${explicitCap}">
+                            <p class="text-[10px] text-slate-400 mt-1">ใส่ 0 เพื่อคำนวณอัตโนมัติจากความจุถังในกลุ่มนี้</p>
                         </div>
+                    `;
+                }).join('');
+                editor.innerHTML = `
+                    <div class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-sm max-w-3xl mx-auto mt-4">
+                        <div class="flex flex-wrap justify-between items-center gap-2 mb-4 border-b pb-2">
+                            <h4 class="text-base sm:text-lg font-bold text-slate-700"><i class="fas fa-sliders-h text-indigo-500 mr-2"></i> กำหนดความจุรวม (Total Cap.) สำหรับแต่ละดีกรี</h4>
+                            <button type="button" onclick="manageBuildings('degrees')" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"><i class="fas fa-tags mr-1"></i> จัดการกลุ่มดีกรี</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">${capInputsHtml}</div>
                     </div>
                 `;
                 return;
@@ -2782,7 +2809,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 <button onclick="msDeleteTank()" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1.5 rounded text-xs font-bold shadow-sm transition"><i class="fas fa-trash"></i></button>
             `;
 
-            const isHigh = (def.type || BUILDINGS[def.b]?.type || 'High') === 'High';
+            const grpTank = resolveTankGroupMeta(def);
+            const isHigh = grpTank?.category === 'raw';
             let initialTxs = transactions.filter(t => t.tankId === msSelectedTank && t.type === 'INITIAL_IN').sort((a,b) => new Date(a.date) - new Date(b.date));
             
             const currentTankState = tankStates[msSelectedTank];
@@ -2851,7 +2879,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     <div>
                         <b class="text-amber-900">การกำหนดยอดยกมา (Initial Stock):</b><br>
                         - ระบุวันที่รับเข้าให้ตรงความจริง เพื่อให้ระบบนับ Aging ต่อเนื่อง<br>
-                        - ${isHigh ? 'ถัง 70°: บังคับกรอก QC เฉพาะถังที่ปริมาตรรวมเกิน 92% ของความจุ' : 'ถัง 40°: บังคับกรอกผล QC ทุกเลเยอร์เพื่อการสอบกลับ'}
+                        - ${isHigh ? `ถัง ${grpTank?.shortName || '70°'} (วัตถุดิบ/บ่ม): บังคับกรอก QC เฉพาะถังที่ปริมาตรรวมเกิน 92% ของความจุ` : `ถัง ${grpTank?.shortName || 'สุราปรุง/บรรจุ'}: บังคับกรอกผล QC ทุกเลเยอร์เพื่อการสอบกลับ`}
                     </div>
                 </div>
                 <div id="msLayersContainer" class="space-y-3"></div>
@@ -2863,169 +2891,418 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             drawMsLayers();
         }
 
-// --- สร้างฟังก์ชันสำหรับ Update Dropdown อาคารทั้งหมดทั่วระบบ ---
+// --- อัปเดต Dropdown อาคาร และ กลุ่มดีกรีทั้งหมดทั่วระบบ ---
 function updateBuildingDropdowns() {
-    // อัปเดตชื่อในฟอร์มรับ-จ่าย
+    const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+    const bldgKeys = Object.keys(BUILDINGS);
+
     const tBldg = document.getElementById('tBuilding');
-    if(tBldg) {
+    if (tBldg) {
         const currentVal = tBldg.value;
         tBldg.innerHTML = '<option value="" disabled selected>เลือกอาคาร (Zone)...</option>';
-        Object.keys(BUILDINGS).forEach(k => {
-            tBldg.innerHTML += `<option value="${k}">${BUILDINGS[k].name}</option>`;
+        bldgKeys.forEach(k => {
+            tBldg.innerHTML += `<option value="${esc(k)}">${esc(BUILDINGS[k].name)}</option>`;
         });
-        if(BUILDINGS[currentVal]) tBldg.value = currentVal;
+        if (BUILDINGS[currentVal]) tBldg.value = currentVal;
     }
 
-    // อัปเดตชื่อในฟิลเตอร์ Stock Layout Visualization
     const bFilter = document.getElementById('buildingFilter');
-    if(bFilter) {
+    if (bFilter) {
         const currentFilter = bFilter.value;
         bFilter.innerHTML = '<option value="all" selected>ทุกอาคาร (All)</option>';
-        Object.keys(BUILDINGS).forEach(k => {
-            bFilter.innerHTML += `<option value="${k}">${BUILDINGS[k].name}</option>`;
+        bldgKeys.forEach(k => {
+            bFilter.innerHTML += `<option value="${esc(k)}">${esc(BUILDINGS[k].name)}</option>`;
         });
-        if(currentFilter === 'all' || BUILDINGS[currentFilter]) bFilter.value = currentFilter;
+        if (currentFilter === 'all' || BUILDINGS[currentFilter]) bFilter.value = currentFilter;
+    }
+
+    const msBldg = document.getElementById('msNewTankBldg');
+    if (msBldg) {
+        const curMs = msBldg.value;
+        msBldg.innerHTML = '<option value="" disabled selected>เลือกอาคาร</option>';
+        bldgKeys.forEach(k => {
+            msBldg.innerHTML += `<option value="${esc(k)}">${esc(BUILDINGS[k].name)}</option>`;
+        });
+        if (BUILDINGS[curMs]) msBldg.value = curMs;
+    }
+
+    const groups = getDegreeGroups();
+    const blendDeg = document.getElementById('tBlendDegree');
+    if (blendDeg) {
+        const curBlend = blendDeg.value;
+        const finishedGroups = groups.filter(g => g.category !== 'raw');
+        const list = finishedGroups.length ? finishedGroups : groups;
+        blendDeg.innerHTML = list.map(g => `<option value="${esc(g.degreeKey)}">${esc(g.name)}</option>`).join('');
+        if (list.some(g => g.degreeKey === curBlend)) blendDeg.value = curBlend;
+    }
+
+    const filterDeg = document.getElementById('filterDegree');
+    if (filterDeg) {
+        const curFD = filterDeg.value;
+        filterDeg.innerHTML = '<option value="">ทุกดีกรี/กลุ่ม</option>' +
+            groups.map(g => `<option value="${esc(g.degreeKey)}">${esc(g.name)}</option>`).join('');
+        if (groups.some(g => g.degreeKey === curFD)) filterDeg.value = curFD;
     }
 }
-        // --- ระบบจัดการอาคาร (Master Setup) ---
-        function manageBuildings() {
-            let bHtml = '<div class="space-y-2 text-left max-h-[50vh] overflow-y-auto px-1">';
-            for(let key in BUILDINGS) {
-                bHtml += `
-                    <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200 shadow-sm">
-                        <div>
-                            <div class="text-sm font-bold text-slate-700">${BUILDINGS[key].name}</div>
-                            <div class="text-[10px] text-slate-500 mt-1">รหัส: <span class="font-sans tabular-nums text-indigo-600">${key}</span> | กลุ่ม: ${BUILDINGS[key].type === 'High' ? '<span class="text-emerald-600 font-bold">70° โรงบ่ม</span>' : '<span class="text-amber-600 font-bold">40° บรรจุ</span>'}</div>
-                        </div>
-                        <div class="flex gap-2">
-                            <button onclick="editBuilding('${key}')" class="w-8 h-8 flex items-center justify-center text-amber-600 hover:bg-amber-100 rounded border border-amber-200 transition"><i class="fas fa-edit"></i></button>
-                            <button onclick="deleteBuilding('${key}')" class="w-8 h-8 flex items-center justify-center text-red-600 hover:bg-red-100 rounded border border-red-200 transition"><i class="fas fa-trash"></i></button>
-                        </div>
-                    </div>
-                `;
-            }
-            bHtml += '</div>';
 
-            Swal.fire({
-                title: '<i class="fas fa-city text-slate-600 mr-2"></i>จัดการรายชื่ออาคาร',
-                html: bHtml,
-                showCancelButton: true,
-                showConfirmButton: false,
-                cancelButtonText: 'ปิด',
-                footer: '<button onclick="addBuilding()" class="w-full bg-indigo-600 hover:bg-indigo-700 transition text-white py-2.5 rounded-lg font-bold shadow-md"><i class="fas fa-plus mr-1"></i> เพิ่มอาคาร/โซนใหม่</button>'
-            });
+function syncAllDegreeAndBuildingUI() {
+    updateBuildingDropdowns();
+    if (typeof updateTankOptions === 'function') updateTankOptions();
+    if (!document.getElementById('masterSetupModal')?.classList.contains('hidden')) {
+        renderMsTankList();
+        renderMsLayerEditor();
+    }
+    if (!document.getElementById('buildingDegreeManagerModal')?.classList.contains('hidden')) {
+        renderBuildingManagerLists();
+    }
+    recalculateState();
+    const dailyModal = document.getElementById('dailyReportModal');
+    if (dailyModal && !dailyModal.classList.contains('hidden') && typeof loadDailyReportData === 'function') {
+        loadDailyReportData();
+    }
+    const layoutModal = document.getElementById('stockLayoutModal');
+    if (layoutModal && !layoutModal.classList.contains('hidden') && typeof renderStockLayout === 'function') {
+        renderStockLayout();
+    }
+}
+
+        // --- ระบบจัดการอาคาร & ประเภท/กลุ่มดีกรี (Master Setup) ---
+        function manageBuildings(initialTab = 'buildings') {
+            const modal = document.getElementById('buildingDegreeManagerModal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            resetBuildingForm();
+            resetDegreeGroupForm();
+            renderBuildingManagerLists();
+            switchBuildingManagerTab(initialTab === 'degrees' ? 'degrees' : 'buildings');
         }
 
-        async function addBuilding() {
-            const { value: formValues } = await Swal.fire({
-                title: 'เพิ่มอาคาร/โซนใหม่',
-                html: `
-                    <div class="text-left space-y-3 mt-2">
-                        <div><label class="block text-xs font-bold text-slate-500 mb-1">รหัสอาคาร (ระบบใช้หลังบ้าน)</label><input id="swalBldgId" type="text" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none" placeholder="เช่น B_New"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่ออาคาร (แสดงผล)</label><input id="swalBldgName" type="text" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none" placeholder="เช่น โกดัง 115"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 mb-1">ประเภท (กลุ่มดีกรี)</label>
-                            <select id="swalBldgType" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none">
-                                <option value="High">โรงบ่มสุรา 70° (High Degree)</option>
-                                <option value="40Deg">อาคารบรรจุ / เก็บสุรา 40°, 35°, 30°</option>
-                            </select>
-                        </div>
-                    </div>
-                `,
-                showCancelButton: true, confirmButtonText: 'เพิ่มอาคาร', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#4f46e5',
-                preConfirm: () => {
-                    const id = document.getElementById('swalBldgId').value.trim();
-                    const name = document.getElementById('swalBldgName').value.trim();
-                    const type = document.getElementById('swalBldgType').value;
-                    if(!id || !name) { Swal.showValidationMessage('กรุณาระบุรหัสและชื่ออาคาร'); return false; }
-                    if(BUILDINGS[id]) { Swal.showValidationMessage('รหัสอาคารนี้มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น'); return false; }
-                    return { id, name, type };
-                }
-            });
-            if(formValues) {
-                BUILDINGS[formValues.id] = { name: formValues.name, type: formValues.type };
-                saveData(); updateBuildingDropdowns(); renderMsTankList();
-                Swal.fire('สำเร็จ', 'เพิ่มอาคารใหม่เรียบร้อยแล้ว', 'success').then(manageBuildings);
+        function closeBuildingDegreeManager() {
+            const modal = document.getElementById('buildingDegreeManagerModal');
+            if (modal) modal.classList.add('hidden');
+            syncAllDegreeAndBuildingUI();
+        }
+
+        function switchBuildingManagerTab(tab) {
+            const isBldg = tab !== 'degrees';
+            const paneB = document.getElementById('bmPaneBuildings');
+            const paneD = document.getElementById('bmPaneDegrees');
+            const btnB = document.getElementById('bmTabBtnBuildings');
+            const btnD = document.getElementById('bmTabBtnDegrees');
+            if (paneB) paneB.classList.toggle('hidden', !isBldg);
+            if (paneD) paneD.classList.toggle('hidden', isBldg);
+            if (btnB) {
+                btnB.className = isBldg
+                    ? 'px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5'
+                    : 'px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5';
+            }
+            if (btnD) {
+                btnD.className = !isBldg
+                    ? 'px-3.5 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5'
+                    : 'px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5';
             }
         }
 
-        async function editBuilding(id) {
+        function renderBuildingTypeSelect(selectedType = '') {
+            const sel = document.getElementById('bmBldgTypeSelect');
+            if (!sel) return;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const groups = getDegreeGroups();
+            const cur = selectedType || sel.value || groups[0]?.id || 'High';
+            sel.innerHTML = groups.map(g =>
+                `<option value="${esc(g.id)}">${esc(g.name)} (${g.category === 'raw' ? 'วัตถุดิบ/บ่ม' : 'สุราปรุง/บรรจุ'} • ${g.agingDays}d)</option>`
+            ).join('');
+            if (groups.some(g => g.id === cur)) sel.value = cur;
+            else if (groups.length) sel.value = groups[0].id;
+        }
+
+        function resetBuildingForm() {
+            const editEl = document.getElementById('bmBldgEditKey');
+            const idEl = document.getElementById('bmBldgId');
+            const nameEl = document.getElementById('bmBldgName');
+            const titleEl = document.getElementById('bmBldgFormTitle');
+            if (editEl) editEl.value = '';
+            if (idEl) { idEl.value = ''; idEl.disabled = false; idEl.classList.remove('bg-slate-100', 'text-slate-500'); }
+            if (nameEl) nameEl.value = '';
+            if (titleEl) titleEl.innerHTML = '<i class="fas fa-plus-circle text-indigo-600 mr-1.5"></i> เพิ่มอาคาร / โซนใหม่';
+            renderBuildingTypeSelect();
+        }
+
+        function renderBuildingManagerLists() {
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const groups = getDegreeGroups();
+            const bldgKeys = Object.keys(BUILDINGS);
+
+            const bBadge = document.getElementById('bmBldgCountBadge');
+            const dBadge = document.getElementById('bmDegCountBadge');
+            if (bBadge) bBadge.innerText = bldgKeys.length;
+            if (dBadge) dBadge.innerText = groups.length;
+
+            renderBuildingTypeSelect();
+
+            const bList = document.getElementById('bmBuildingList');
+            if (bList) {
+                bList.innerHTML = bldgKeys.map(k => {
+                    const b = BUILDINGS[k];
+                    const grp = resolveGroupMeta(b.type);
+                    const tankCount = TANK_DEFINITIONS.filter(t => t.b === k).length;
+                    const colorHex = grp?.color || '#64748b';
+                    return `
+                        <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-indigo-300 transition">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:${esc(colorHex)}"></span>
+                                    <span class="font-extrabold text-xs sm:text-sm text-slate-800 truncate">${esc(b.name)}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 font-mono text-[10px]">ID: ${esc(k)}</span>
+                                    <span class="px-2 py-0.5 rounded-md font-bold text-[10px]" style="background:${window.StockMSDegreeGroups?.hexToRgba ? window.StockMSDegreeGroups.hexToRgba(colorHex, 0.14) : '#e2e8f0'};color:${esc(colorHex)}">${esc(grp?.name || b.type)}</span>
+                                    <span class="text-[10px] text-slate-400">(${tankCount} ถัง)</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <button type="button" onclick="editBuilding('${esc(k)}')" class="w-8 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200 flex items-center justify-center" title="แก้ไขอาคาร"><i class="fas fa-pen text-xs"></i></button>
+                                <button type="button" onclick="deleteBuilding('${esc(k)}')" class="w-8 h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 flex items-center justify-center" title="ลบอาคาร"><i class="fas fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                    `;
+                }).join('') || '<div class="text-center text-xs text-slate-400 py-6 col-span-full">ยังไม่มีข้อมูลอาคาร</div>';
+            }
+
+            const dList = document.getElementById('bmDegreeList');
+            if (dList) {
+                dList.innerHTML = groups.map(g => {
+                    const boundBldgs = Object.values(BUILDINGS).filter(b => b.type === g.id || b.type === g.degreeKey).length;
+                    const boundTanks = TANK_DEFINITIONS.filter(t => t.type === g.id || t.type === g.degreeKey).length;
+                    const boundTxs = transactions.filter(tx => String(tx.targetDegree || '') === g.degreeKey).length;
+                    const isUsed = boundBldgs > 0 || boundTanks > 0 || boundTxs > 0;
+                    return `
+                        <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-purple-300 transition">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-3.5 h-3.5 rounded-full border border-white shadow-xs flex-shrink-0" style="background:${esc(g.color)}"></span>
+                                    <span class="font-extrabold text-xs sm:text-sm text-slate-800 truncate">${esc(g.name)}</span>
+                                    ${g.isSystem ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-bold">หลัก</span>' : '<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[9px] font-bold">กำหนดเอง</span>'}
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 font-mono text-[10px]">รหัสดีกรี: ${esc(g.degreeKey)}</span>
+                                    <span class="px-2 py-0.5 rounded-md ${g.category === 'raw' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'} text-[10px] font-bold">${g.category === 'raw' ? 'วัตถุดิบ/บ่ม' : 'สุราปรุง/บรรจุ'}</span>
+                                    <span class="text-[10px] text-slate-400">บ่ม ${g.agingDays} วัน • อาคาร ${boundBldgs} • ถัง ${boundTanks}</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <button type="button" onclick="editDegreeGroup('${esc(g.id)}')" class="w-8 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200 flex items-center justify-center" title="แก้ไขกลุ่มดีกรี"><i class="fas fa-pen text-xs"></i></button>
+                                <button type="button" onclick="deleteDegreeGroup('${esc(g.id)}')" class="w-8 h-8 rounded-xl ${isUsed ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed' : 'bg-red-50 hover:bg-red-100 text-red-600 border-red-200'} border flex items-center justify-center" title="${isUsed ? 'มีอาคาร/ถัง/ประวัติใช้งานอยู่' : 'ลบกลุ่มดีกรี'}"><i class="fas fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function submitBuildingForm(e) {
+            if (e) e.preventDefault();
+            const editKey = document.getElementById('bmBldgEditKey')?.value.trim() || '';
+            const rawId = document.getElementById('bmBldgId')?.value.trim() || '';
+            const name = document.getElementById('bmBldgName')?.value.trim() || '';
+            const type = document.getElementById('bmBldgTypeSelect')?.value || 'High';
+
+            if (!name) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุชื่ออาคาร', 'warning'); return; }
+            const cleanId = editKey || rawId.replace(/\s+/g, '_') || `B_${Date.now()}`;
+            if (!editKey && BUILDINGS[cleanId]) {
+                Swal.fire('รหัสอาคารซ้ำ', `รหัสอาคาร "${cleanId}" มีอยู่แล้วในระบบ`, 'error');
+                return;
+            }
+            const prevType = BUILDINGS[cleanId]?.type;
+            BUILDINGS[cleanId] = { name, type };
+            if (editKey && prevType && prevType !== type) {
+                TANK_DEFINITIONS.forEach(t => {
+                    if (t.b === cleanId && (!t.type || t.type === prevType)) t.type = type;
+                });
+            }
+            saveData();
+            resetBuildingForm();
+            renderBuildingManagerLists();
+            syncAllDegreeAndBuildingUI();
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: editKey ? 'อัปเดตอาคารแล้ว' : 'เพิ่มอาคารเรียบร้อยแล้ว', showConfirmButton: false, timer: 2000 });
+        }
+
+        function editBuilding(id) {
             const b = BUILDINGS[id];
-            const { value: formValues } = await Swal.fire({
-                title: 'แก้ไขอาคาร',
-                html: `
-                    <div class="text-left space-y-3 mt-2">
-                        <div class="p-2 bg-slate-100 rounded text-xs text-slate-500 font-sans tabular-nums text-center mb-3">รหัส: ${id}</div>
-                        <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่ออาคาร (Name)</label><input id="swalBldgName" type="text" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none" value="${b.name}"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 mb-1">ประเภท (กลุ่มดีกรี)</label>
-                            <select id="swalBldgType" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none">
-                                <option value="High" ${b.type==='High'?'selected':''}>โรงบ่มสุรา 70° (High Degree)</option>
-                                <option value="40Deg" ${b.type==='40Deg'?'selected':''}>อาคารบรรจุ / เก็บสุรา 40°, 35°, 30°</option>
-                            </select>
-                        </div>
-                    </div>
-                `,
-                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b',
-                preConfirm: () => {
-                    const name = document.getElementById('swalBldgName').value.trim();
-                    const type = document.getElementById('swalBldgType').value;
-                    if(!name) { Swal.showValidationMessage('กรุณาระบุชื่ออาคาร'); return false; }
-                    return { name, type };
-                }
-            });
-            if(formValues) {
-                BUILDINGS[id] = { name: formValues.name, type: formValues.type };
-                saveData(); updateBuildingDropdowns(); renderMsTankList(); updateDashboard();
-                Swal.fire('สำเร็จ', 'อัปเดตข้อมูลอาคารแล้ว', 'success').then(manageBuildings);
-            }
+            if (!b) return;
+            document.getElementById('bmBldgEditKey').value = id;
+            const idEl = document.getElementById('bmBldgId');
+            if (idEl) { idEl.value = id; idEl.disabled = true; idEl.classList.add('bg-slate-100', 'text-slate-500'); }
+            document.getElementById('bmBldgName').value = b.name || '';
+            renderBuildingTypeSelect(b.type);
+            document.getElementById('bmBldgFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขอาคาร: ${id}`;
+            switchBuildingManagerTab('buildings');
         }
 
         function deleteBuilding(id) {
             const tanksInBldg = TANK_DEFINITIONS.filter(t => t.b === id);
-            if(tanksInBldg.length > 0) {
-                Swal.fire('ลบไม่ได้', `มีถังจำนวน ${tanksInBldg.length} ใบ ผูกอยู่กับอาคารนี้ กรุณาย้ายถังหรือลบถังก่อน!`, 'warning').then(manageBuildings);
+            if (tanksInBldg.length > 0) {
+                Swal.fire('ลบไม่ได้', `มีถังจำนวน ${tanksInBldg.length} ใบ ผูกอยู่กับอาคารนี้ กรุณาย้ายถังหรือลบถังก่อน!`, 'warning');
                 return;
             }
             Swal.fire({
-                title: 'ยืนยันลบอาคาร?', text: `คุณต้องการลบ ${BUILDINGS[id].name} ออกจากระบบใช่หรือไม่`, icon: 'warning',
-                showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบทิ้ง'
+                title: 'ยืนยันลบอาคาร?',
+                text: `คุณต้องการลบ ${BUILDINGS[id]?.name || id} ออกจากระบบใช่หรือไม่`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'ลบทิ้ง'
             }).then(res => {
-                if(res.isConfirmed) {
+                if (res.isConfirmed) {
                     delete BUILDINGS[id];
-                    saveData(); updateBuildingDropdowns(); renderMsTankList();
-                    Swal.fire('ลบสำเร็จ', '', 'success').then(manageBuildings);
-                } else manageBuildings();
+                    saveData();
+                    renderBuildingManagerLists();
+                    syncAllDegreeAndBuildingUI();
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'ลบอาคารเรียบร้อย', showConfirmButton: false, timer: 2000 });
+                }
             });
         }
 
-        // --- ระบบแก้ไขถัง (Edit Name, Building, Capacity) ในปุ่มเดียว ---
+        function resetDegreeGroupForm() {
+            const editEl = document.getElementById('bmDegEditId');
+            const codeEl = document.getElementById('bmDegCode');
+            const nameEl = document.getElementById('bmDegName');
+            const catEl = document.getElementById('bmDegCategory');
+            const ageEl = document.getElementById('bmDegAgingDays');
+            const colEl = document.getElementById('bmDegColor');
+            const titleEl = document.getElementById('bmDegFormTitle');
+            if (editEl) editEl.value = '';
+            if (codeEl) { codeEl.value = ''; codeEl.disabled = false; codeEl.classList.remove('bg-slate-100', 'text-slate-500'); }
+            if (nameEl) nameEl.value = '';
+            if (catEl) catEl.value = 'finished';
+            if (ageEl) ageEl.value = '7';
+            if (colEl) colEl.value = '#06b6d4';
+            if (titleEl) titleEl.innerHTML = '<i class="fas fa-plus-circle text-purple-600 mr-1.5"></i> เพิ่มประเภท / กลุ่มดีกรีน้ำสุรา';
+        }
+
+        function submitDegreeGroupForm(e) {
+            if (e) e.preventDefault();
+            const editId = document.getElementById('bmDegEditId')?.value.trim() || '';
+            const rawCode = document.getElementById('bmDegCode')?.value.trim() || '';
+            const name = document.getElementById('bmDegName')?.value.trim() || '';
+            const category = document.getElementById('bmDegCategory')?.value === 'raw' ? 'raw' : 'finished';
+            const agingDays = Math.max(0, parseInt(document.getElementById('bmDegAgingDays')?.value, 10) || (category === 'raw' ? 14 : 7));
+            const color = document.getElementById('bmDegColor')?.value || '#06b6d4';
+
+            if (!rawCode || !name) {
+                Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุรหัสดีกรี/ชนิด และชื่อกลุ่มแสดงผล', 'warning');
+                return;
+            }
+            let groups = JSON.parse(JSON.stringify(getDegreeGroups()));
+            if (editId) {
+                const target = groups.find(g => g.id === editId);
+                if (!target) return;
+                target.name = name;
+                target.shortName = name.length > 22 ? name.slice(0, 22) : name;
+                target.category = category;
+                target.agingDays = agingDays;
+                target.color = color;
+            } else {
+                const degKey = rawCode.replace(/[°\s]/g, '');
+                const dup = groups.find(g => g.degreeKey.toLowerCase() === degKey.toLowerCase());
+                if (dup) {
+                    Swal.fire('ซ้ำ', `กลุ่มดีกรีรหัส "${degKey}" (${dup.name}) มีอยู่แล้วในระบบ`, 'error');
+                    return;
+                }
+                const newId = /^\d+$/.test(degKey) ? `${degKey}Deg` : `DEG_${degKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+                groups.push({
+                    id: newId,
+                    degreeKey: degKey,
+                    name,
+                    shortName: name.length > 22 ? name.slice(0, 22) : name,
+                    category,
+                    color,
+                    agingDays,
+                    isSystem: false
+                });
+            }
+            customDegreeGroups = window.StockMSDegreeGroups?.normalize ? window.StockMSDegreeGroups.normalize(groups) : groups;
+            saveData();
+            resetDegreeGroupForm();
+            renderBuildingManagerLists();
+            syncAllDegreeAndBuildingUI();
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: editId ? 'อัปเดตกลุ่มดีกรีแล้ว' : 'สร้างกลุ่มดีกรีใหม่แล้ว', showConfirmButton: false, timer: 2000 });
+        }
+
+        function editDegreeGroup(id) {
+            const grp = getDegreeGroups().find(g => g.id === id);
+            if (!grp) return;
+            document.getElementById('bmDegEditId').value = grp.id;
+            const codeEl = document.getElementById('bmDegCode');
+            if (codeEl) { codeEl.value = grp.degreeKey; codeEl.disabled = true; codeEl.classList.add('bg-slate-100', 'text-slate-500'); }
+            document.getElementById('bmDegName').value = grp.name;
+            document.getElementById('bmDegCategory').value = grp.category || 'finished';
+            document.getElementById('bmDegAgingDays').value = grp.agingDays ?? 7;
+            document.getElementById('bmDegColor').value = grp.color || '#06b6d4';
+            document.getElementById('bmDegFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขกลุ่มดีกรี: ${grp.name}`;
+            switchBuildingManagerTab('degrees');
+        }
+
+        function deleteDegreeGroup(id) {
+            const groups = getDegreeGroups();
+            const grp = groups.find(g => g.id === id);
+            if (!grp) return;
+            const boundBldgs = Object.values(BUILDINGS).filter(b => b.type === grp.id || b.type === grp.degreeKey);
+            const boundTanks = TANK_DEFINITIONS.filter(t => t.type === grp.id || t.type === grp.degreeKey);
+            const boundTxs = transactions.filter(tx => String(tx.targetDegree || '') === grp.degreeKey);
+            if (boundBldgs.length > 0 || boundTanks.length > 0 || boundTxs.length > 0) {
+                Swal.fire('ลบไม่ได้', `กลุ่ม "${grp.name}" ถูกอ้างอิงอยู่ (อาคาร ${boundBldgs.length}, ถัง ${boundTanks.length}, ประวัติ ${boundTxs.length} รายการ)`, 'warning');
+                return;
+            }
+            if (groups.length <= 1) {
+                Swal.fire('ลบไม่ได้', 'ต้องมีกลุ่มดีกรีอย่างน้อย 1 กลุ่มในระบบ', 'warning');
+                return;
+            }
+            Swal.fire({
+                title: 'ยืนยันลบประเภท/กลุ่มดีกรี?',
+                text: `คุณต้องการลบ "${grp.name}" ออกจากระบบใช่หรือไม่`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'ลบทิ้ง'
+            }).then(res => {
+                if (res.isConfirmed) {
+                    customDegreeGroups = groups.filter(g => g.id !== id);
+                    saveData();
+                    renderBuildingManagerLists();
+                    syncAllDegreeAndBuildingUI();
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'ลบกลุ่มดีกรีแล้ว', showConfirmButton: false, timer: 2000 });
+                }
+            });
+        }
+
         // --- ระบบแก้ไขถัง (Edit Name, Building, Type, Capacity) ในปุ่มเดียว ---
         async function msEditTank() {
             if(!msSelectedTank) return;
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
             if(!def) return;
 
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
             let bldgOpts = '';
             for(let key in BUILDINGS) {
-                bldgOpts += `<option value="${key}" ${def.b === key ? 'selected' : ''}>${BUILDINGS[key].name} (${BUILDINGS[key].type})</option>`;
+                const bGrp = resolveGroupMeta(BUILDINGS[key].type);
+                bldgOpts += `<option value="${esc(key)}" ${def.b === key ? 'selected' : ''}>${esc(BUILDINGS[key].name)} (${esc(bGrp?.shortName || BUILDINGS[key].type)})</option>`;
             }
-            
-            // อ่านค่า Type ปัจจุบัน (ถ้าถังไม่ได้กำหนดค่าเฉพาะเจาะจง ให้ใช้ตามอาคาร)
+
             const currentType = def.type || BUILDINGS[def.b]?.type || 'High';
+            const typeOpts = getDegreeGroups().map(g =>
+                `<option value="${esc(g.id)}" ${(currentType === g.id || currentType === g.degreeKey) ? 'selected' : ''}>${esc(g.name)} (${g.category === 'raw' ? 'วัตถุดิบ/บ่ม' : 'สุราปรุง/บรรจุ'})</option>`
+            ).join('');
 
             const { value: formValues } = await Swal.fire({
                 title: 'แก้ไขข้อมูลถัง',
                 html: `
                     <div class="text-left space-y-3 mt-2">
-                        <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่อ/รหัสถัง (Tank ID)</label><input id="swalEditTankId" type="text" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none font-bold text-indigo-700" value="${def.id}"></div>
+                        <div><label class="block text-xs font-bold text-slate-500 mb-1">ชื่อ/รหัสถัง (Tank ID)</label><input id="swalEditTankId" type="text" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none font-bold text-indigo-700" value="${esc(def.id)}"></div>
                         <div><label class="block text-xs font-bold text-slate-500 mb-1">อาคาร / โซน</label><select id="swalEditTankBldg" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none">${bldgOpts}</select></div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-500 mb-1">ประเภท (Degree Type)</label>
-                            <select id="swalEditTankType" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none">
-                                <option value="High" ${currentType === 'High' ? 'selected' : ''}>70 ดีกรี (สุราขาว/โรงบ่ม)</option>
-                                <option value="40Deg" ${currentType === '40Deg' ? 'selected' : ''}>40 ดีกรี (หรือต่ำกว่า/บรรจุ)</option>
-                            </select>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">ประเภท / กลุ่มดีกรี (Degree Type)</label>
+                            <select id="swalEditTankType" class="w-full border border-slate-300 rounded p-2 text-sm focus:ring-2 outline-none">${typeOpts}</select>
                         </div>
                         <div><label class="block text-xs font-bold text-slate-500 mb-1">ความจุถัง (Liters)</label><input id="swalEditTankCap" type="number" class="w-full border border-slate-300 rounded p-2 text-sm font-sans tabular-nums focus:ring-2 outline-none" value="${def.cap}"></div>
                     </div>
@@ -3036,7 +3313,7 @@ function updateBuildingDropdowns() {
                     const newBldg = document.getElementById('swalEditTankBldg').value;
                     const newType = document.getElementById('swalEditTankType').value;
                     const newCap = parseFloat(document.getElementById('swalEditTankCap').value);
-                    
+
                     if(!newId) { Swal.showValidationMessage('กรุณาระบุชื่อถัง'); return false; }
                     if(!newCap || newCap <= 0) { Swal.showValidationMessage('กรุณาระบุความจุให้ถูกต้อง'); return false; }
                     if(newId !== def.id && TANK_DEFINITIONS.find(t => t.id === newId)) { Swal.showValidationMessage('ชื่อถังนี้ซ้ำกับที่มีอยู่ในระบบแล้ว'); return false; }
@@ -3047,12 +3324,11 @@ function updateBuildingDropdowns() {
             if (formValues) {
                 const oldId = msSelectedTank;
                 const { newId, newBldg, newType, newCap } = formValues;
+                const newGrp = resolveGroupMeta(newType);
 
-                // บันทึกค่า Type และ Zone เข้าไปใหม่
                 def.id = newId; def.b = newBldg; def.type = newType; def.cap = newCap;
-                def.zone = newType === 'High' ? "High Custom Zone" : "40Deg Custom Zone";
+                def.zone = newGrp?.category === 'raw' ? "High Custom Zone" : `${newType} Custom Zone`;
 
-                // จัดการ Update Transaction History ถ้าย้ายชื่อ
                 if (oldId !== newId) {
                     transactions.forEach(tx => { if (tx.tankId === oldId) tx.tankId = newId; });
                     if (tankConfig[oldId]) { tankConfig[newId] = tankConfig[oldId]; delete tankConfig[oldId]; }
@@ -3066,25 +3342,28 @@ function updateBuildingDropdowns() {
                 if(tankStates[newId]) { tankStates[newId].capacity = newCap; }
 
                 msSelectedTank = newId;
-                saveData(); recalculateState(); renderMsTankList(); renderMsLayerEditor(); updateBuildingDropdowns();
-                Swal.fire('อัปเดตสำเร็จ', 'แก้ไขข้อมูลถังและประเภทดีกรีเรียบร้อยแล้ว', 'success').then(() => {
-                    // Force refresh เพื่อให้ UI Daily Report และ Layout รีเซ็ตสีใหม่ทั้งหมด
-                    window.location.reload(); 
-                });
+                saveData();
+                syncAllDegreeAndBuildingUI();
+                Swal.fire('อัปเดตสำเร็จ', 'แก้ไขข้อมูลถังและประเภทดีกรีเรียบร้อยแล้ว', 'success');
             }
         }
         async function editCurrentLayer(tankId, layerIndex) {
             const tank = tankStates[tankId];
             const layer = tank.layers[layerIndex];
             const def = TANK_DEFINITIONS.find(t => t.id === tankId);
-            const isHigh = (def?.type || BUILDINGS[def?.b]?.type || 'High') === 'High';
+            const grpTank = resolveTankGroupMeta(def);
+            const isHigh = grpTank?.category === 'raw';
 
             if (!layer || !layer.originalTxId) return;
 
             const tx = transactions.find(t => t.id === layer.originalTxId);
             if (!tx) { Swal.fire('Error', 'ไม่พบประวัติอ้างอิงของเลเยอร์นี้', 'error'); return; }
 
-            const currentDeg = layer.targetDegree || tx.targetDegree || (isHigh ? "70" : "40");
+            const currentDeg = String(layer.targetDegree || tx.targetDegree || grpTank?.degreeKey || (isHigh ? "70" : "40"));
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const degSelectOpts = getDegreeGroups().map(g =>
+                `<option value="${esc(g.degreeKey)}" ${currentDeg === g.degreeKey ? 'selected' : ''}>${esc(g.name)}</option>`
+            ).join('');
 
             let qcHtml = '';
             let qc = layer.qcData || tx.qcData || {};
@@ -3111,11 +3390,7 @@ function updateBuildingDropdowns() {
                             <div class="col-span-1">
                                 <label class="block text-xs font-bold text-slate-500 mb-1">ชนิด/ดีกรี</label>
                                 <select id="editL_degType" class="w-full border border-slate-300 rounded p-2 text-sm text-indigo-700 font-bold outline-none focus:ring-2 focus:ring-amber-500 bg-slate-50">
-                                    <option value="70" ${currentDeg === '70' ? 'selected' : ''}>70 ดีกรี</option>
-                                    <option value="40" ${currentDeg === '40' ? 'selected' : ''}>40 ดีกรี</option>
-                                    <option value="35" ${currentDeg === '35' ? 'selected' : ''}>35 ดีกรี</option>
-                                    <option value="30" ${currentDeg === '30' ? 'selected' : ''}>30 ดีกรี</option>
-                                    <option value="28" ${currentDeg === '28' ? 'selected' : ''}>28 ดีกรี</option>
+                                    ${degSelectOpts}
                                 </select>
                             </div>
                             <div class="col-span-1">
@@ -3227,7 +3502,7 @@ function updateBuildingDropdowns() {
 
         function msAddEmptyLayer() {
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
-            const defaultDeg = (def?.type || BUILDINGS[def?.b]?.type || 'High') === 'High' ? "70" : "40";
+            const defaultDeg = resolveTankGroupMeta(def)?.degreeKey || ((def?.type || BUILDINGS[def?.b]?.type || 'High') === 'High' ? "70" : "40");
             window.msLayerData.push({ id: Date.now()+Math.random(), date: new Date().toISOString().split('T')[0], volume: '', batch: '', qcData: null, targetDegree: defaultDeg });
             drawMsLayers();
         }
@@ -3255,20 +3530,24 @@ function updateBuildingDropdowns() {
             const container = document.getElementById('msLayersContainer');
             container.innerHTML = '';
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
-            const isHigh = (def.type || BUILDINGS[def.b]?.type || 'High') === 'High';
+            const grpTank = resolveTankGroupMeta(def);
+            const isHigh = grpTank?.category === 'raw';
             let totalVol = 0;
 
             window.msLayerData.forEach((layer, idx) => {
                 totalVol += parseFloat(layer.volume || 0);
             });
 
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const degGroups = getDegreeGroups();
             window.msLayerData.forEach((layer, idx) => {
                 let showQC = !isHigh || (isHigh && def && def.cap > 0 && (totalVol / def.cap >= 0.92));
                 let prefix = `msQC_${idx}`;
-                
-                let qcHtml = showQC ? getQCHtml(prefix, layer.qcData, isHigh) : '<div class="text-[10px] text-slate-400 mt-2 italic"><i class="fas fa-info-circle"></i> ปริมาตรไม่ถึง 92% ไม่บังคับกรอก QC</div>';
-                
-                const currentDeg = layer.targetDegree || (isHigh ? "70" : "40");
+                const currentDeg = String(layer.targetDegree || grpTank?.degreeKey || (isHigh ? "70" : "40"));
+                let qcHtml = showQC ? getQCHtml(prefix, layer.qcData, currentDeg) : '<div class="text-[10px] text-slate-400 mt-2 italic"><i class="fas fa-info-circle"></i> ปริมาตรไม่ถึง 92% ไม่บังคับกรอก QC</div>';
+                const degOptsHtml = degGroups.map(g =>
+                    `<option value="${esc(g.degreeKey)}" ${currentDeg === g.degreeKey ? 'selected' : ''}>${esc(g.shortName || g.degreeKey + '°')}</option>`
+                ).join('');
 
                 container.innerHTML += `
                     <div class="bg-white p-3 rounded-lg border border-slate-200 shadow-sm relative group">
@@ -3277,11 +3556,7 @@ function updateBuildingDropdowns() {
                             <div class="col-span-1">
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase">ชนิด/ดีกรี</label>
                                 <select onchange="window.msLayerData[${idx}].targetDegree=this.value; drawMsLayers();" class="w-full p-1.5 border rounded text-sm font-bold text-indigo-700 bg-slate-50 outline-none focus:ring-1 focus:ring-indigo-500">
-                                    <option value="70" ${currentDeg === '70' ? 'selected' : ''}>70°</option>
-                                    <option value="40" ${currentDeg === '40' ? 'selected' : ''}>40°</option>
-                                    <option value="35" ${currentDeg === '35' ? 'selected' : ''}>35°</option>
-                                    <option value="30" ${currentDeg === '30' ? 'selected' : ''}>30°</option>
-                                    <option value="28" ${currentDeg === '28' ? 'selected' : ''}>28°</option>
+                                    ${degOptsHtml}
                                 </select>
                             </div>
                             <div class="col-span-1">
@@ -3308,7 +3583,8 @@ function updateBuildingDropdowns() {
 
         function msSaveInitialStock() {
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
-            const isHigh = (def.type || BUILDINGS[def.b]?.type || 'High') === 'High';
+            const grpTank = resolveTankGroupMeta(def);
+            const isHigh = grpTank?.category === 'raw';
             let totalVol = 0;
             
             for(let i=0; i<window.msLayerData.length; i++) {
@@ -3367,7 +3643,7 @@ function manageTankSettings() {
             TANK_DEFINITIONS.forEach(t => {
                 tankOptions += `<option value="${t.id}">${t.id}</option>`;
                 const bType = t.type || BUILDINGS[t.b]?.type || 'High';
-                if(bType === 'High') highOpts += `<option value="${t.id}">${t.id}</option>`;
+                if(isRawGroup(bType)) highOpts += `<option value="${t.id}">${t.id}</option>`;
                 else deg40Opts += `<option value="${t.id}">${t.id}</option>`;
             });
 
@@ -3484,181 +3760,222 @@ function manageTankSettings() {
             });
         }
 function managePlanning(type) {
-    // รวมหน้าต่างเดียวเลย เพื่อความสะดวกในการตั้งเป้าหมาย
+    const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+    const groups = getDegreeGroups();
+    const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(99,102,241,${a})`);
+    const inputsHtml = groups.map(grp => {
+        const p = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0, supply: 0 };
+        const bg = hexRgba(grp.color || '#64748b', 0.08);
+        const br = hexRgba(grp.color || '#64748b', 0.30);
+        return `
+            <div class="p-3 rounded-xl border shadow-xs" style="background:${bg};border-color:${br}">
+                <h4 class="text-[11px] font-extrabold uppercase mb-2 pb-1 border-b flex items-center gap-1.5" style="color:${esc(grp.color || '#334155')};border-color:${br}">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${esc(grp.color || '#64748b')}"></span>
+                    <span>${esc(grp.name)}</span>
+                </h4>
+                <div class="grid ${grp.category === 'raw' ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 mb-1">${grp.category === 'raw' ? 'เป้าหมายปรุง/ใช้ (L/เดือน)' : `เป้าบรรจุ ${esc(grp.degreeKey)}° (L/เดือน)`}</label>
+                        <input data-plan-deg="${esc(grp.degreeKey)}" data-plan-kind="usage" type="number" class="w-full p-1.5 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 outline-none" value="${p.usage || 0}">
+                    </div>
+                    ${grp.category === 'raw' ? `
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 mb-1">แผนรับสุรา (L/เดือน)</label>
+                        <input data-plan-deg="${esc(grp.degreeKey)}" data-plan-kind="supply" type="number" class="w-full p-1.5 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-700 outline-none" value="${p.supply || 0}">
+                    </div>` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+
     Swal.fire({
         title: '<i class="fas fa-tasks text-indigo-500 mr-2"></i> ตั้งเป้าหมาย Stock Planning',
-        html: `
-            <div class="text-left space-y-3 mt-2 max-h-[60vh] overflow-y-auto px-1 pb-2">
-                
-                <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200 shadow-sm">
-                    <h4 class="text-[11px] font-bold text-emerald-800 uppercase mb-2 border-b border-emerald-200 pb-1">โรงบ่ม 70 ดีกรี (วัตถุดิบ)</h4>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-600 mb-1">เป้าหมายปรุง/ใช้ (L/เดือน)</label>
-                            <input id="planHighUsageIn" type="number" class="w-full p-1.5 border rounded text-sm outline-none" value="${planningData.highUsage || 0}">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-600 mb-1">แผนรับสุรา (L/เดือน)</label>
-                            <input id="planHighSupplyIn" type="number" class="w-full p-1.5 border rounded text-sm outline-none" value="${planningData.highSupply || 0}">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2">
-                    <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-200 shadow-sm">
-                        <label class="block text-[10px] font-bold text-amber-800 uppercase mb-1">เป้าบรรจุ 40° (L/เดือน)</label>
-                        <input id="plan40UsageIn" type="number" class="w-full p-1.5 border rounded text-sm font-bold text-slate-700 outline-none" value="${planningData.deg40Usage || 0}">
-                    </div>
-                    <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-200 shadow-sm">
-                        <label class="block text-[10px] font-bold text-blue-800 uppercase mb-1">เป้าบรรจุ 35° (L/เดือน)</label>
-                        <input id="plan35UsageIn" type="number" class="w-full p-1.5 border rounded text-sm font-bold text-slate-700 outline-none" value="${planningData.deg35Usage || 0}">
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2">
-                    <div class="bg-purple-50 p-2.5 rounded-xl border border-purple-200 shadow-sm">
-                        <label class="block text-[10px] font-bold text-purple-800 uppercase mb-1">เป้าบรรจุ 30° (L/เดือน)</label>
-                        <input id="plan30UsageIn" type="number" class="w-full p-1.5 border rounded text-sm font-bold text-slate-700 outline-none" value="${planningData.deg30Usage || 0}">
-                    </div>
-                    <div class="bg-pink-50 p-2.5 rounded-xl border border-pink-200 shadow-sm">
-                        <label class="block text-[10px] font-bold text-pink-800 uppercase mb-1">เป้าบรรจุ 28° (L/เดือน)</label>
-                        <input id="plan28UsageIn" type="number" class="w-full p-1.5 border rounded text-sm font-bold text-slate-700 outline-none" value="${planningData.deg28Usage || 0}">
-                    </div>
-                </div>
-
-            </div>
-        `, 
-        width: '500px',
+        html: `<div class="text-left space-y-2.5 mt-2 max-h-[62vh] overflow-y-auto px-1 pb-2">${inputsHtml}</div>`,
+        width: '540px',
         confirmButtonColor: '#4f46e5',
-        confirmButtonText: '<i class="fas fa-save mr-1"></i> บันทึกแผน', 
+        confirmButtonText: '<i class="fas fa-save mr-1"></i> บันทึกแผน',
         showCancelButton: true,
         cancelButtonText: 'ยกเลิก',
-        preConfirm: () => { 
-            return { 
-                highUsage: parseFloat(document.getElementById('planHighUsageIn').value) || 0,
-                highSupply: parseFloat(document.getElementById('planHighSupplyIn').value) || 0,
-                deg40Usage: parseFloat(document.getElementById('plan40UsageIn').value) || 0,
-                deg35Usage: parseFloat(document.getElementById('plan35UsageIn').value) || 0,
-                deg30Usage: parseFloat(document.getElementById('plan30UsageIn').value) || 0,
-                deg28Usage: parseFloat(document.getElementById('plan28UsageIn').value) || 0
-            }; 
+        preConfirm: () => {
+            const usageByDegree = { ...(planningData.usageByDegree || {}) };
+            const supplyByDegree = { ...(planningData.supplyByDegree || {}) };
+            document.querySelectorAll('input[data-plan-deg][data-plan-kind]').forEach(inp => {
+                const deg = String(inp.getAttribute('data-plan-deg') || '').trim();
+                const kind = inp.getAttribute('data-plan-kind');
+                const val = parseFloat(inp.value) || 0;
+                if (!deg) return;
+                if (kind === 'supply') supplyByDegree[deg] = val;
+                else usageByDegree[deg] = val;
+            });
+            return {
+                usageByDegree,
+                supplyByDegree,
+                highUsage: usageByDegree['70'] !== undefined ? usageByDegree['70'] : (planningData.highUsage || 0),
+                highSupply: supplyByDegree['70'] !== undefined ? supplyByDegree['70'] : (planningData.highSupply || 0),
+                deg40Usage: usageByDegree['40'] !== undefined ? usageByDegree['40'] : (planningData.deg40Usage || 0),
+                deg35Usage: usageByDegree['35'] !== undefined ? usageByDegree['35'] : (planningData.deg35Usage || 0),
+                deg30Usage: usageByDegree['30'] !== undefined ? usageByDegree['30'] : (planningData.deg30Usage || 0),
+                deg28Usage: usageByDegree['28'] !== undefined ? usageByDegree['28'] : (planningData.deg28Usage || 0)
+            };
         }
-    }).then((r) => { 
-        if(r.isConfirmed) { 
+    }).then((r) => {
+        if(r.isConfirmed) {
             planningData = { ...planningData, ...r.value };
-            saveData(); 
+            saveData();
             updateDashboard();
-            
-            // สั่งให้หน้า Daily Report โหลดข้อมูลซ้ำ (Auto-calc ทันที)
             const dailyModal = document.getElementById('dailyReportModal');
             if(dailyModal && !dailyModal.classList.contains('hidden')) loadDailyReportData();
-        } 
+        }
     });
 }
         let tankChartInstance = null;
         let combinedTrendChartInstance = null;
 
 function updateDashboard() {
-// 1. คำนวณความจุถังรวม (Capacity) โดยหักถังที่ซ่อม/ทัณฑ์บน
-let totalHighCap = 0;
-let total40Cap = 0;
-TANK_DEFINITIONS.forEach(t => {
-    if (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair') {
-        // ให้ความสำคัญกับ Type ของถังก่อน หากไม่มีให้ใช้ Type ของอาคารแทน
-        const bType = t.type || BUILDINGS[t.b]?.type || 'High';
-        
-        if (bType === 'High') {
-            totalHighCap += t.cap;
-        } else {
-            if (!isBlendingTank(t.id)) total40Cap += t.cap; 
-        }
-    }
-});
-            // 2. แยกคำนวณปริมาณสุราจริงตามดีกรี (70, 40, 35, 30, 28)
-            let volMap = { "70": 0, "40": 0, "35": 0, "30": 0, "28": 0 };
-            
-            for(const [id, tank] of Object.entries(tankStates)) {
-                if(tankConfig[id]?.status === 'bonded') continue;
-                if(isBlendingTank(id)) continue;
-                const def = TANK_DEFINITIONS.find(t => t.id === id);
-                if(def) {
-		const bType = def.type || BUILDINGS[def.b]?.type || 'High';
-                    // หาดีกรีจาก Layer ล่าสุด ถ้าไม่มีให้ใช้ Default ตามประเภทถัง
-                    const lastLayer = tank.layers[tank.layers.length - 1];
-                    let currentDeg = lastLayer?.targetDegree || (bType === 'High' ? "70" : "40");
-                    
-                    if(volMap[currentDeg] !== undefined) {
-                        volMap[currentDeg] += tank.currentVolume;
-                    }
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+            const groups = getDegreeGroups();
+            const visibilityList = window.StockMSDegreeGroups?.computeDegreeVisibility
+                ? window.StockMSDegreeGroups.computeDegreeVisibility(transactions, tankStates, TANK_DEFINITIONS, BUILDINGS, tankConfig, groups)
+                : groups.map(g => ({ group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false }));
+
+            const visibleEntries = visibilityList.filter(e => e.isVisible);
+            const gridEl = document.getElementById('storageOverviewGrid');
+            if (gridEl) {
+                if (visibleEntries.length === 0) {
+                    gridEl.className = 'grid grid-cols-1 gap-3';
+                    gridEl.innerHTML = `
+                        <div class="p-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 text-center">
+                            <i class="fas fa-wine-bottle text-2xl text-slate-300 mb-2 block"></i>
+                            <div class="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">ยังไม่มีข้อมูลปริมาณน้ำสุราในระบบ</div>
+                            <p class="text-[11px] text-slate-400 mt-1">การ์ดประเภทน้ำสุราจะแสดงขึ้นอัตโนมัติทันทีเมื่อมีการบันทึกยอดยกมาหรือรายการรับ-จ่าย</p>
+                        </div>
+                    `;
+                } else {
+                    const colsCls = visibleEntries.length <= 2
+                        ? 'grid-cols-1 sm:grid-cols-2'
+                        : visibleEntries.length === 3
+                            ? 'grid-cols-1 sm:grid-cols-3'
+                            : visibleEntries.length === 4
+                                ? 'grid-cols-2 lg:grid-cols-4'
+                                : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5';
+                    gridEl.className = `grid ${colsCls} gap-3`;
+                    gridEl.innerHTML = visibleEntries.map(entry => {
+                        const grp = entry.group;
+                        const degKey = grp.degreeKey;
+                        const cap = window.StockMSDegreeGroups?.getGroupCapacity
+                            ? window.StockMSDegreeGroups.getGroupCapacity(grp, globalSettings, TANK_DEFINITIONS, tankConfig, BUILDINGS, groups)
+                            : 0;
+                        const pctNum = cap > 0 ? Math.min(100, (entry.currentVol / cap) * 100) : 0;
+                        const color = grp.color || '#64748b';
+                        const bgSoft = hexRgba(color, 0.10);
+                        const borderSoft = hexRgba(color, 0.30);
+                        const badgeBg = hexRgba(color, 0.16);
+                        const isFirstRaw = grp.category === 'raw';
+                        return `
+                            <div onclick="showTanksByDegree('${esc(degKey)}')" class="kpi-card-glass cursor-pointer rounded-2xl p-3.5 transition-all hover:shadow-md flex flex-col justify-between min-w-0 border" style="background:${bgSoft};border-color:${borderSoft}" data-deg-card="${esc(degKey)}">
+                                <div>
+                                    <div class="flex justify-between items-start gap-1.5 mb-1.5">
+                                        <span class="text-[11px] font-bold flex items-center gap-1.5 truncate" style="color:${esc(color)}">
+                                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(color)}"></span>
+                                            <span class="truncate">${esc(grp.shortName || grp.name)}</span>
+                                        </span>
+                                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-sans tabular-nums flex-shrink-0" style="background:${badgeBg};color:${esc(color)}">${pctNum.toFixed(isFirstRaw ? 2 : 1)}%</span>
+                                    </div>
+                                    <div class="text-xl sm:text-2xl font-extrabold font-sans tabular-nums text-slate-800 dark:text-slate-100 truncate">
+                                        ${entry.currentVol.toLocaleString(undefined, { maximumFractionDigits: 2 })} <span class="text-[10px] font-normal text-slate-400">L</span>
+                                    </div>
+                                </div>
+                                <div class="mt-2 pt-1.5 border-t flex justify-between items-center text-[10px] text-slate-500 dark:text-slate-400 font-sans tabular-nums" style="border-color:${hexRgba(color, 0.2)}">
+                                    <span>${cap > 0 ? `Cap: ${cap.toLocaleString()}` : 'Cap: Auto'}</span>
+                                    <i class="fas fa-location-crosshairs text-[9px] opacity-60"></i>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
                 }
             }
 
-            // 3. อัปเดตตัวเลขแสดงผลบนหน้าจอ (KPI & Max Capacity)
-            let finalCap70 = globalSettings.cap70 > 0 ? globalSettings.cap70 : totalHighCap;
-            if(document.getElementById('maxCap70')) document.getElementById('maxCap70').innerText = finalCap70.toLocaleString();
-            
-            if(document.getElementById('capLabel40')) document.getElementById('capLabel40').innerText = globalSettings.cap40.toLocaleString();
-            if(document.getElementById('capLabel35')) document.getElementById('capLabel35').innerText = globalSettings.cap35.toLocaleString();
-            if(document.getElementById('capLabel30')) document.getElementById('capLabel30').innerText = globalSettings.cap30.toLocaleString();
-            if(document.getElementById('capLabel28')) document.getElementById('capLabel28').innerText = globalSettings.cap28.toLocaleString();
-
-            updateKPI('kpi70', 'pct70', volMap["70"], finalCap70);
-            updateKPI('kpi40', 'pct40', volMap["40"], globalSettings.cap40);
-            updateKPI('kpi35', 'pct35', volMap["35"], globalSettings.cap35);
-            updateKPI('kpi30', 'pct30', volMap["30"], globalSettings.cap30);
-            updateKPI('kpi28', 'pct28', volMap["28"], globalSettings.cap28);
-            
-            // 4. คำนวณวันคงเหลือในส่วน Stock Planning
-            updateProjections(volMap["70"], volMap["40"], volMap["35"], volMap["30"], volMap["28"]);
-
-            // 5. วาดกราฟและตาราง (สำคัญมาก: ห้ามลบส่วนนี้)
+            updateProjections(visibilityList);
             renderTankCharts();
-            // รวมดีกรีขาวเพื่อแสดงเส้นกราฟ Trend (หรือส่งเฉพาะ 40 ตามต้องการ)
-            let totalWhiteVol = volMap["40"] + volMap["35"] + volMap["30"] + volMap["28"];
-            renderCombinedTrendChart(volMap["70"], totalWhiteVol);
+            renderCombinedTrendChart(visibilityList);
             renderTable();
         }
-	function updateProjections(v70, v40, v35, v30, v28) {
-            // -- คำนวณ 70 ดีกรี --
-            const elUse70 = document.getElementById('planUse70');
-            const elSup70 = document.getElementById('planSup70');
-            const elDays70 = document.getElementById('daysLeft70');
 
-            if(elUse70) elUse70.innerText = (planningData.highUsage || 0).toLocaleString();
-            if(elSup70) elSup70.innerText = (planningData.highSupply || 0).toLocaleString();
-            
-            if (planningData.highUsage > 0 && elDays70) {
-                const days = Math.floor(v70 / (planningData.highUsage / 30));
-                elDays70.innerText = days.toLocaleString();
-                elDays70.className = `text-xl font-bold ${days < 14 ? 'text-red-500' : 'text-slate-700'}`;
-            } else if(elDays70) {
-                elDays70.innerText = "∞";
-            }
+        function updateProjections(visibilityList) {
+            const box = document.getElementById('stockPlanningCardsContainer');
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+            const list = Array.isArray(visibilityList) ? visibilityList.filter(e => e.isVisible) : [];
 
-            // -- คำนวณดีกรีอื่นๆ (40, 35, 30, 28) --
-            const mapping = [
-                { id: '40', vol: v40, usage: planningData.deg40Usage || 0 },
-                { id: '35', vol: v35, usage: planningData.deg35Usage || 0 },
-                { id: '30', vol: v30, usage: planningData.deg30Usage || 0 },
-                { id: '28', vol: v28, usage: planningData.deg28Usage || 0 }
-            ];
+            if (box) {
+                if (list.length === 0) {
+                    box.innerHTML = `<div class="p-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-[11px] text-slate-400">ยังไม่มีกลุ่มน้ำสุราที่มีความเคลื่อนไหวในระบบ</div>`;
+                } else {
+                    const rawList = list.filter(e => e.group.category === 'raw');
+                    const finList = list.filter(e => e.group.category !== 'raw');
+                    const rawHtml = rawList.map(entry => {
+                        const grp = entry.group;
+                        const p = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0, supply: 0 };
+                        const days = p.usage > 0 ? Math.floor(entry.currentVol / (p.usage / 30)) : null;
+                        const daysCls = days !== null && days < (grp.agingDays || 14) ? 'text-red-500' : 'text-slate-700 dark:text-slate-200';
+                        const color = grp.color || '#10b981';
+                        return `
+                            <div class="p-3.5 rounded-2xl glass-panel border group cursor-pointer hover:shadow-md transition-all" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.30)}" onclick="managePlanning('${esc(grp.degreeKey)}')" data-plan-card="${esc(grp.degreeKey)}">
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <span class="text-xs font-bold flex items-center gap-1.5" style="color:${esc(color)}">
+                                        <span class="w-2.5 h-2.5 rounded-full" style="background:${esc(color)}"></span>
+                                        <span>${esc(grp.name)}</span>
+                                    </span>
+                                    <i class="fas fa-sliders-h text-[10px] opacity-60 group-hover:opacity-100 transition" style="color:${esc(color)}"></i>
+                                </div>
+                                <div class="flex justify-between items-end">
+                                    <div class="space-y-0.5 text-[10px] text-slate-500 dark:text-slate-400 font-sans tabular-nums">
+                                        <div>แผนใช้/เดือน: <b>${p.usage.toLocaleString()}</b></div>
+                                        <div>แผนรับ/เดือน: <b>${p.supply.toLocaleString()}</b></div>
+                                    </div>
+                                    <div class="text-right font-sans tabular-nums">
+                                        <span class="text-xl font-bold ${daysCls}">${days !== null ? days.toLocaleString() : '∞'}</span>
+                                        <span class="text-[10px] text-slate-400 font-normal"> วัน</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
 
-            mapping.forEach(m => {
-                const elUse = document.getElementById(`planUse${m.id}`);
-                const elDays = document.getElementById(`daysLeft${m.id}`);
-                if(elUse) elUse.innerText = m.usage.toLocaleString();
-                
-                if(elDays) {
-                    if (m.usage > 0) {
-                        const days = Math.floor(m.vol / (m.usage / 30));
-                        elDays.innerHTML = `${days.toLocaleString()} <span class="text-[9px] font-normal text-slate-500">Days</span>`;
-                        elDays.className = `text-lg font-bold leading-none ${days < 7 ? 'text-red-500' : 'text-slate-700'}`;
-                    } else {
-                        elDays.innerHTML = `- <span class="text-[9px] font-normal text-slate-500">Days</span>`;
-                        elDays.className = `text-lg font-bold leading-none text-slate-400`;
-                    }
+                    const finHtml = finList.length ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            ${finList.map(entry => {
+                                const grp = entry.group;
+                                const p = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0, supply: 0 };
+                                const days = p.usage > 0 ? Math.floor(entry.currentVol / (p.usage / 30)) : null;
+                                const daysCls = days !== null && days < (grp.agingDays || 7) ? 'text-red-500' : 'text-slate-700 dark:text-slate-200';
+                                const color = grp.color || '#f59e0b';
+                                return `
+                                    <div class="p-3 rounded-2xl glass-panel border group cursor-pointer hover:shadow-md transition-all" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.30)}" onclick="managePlanning('${esc(grp.degreeKey)}')" data-plan-card="${esc(grp.degreeKey)}">
+                                        <div class="flex justify-between items-center mb-1">
+                                            <span class="text-[11px] font-bold flex items-center gap-1.5 truncate" style="color:${esc(color)}">
+                                                <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${esc(color)}"></span>
+                                                <span class="truncate">${esc(grp.shortName || grp.name)}</span>
+                                            </span>
+                                            <i class="fas fa-pen text-[9px] opacity-50 group-hover:opacity-100" style="color:${esc(color)}"></i>
+                                        </div>
+                                        <div class="flex justify-between items-end">
+                                            <div class="text-[9px] text-slate-500 dark:text-slate-400 font-sans tabular-nums">ใช้: <b>${p.usage.toLocaleString()}</b>/ด.</div>
+                                            <div class="text-right font-sans tabular-nums">
+                                                <span class="text-lg font-bold leading-none ${daysCls}">${days !== null ? days.toLocaleString() : '-'}</span>
+                                                <span class="text-[9px] text-slate-400 font-normal">Days</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    ` : '';
+
+                    box.innerHTML = rawHtml + finHtml;
                 }
-            });
+            }
             renderFilterPaperPlanningCard();
         }
         function renderFilterPaperPlanningCard() {
@@ -3728,13 +4045,13 @@ function updateKPI(textId, percentId, current, target) {
             
             let filteredTanks = TANK_DEFINITIONS.filter(t => {
                 if (filter === 'all' || !filter) return true;
-                if (filter === 'Building_High') return t.b === 'Building_High';
-                if (filter === 'Building_111') return t.b === 'Building_111';
                 return t.b === filter;
             });
             
             if (filter === 'all' || !filter) {
-                filteredTanks.sort((a, b) => { const typeOrder = { 'Building_High': 1, 'Building_110': 2, 'Building_111': 3 }; return typeOrder[a.b] - typeOrder[b.b]; });
+                const bldgOrder = {};
+                Object.keys(BUILDINGS).forEach((k, idx) => { bldgOrder[k] = idx; });
+                filteredTanks.sort((a, b) => (bldgOrder[a.b] ?? 999) - (bldgOrder[b.b] ?? 999));
             }
 
             const maxTankCap = filteredTanks.length > 0 ? Math.max(...filteredTanks.map(t => t.cap)) : 100000;
@@ -3839,10 +4156,21 @@ const bgColors = filteredTanks.map(t => {
             return `${y}-${m}-${d}`;
         }
 
-        function renderCombinedTrendChart(currentHigh, current40) {
-            const ctx = document.getElementById('combinedTrendChart').getContext('2d');
+        function renderCombinedTrendChart(visibilityInput) {
+            const ctx = document.getElementById('combinedTrendChart')?.getContext('2d');
+            if (!ctx) return;
+            const normDate = window.normalizeDateBE || (s => String(s || '').trim());
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
             const filterInput = document.getElementById('chartFilterMonth');
-            const filterVal = filterInput ? filterInput.value : null;
+            const filterVal = filterInput && filterInput.value ? normDate(filterInput.value) : null;
+
+            const groups = getDegreeGroups();
+            const visibilityList = Array.isArray(visibilityInput)
+                ? visibilityInput
+                : (window.StockMSDegreeGroups?.computeDegreeVisibility
+                    ? window.StockMSDegreeGroups.computeDegreeVisibility(transactions, tankStates, TANK_DEFINITIONS, BUILDINGS, tankConfig, groups)
+                    : groups.map(g => ({ group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false })));
 
             const dates = [];
             if (filterVal) {
@@ -3850,142 +4178,135 @@ const bgColors = filteredTanks.map(t => {
                 let yNum = parseInt(year, 10);
                 if (yNum > 2400) yNum -= 543;
                 const daysInMonth = new Date(yNum, parseInt(month, 10), 0).getDate();
-                for (let i = 1; i <= daysInMonth; i++) { 
-                    const d = new Date(yNum, parseInt(month, 10) - 1, i); 
-                    dates.push(getSafeDateString(d)); 
+                for (let i = 1; i <= daysInMonth; i++) {
+                    const d = new Date(yNum, parseInt(month, 10) - 1, i);
+                    dates.push(getSafeDateString(d));
                 }
             } else {
                 const today = new Date();
-                for(let i=29; i>=0; i--) { 
-                    const d = new Date(today); 
-                    d.setDate(today.getDate() - i); 
-                    dates.push(getSafeDateString(d)); 
+                for (let i = 29; i >= 0; i--) {
+                    const d = new Date(today);
+                    d.setDate(today.getDate() - i);
+                    dates.push(getSafeDateString(d));
                 }
             }
 
-            // 1. คำนวณยอดรวมรายเดือนอัตโนมัติแยกตามดีกรี (รวม INITIAL_IN และไม่รวมยอดโอนย้าย TRANSFER)
-            let nets = {
-                '70': { in: 0, out: 0 },
-                '40': { in: 0, out: 0 },
-                '35': { in: 0, out: 0 },
-                '30': { in: 0, out: 0 },
-                '28': { in: 0, out: 0 }
-            };
-
-            transactions.forEach(tx => {
-                let txDateStr = String(tx.date || '').trim();
-                if (txDateStr.startsWith('2569-')) txDateStr = '2026-' + txDateStr.substring(5);
-                let fVal = filterVal;
-                if (fVal && fVal.startsWith('2569-')) fVal = '2026-' + fVal.substring(5);
-
-                const isInDates = fVal ? (txDateStr.substring(0, 7) === fVal) : dates.some(d => txDateStr.startsWith(d));
-                if (!isInDates) return;
-                if (tankConfig[tx.tankId]?.status === 'bonded') return;
-                const typeUpper = (tx.type || '').toUpperCase();
-                if (typeUpper.includes('TRANSFER')) return;
-
-                const isBlend = isBlendingTank(tx.tankId);
-                const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-                let bType = isBlend ? '40Deg' : '40Deg';
-                if (!isBlend) {
-                    if (def) {
-                        bType = def.type || (BUILDINGS[def.b] ? BUILDINGS[def.b].type : '40Deg');
-                    } else if (tx.tankId) {
-                        const tStr = String(tx.tankId);
-                        bType = (tStr.includes('110') || tStr.includes('550') || tStr.includes('640') || tStr.startsWith('20')) ? 'High' : '40Deg';
-                    }
-                }
-
-                let deg = '40';
-                if (isBlend || tx.targetDegree == '40' || tx.targetDegree == 40 || (!tx.targetDegree && bType !== 'High')) {
-                    deg = '40';
-                } else if (tx.targetDegree == '70' || tx.targetDegree == 70 || (!tx.targetDegree && bType === 'High')) {
-                    deg = '70';
-                } else if (tx.targetDegree == '35' || tx.targetDegree == 35) {
-                    deg = '35';
-                } else if (tx.targetDegree == '30' || tx.targetDegree == 30) {
-                    deg = '30';
-                } else if (tx.targetDegree == '28' || tx.targetDegree == 28) {
-                    deg = '28';
-                }
-                
-                const vol = parseFloat(tx.volume) || 0;
-                if (!nets[deg]) nets[deg] = { in: 0, out: 0 };
-                
-                const isTypeIn = typeUpper === 'IN' || typeUpper === 'BLEND_IN' || typeUpper === 'INITIAL_IN' || typeUpper === 'RECEIVE' || (typeUpper.includes('IN') && !typeUpper.includes('OUT')) || (typeUpper.includes('BLEND') && !typeUpper.includes('OUT'));
-                const isTypeOut = typeUpper === 'OUT' || typeUpper === 'BLEND_OUT' || typeUpper === 'PAY' || typeUpper === 'PACK' || (typeUpper.includes('OUT') && !typeUpper.includes('IN'));
-
-                if (isTypeIn) {
-                    nets[deg].in += vol;
-                } else if (isTypeOut) {
-                    nets[deg].out += vol;
-                }
-            });
-
-            // อัปเดต UI ให้แสดงผลแยกทุกดีกรีบน Card ทศนิยม 2 ตำแหน่ง
-            ['70', '40', '35', '30', '28'].forEach(deg => {
-                const elIn = document.getElementById(`sumIn${deg}`);
-                const elOut = document.getElementById(`sumOut${deg}`);
-                if(elIn) elIn.innerText = nets[deg].in.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-                if(elOut) elOut.innerText = nets[deg].out.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            });            
-            
-            const dailyNet = {}; dates.forEach(d => dailyNet[d] = { high: 0, deg40: 0 });            
-            transactions.forEach(tx => {
-                let txDateStr = String(tx.date || '').trim();
-                if (txDateStr.startsWith('2569-')) txDateStr = '2026-' + txDateStr.substring(5);
-                const matchedDate = dates.find(d => txDateStr.startsWith(d));
-                if(matchedDate && dailyNet[matchedDate]) {
-                    if(tankConfig[tx.tankId]?.status === 'bonded') return; 
-                    if((tx.type || '').toUpperCase().includes('TRANSFER')) return;
-                    const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-                    const isBlend = isBlendingTank(tx.tankId);
-                    const isHigh = !isBlend && (tx.targetDegree == '70' || (!tx.targetDegree && (def ? (BUILDINGS[def.b]?.type === 'High') : (tx.tankId.includes('110') || tx.tankId.includes('550') || tx.tankId.includes('640') || tx.tankId.startsWith('20')))));
-                    const sign = (tx.type && tx.type.toUpperCase().includes('IN')) ? 1 : -1;
-                    const val = (parseFloat(tx.volume) || 0) * sign;
-                    if(isHigh) dailyNet[matchedDate].high += val; else dailyNet[matchedDate].deg40 += val;
-                }
-            });
+            const nets = {};
+            groups.forEach(g => { nets[g.degreeKey] = { in: 0, out: 0 }; });
 
             const todayStr = getSafeDateString(new Date());
             const startDateStr = dates[0];
             const allNeededDates = [];
             let iterDate = new Date(startDateStr);
             const endIterDate = new Date(todayStr);
-            
-            while(iterDate <= endIterDate) { 
-                allNeededDates.push(getSafeDateString(iterDate)); 
-                iterDate.setDate(iterDate.getDate() + 1); 
+            while (iterDate <= endIterDate) {
+                allNeededDates.push(getSafeDateString(iterDate));
+                iterDate.setDate(iterDate.getDate() + 1);
             }
 
-            const fullNetData = {}; allNeededDates.forEach(d => fullNetData[d] = { high: 0, deg40: 0 });
+            const dailyNetByDeg = {};
+            dates.forEach(d => { dailyNetByDeg[d] = {}; });
+            const fullNetByDeg = {};
+            allNeededDates.forEach(d => { fullNetByDeg[d] = {}; });
+
             transactions.forEach(tx => {
-                let txDateStr = String(tx.date || '').trim();
-                if (txDateStr.startsWith('2569-')) txDateStr = '2026-' + txDateStr.substring(5);
-                const matchedDate = allNeededDates.find(d => txDateStr.startsWith(d));
-                if(matchedDate && fullNetData[matchedDate]) {
-                    if(tankConfig[tx.tankId]?.status === 'bonded') return;
-                    if((tx.type || '').toUpperCase().includes('TRANSFER')) return;
-                    const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-                    const isBlend = isBlendingTank(tx.tankId);
-                    const isHigh = !isBlend && (tx.targetDegree == '70' || (!tx.targetDegree && (def ? (BUILDINGS[def.b]?.type === 'High') : (tx.tankId.includes('110') || tx.tankId.includes('550') || tx.tankId.includes('640') || tx.tankId.startsWith('20')))));
-                    const sign = (tx.type && tx.type.toUpperCase().includes('IN')) ? 1 : -1;
-                    const val = (parseFloat(tx.volume) || 0) * sign;
-                    if(isHigh) fullNetData[matchedDate].high += val; else fullNetData[matchedDate].deg40 += val;
+                if (tankConfig[tx.tankId]?.status === 'bonded') return;
+                const typeUpper = (tx.type || '').toUpperCase();
+                if (typeUpper.includes('TRANSFER')) return;
+
+                const deg = window.StockMSDegreeGroups?.resolveTxDegreeKey
+                    ? window.StockMSDegreeGroups.resolveTxDegreeKey(tx, TANK_DEFINITIONS, BUILDINGS, groups)
+                    : String(tx.targetDegree || '40');
+                const txDateStr = normDate(tx.date);
+                const vol = parseFloat(tx.volume) || 0;
+                const isTypeIn = typeUpper === 'IN' || typeUpper === 'BLEND_IN' || typeUpper === 'INITIAL_IN' || typeUpper === 'RECEIVE' || (typeUpper.includes('IN') && !typeUpper.includes('OUT')) || (typeUpper.includes('BLEND') && !typeUpper.includes('OUT'));
+                const isTypeOut = typeUpper === 'OUT' || typeUpper === 'BLEND_OUT' || typeUpper === 'PAY' || typeUpper === 'PACK' || (typeUpper.includes('OUT') && !typeUpper.includes('IN'));
+
+                const isInFilter = filterVal ? (txDateStr.substring(0, 7) === filterVal) : dates.some(d => txDateStr.startsWith(d));
+                if (isInFilter) {
+                    if (!nets[deg]) nets[deg] = { in: 0, out: 0 };
+                    if (isTypeIn) nets[deg].in += vol;
+                    else if (isTypeOut) nets[deg].out += vol;
+                }
+
+                const sign = isTypeIn ? 1 : (isTypeOut ? -1 : 0);
+                if (sign !== 0) {
+                    const dDay = dates.find(d => txDateStr.startsWith(d));
+                    if (dDay && dailyNetByDeg[dDay]) {
+                        dailyNetByDeg[dDay][deg] = (dailyNetByDeg[dDay][deg] || 0) + (vol * sign);
+                    }
+                    const fDay = allNeededDates.find(d => txDateStr.startsWith(d));
+                    if (fDay && fullNetByDeg[fDay]) {
+                        fullNetByDeg[fDay][deg] = (fullNetByDeg[fDay][deg] || 0) + (vol * sign);
+                    }
                 }
             });
 
-            let runHigh = currentHigh; let run40 = current40; const stockHistory = {};
-            [...allNeededDates].reverse().forEach(d => { 
-                stockHistory[d] = { high: runHigh, deg40: run40 }; 
-                runHigh -= fullNetData[d].high; 
-                run40 -= fullNetData[d].deg40; 
-            });
+            const activeEntries = visibilityList.filter(e => e.isVisible || (nets[e.group.degreeKey] && (nets[e.group.degreeKey].in > 0 || nets[e.group.degreeKey].out > 0)));
+            const summaryBox = document.getElementById('monthlyNetSummary');
+            if (summaryBox) {
+                if (activeEntries.length === 0) {
+                    summaryBox.className = 'flex items-center text-[10px] text-slate-400 font-bold px-2 py-1';
+                    summaryBox.innerHTML = '<span>ยังไม่มีรายการเคลื่อนไหวในระบบ</span>';
+                } else {
+                    summaryBox.className = 'flex flex-wrap gap-2 w-full sm:w-auto';
+                    summaryBox.innerHTML = activeEntries.map(entry => {
+                        const grp = entry.group;
+                        const deg = grp.degreeKey;
+                        const n = nets[deg] || { in: 0, out: 0 };
+                        const color = grp.color || '#64748b';
+                        return `
+                            <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-[10px] font-sans tabular-nums border" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.30)}" data-net-deg="${esc(deg)}">
+                                <span class="font-bold border-r pr-2 flex items-center gap-1" style="color:${esc(color)};border-color:${hexRgba(color, 0.30)}">
+                                    <span class="w-2 h-2 rounded-full" style="background:${esc(color)}"></span>
+                                    ${esc(grp.shortName || deg + '°')}
+                                </span>
+                                <span class="text-slate-600 dark:text-slate-300">IN <b class="text-slate-800 dark:text-slate-100">${n.in.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+                                <span class="text-rose-600 dark:text-rose-400">OUT <b>${n.out.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
 
-            const highStockData = dates.map(d => stockHistory[d] ? stockHistory[d].high : 0);
-            const deg40StockData = dates.map(d => stockHistory[d] ? stockHistory[d].deg40 : 0);
-            const highNetData = dates.map(d => dailyNet[d].high);
-            const deg40NetData = dates.map(d => dailyNet[d].deg40);
+            const datasets = [];
+            activeEntries.forEach((entry, idx) => {
+                const grp = entry.group;
+                const deg = grp.degreeKey;
+                const color = grp.color || '#64748b';
+                let runVal = entry.currentVol || 0;
+                const hist = {};
+                [...allNeededDates].reverse().forEach(d => {
+                    hist[d] = runVal;
+                    runVal = Math.max(0, runVal - ((fullNetByDeg[d] && fullNetByDeg[d][deg]) || 0));
+                });
+                datasets.push({
+                    label: `${grp.shortName || deg + '°'} Stock (L)`,
+                    data: dates.map(d => hist[d] !== undefined ? hist[d] : 0),
+                    type: 'line',
+                    borderColor: color,
+                    backgroundColor: hexRgba(color, 0.10),
+                    fill: idx < 2,
+                    yAxisID: 'y',
+                    tension: 0.35,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    borderWidth: 2.5,
+                    order: idx + 1
+                });
+                datasets.push({
+                    label: `Net ${deg}° Move (L/Day)`,
+                    data: dates.map(d => (dailyNetByDeg[d] && dailyNetByDeg[d][deg]) || 0),
+                    backgroundColor: hexRgba(color, 0.50),
+                    borderColor: color,
+                    borderWidth: 1,
+                    borderRadius: 4,
+                    yAxisID: 'y1',
+                    order: activeEntries.length + idx + 1,
+                    barPercentage: 0.5,
+                    categoryPercentage: 0.8
+                });
+            });
 
             const isDark = document.documentElement.classList.contains('dark');
             const textColor = isDark ? '#94a3b8' : '#475569';
@@ -3997,61 +4318,8 @@ const bgColors = filteredTanks.map(t => {
                 type: 'bar',
                 plugins: typeof window.createSmartDataLabelsPlugin === 'function' ? [window.createSmartDataLabelsPlugin({ id: 'stockmsIndexTrendLabels', mode: 'trend-mixed' })] : [],
                 data: {
-                    labels: dates.map(d => d.slice(5)), 
-                    datasets: [
-                        { 
-                            label: '70° High Degree Stock (L)', 
-                            data: highStockData, 
-                            type: 'line', 
-                            borderColor: '#10b981', 
-                            backgroundColor: 'rgba(16, 185, 129, 0.1)', 
-                            fill: true, 
-                            yAxisID: 'y', 
-                            tension: 0.35, 
-                            pointRadius: 2, 
-                            pointHoverRadius: 5,
-                            borderWidth: 2.5, 
-                            order: 1 
-                        },
-                        { 
-                            label: '40° Stock Level (L)', 
-                            data: deg40StockData, 
-                            type: 'line', 
-                            borderColor: '#f59e0b', 
-                            backgroundColor: 'rgba(245, 158, 11, 0.1)', 
-                            fill: true, 
-                            yAxisID: 'y', 
-                            tension: 0.35, 
-                            pointRadius: 2, 
-                            pointHoverRadius: 5,
-                            borderWidth: 2.5, 
-                            order: 2 
-                        },
-                        { 
-                            label: 'Net 70° Move (L/Day)', 
-                            data: highNetData, 
-                            backgroundColor: isDark ? 'rgba(16, 185, 129, 0.45)' : 'rgba(16, 185, 129, 0.55)', 
-                            borderColor: '#10b981', 
-                            borderWidth: 1, 
-                            borderRadius: 4,
-                            yAxisID: 'y1', 
-                            order: 3, 
-                            barPercentage: 0.5, 
-                            categoryPercentage: 0.8 
-                        },
-                        { 
-                            label: 'Net 40° Move (L/Day)', 
-                            data: deg40NetData, 
-                            backgroundColor: isDark ? 'rgba(245, 158, 11, 0.45)' : 'rgba(245, 158, 11, 0.55)', 
-                            borderColor: '#f59e0b', 
-                            borderWidth: 1, 
-                            borderRadius: 4,
-                            yAxisID: 'y1', 
-                            order: 4, 
-                            barPercentage: 0.5, 
-                            categoryPercentage: 0.8 
-                        }
-                    ]
+                    labels: dates.map(d => d.slice(5)),
+                    datasets
                 },
                 options: {
                     responsive: true, 
@@ -4130,10 +4398,12 @@ const bgColors = filteredTanks.map(t => {
             
             const fTank = document.getElementById('filterTank').value.toLowerCase();
             const fType = document.getElementById('filterType').value;
+            const fDeg = document.getElementById('filterDegree') ? document.getElementById('filterDegree').value : '';
 const fStart = document.getElementById('filterStartMonth').value; 
 const filterDateEl = document.getElementById('filterDate');
 const fDate = filterDateEl ? filterDateEl.value : '';
 const fNote = document.getElementById('filterNote') ? document.getElementById('filterNote').value.toLowerCase().trim() : '';
+const groups = getDegreeGroups();
 let filteredData = [...transactions].sort((a,b) => b.id - a.id).filter(item => {
 // เปลี่ยนเป็นการเช็คค่าว่าง หรือ ต้องตรงกันเป๊ะๆ (ใช้ trim() ช่วยตัดช่องว่างเผื่อเผลอกด Spacebar)
 const matchTank = fTank === '' ? true : item.tankId.toLowerCase() === fTank.trim();
@@ -4142,6 +4412,13 @@ const matchTank = fTank === '' ? true : item.tankId.toLowerCase() === fTank.trim
                     if (fType === 'TRANSFER') matchType = item.type.includes('TRANSFER');
                     else if (fType === 'BLEND') matchType = item.type.includes('BLEND');
                     else matchType = item.type === fType;
+                }
+                let matchDegree = true;
+                if (fDeg) {
+                    const itemDeg = window.StockMSDegreeGroups?.resolveTxDegreeKey
+                        ? window.StockMSDegreeGroups.resolveTxDegreeKey(item, TANK_DEFINITIONS, BUILDINGS, groups)
+                        : String(item.targetDegree || '');
+                    matchDegree = itemDeg === fDeg;
                 }
                 const itemMonth = item.date.substring(0, 7); 
                 let matchDate = true;
@@ -4160,7 +4437,7 @@ if (fNote) {
     }
     matchNote = inNotes || inBatch || inActualBatches || inSourceLayers || inRelatedBatch;
 }
-return matchTank && matchType && matchDate && matchNote;
+return matchTank && matchType && matchDegree && matchDate && matchNote;
 });
             document.getElementById('totalRows').innerText = filteredData.length;
             const totalPages = Math.ceil(filteredData.length / rowsPerPage) || 1;
@@ -4196,7 +4473,7 @@ return matchTank && matchType && matchDate && matchNote;
                         let issuesHtml = tx.layerQCIssues && tx.layerQCIssues.length > 0 ? tx.layerQCIssues.map(i => `• ${esc(i)}`).join('<br>') : 'มีเลเยอร์ที่ไม่ผ่านเกณฑ์';
                         statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-orange-100 text-orange-700 px-2 py-1 rounded text-[10px] font-bold border border-orange-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC Issue (Layer)</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="text-orange-300 font-bold block mb-1">Layer Issues:</span>${issuesHtml}</div></div>`;
                         rowClass = 'bg-orange-50 hover:bg-orange-100 border-b border-orange-100';
-                    } else if (tx.type === 'OUT' && bType === '40Deg') {
+                    } else if (tx.type === 'OUT' && !isRawGroup(bType)) {
                         statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-[10px] font-bold border border-emerald-200 shadow-sm whitespace-nowrap"><i class="fas fa-check-circle mr-1"></i>Pass</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-32 bg-slate-800 text-white text-[10px] rounded p-2 text-center shadow-lg">บ่มครบกำหนด (Ready to Bottle)</div></div>`;
                     } else if (tx.qcStatus === 'OK') {
                         statusBadge = `<span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold border border-blue-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC OK</span>`;
@@ -4305,7 +4582,7 @@ return matchTank && matchType && matchDate && matchNote;
             const selectedBuilding = document.getElementById('tBuilding').value;
             
             TANK_DEFINITIONS.filter(t => {
-                if (mode === 'BLEND') return (t.type || BUILDINGS[t.b]?.type || 'High') === '40Deg';
+                if (mode === 'BLEND') return !isRawGroup(t.type || BUILDINGS[t.b]?.type || 'High');
                 return t.b === selectedBuilding;
             }).forEach(t => {
                 if(tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair') {
@@ -4536,7 +4813,7 @@ function renderPayRows() {
                     document.getElementById('volGroupBlend').classList.remove('hidden');
                     
                     let bOpts = '<option value="" disabled selected>เลือกถัง...</option>';
-                    TANK_DEFINITIONS.filter(t => (t.type || BUILDINGS[t.b]?.type || 'High') === 'High').forEach(t => { 
+                    TANK_DEFINITIONS.filter(t => isRawGroup(t.type || BUILDINGS[t.b]?.type || 'High')).forEach(t => { 
                         if(tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair') {
                             bOpts += `<option value="${t.id}">${t.id}</option>`; 
                         }
@@ -4572,7 +4849,7 @@ function renderPayRows() {
                         return;
                     }
                     if (!document.getElementById('trfSourceRows')) {
-                        Swal.fire('Error', 'วางโครงสร้าง HTML โอนย้ายไม่ครบถ้วน (หา id="trfSourceRows" ไม่เจอ)', 'error');
+                        Swal.fire('Error', 'วางโครงสร้าง HTML โอนย้ายไม่ครบถ้วน (ไม่พบกล่องรายการถังต้นทาง)', 'error');
                         return;
                     }
                     // ------------------------------------
@@ -4656,7 +4933,10 @@ function renderPayRows() {
             
             const newPayIds = generateTransactionIds(payRows.length);
             payRows.forEach((r, idx) => {
-                transactions.push({ id: newPayIds[idx], date: date, tankId: r.tank, type: 'OUT', volume: parseFloat(r.volume), batch: '-', notes: notes, relatedGroup: relatedGroup });
+                const def = TANK_DEFINITIONS.find(t => t.id === r.tank);
+                const firstLayerDeg = tankStates[r.tank]?.layers?.[0]?.targetDegree;
+                const fallbackDeg = firstLayerDeg || resolveTankGroupMeta(def)?.degreeKey || '40';
+                transactions.push({ id: newPayIds[idx], date: date, tankId: r.tank, type: 'OUT', volume: parseFloat(r.volume), batch: '-', notes: notes, targetDegree: fallbackDeg, relatedGroup: relatedGroup });
             });
 
             saveData(); recalculateState();
@@ -4691,7 +4971,9 @@ function renderPayRows() {
             const newRecIds = generateTransactionIds(seriesRows.length);
             const recCreatedAt = new Date().toISOString();
             seriesRows.forEach((r, idx) => {
-                transactions.push({ id: newRecIds[idx], date: date, tankId: r.tank, type: 'IN', volume: parseFloat(r.volume), batch: r.batch, notes: notes, relatedGroup: relatedGroup, createdAt: recCreatedAt });
+                const def = TANK_DEFINITIONS.find(t => t.id === r.tank);
+                const tankDeg = resolveTankGroupMeta(def)?.degreeKey || '70';
+                transactions.push({ id: newRecIds[idx], date: date, tankId: r.tank, type: 'IN', volume: parseFloat(r.volume), batch: r.batch, notes: notes, targetDegree: tankDeg, relatedGroup: relatedGroup, createdAt: recCreatedAt });
             });
 
             saveData(); recalculateState();
@@ -5164,6 +5446,8 @@ function renderPayRows() {
 
 function clearFilters() {
     document.getElementById('filterTank').value = ''; document.getElementById('filterType').value = '';
+    const filterDegEl = document.getElementById('filterDegree');
+    if (filterDegEl) filterDegEl.value = '';
     document.getElementById('filterStartMonth').value = ''; 
     const filterDateEl = document.getElementById('filterDate');
     if (filterDateEl) filterDateEl.value = '';
@@ -5344,53 +5628,72 @@ function loadDailyReportData() {
             const dateVal = document.getElementById('reportDate').value;
             if(!dateVal) return;
 
-// กำหนด Total Cap ของรายงานประจำวันแบบ Dynamic จากถังจริงและ globalSettings (แก้บัค Hardcoded Fixed Cap)
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const groups = getDegreeGroups();
+            const visibilityList = window.StockMSDegreeGroups?.computeDegreeVisibility
+                ? window.StockMSDegreeGroups.computeDegreeVisibility(transactions, tankStates, TANK_DEFINITIONS, BUILDINGS, tankConfig, groups)
+                : groups.map(g => ({ group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false }));
+
             let totalHighCap = 0;
             let total40Cap = 0;
             TANK_DEFINITIONS.forEach(t => {
                 if (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair') {
-                    const bType = t.type || BUILDINGS[t.b]?.type;
-                    if (bType === 'High') totalHighCap += (t.cap || 0);
+                    const grpT = resolveTankGroupMeta(t);
+                    if (grpT?.category === 'raw') totalHighCap += (t.cap || 0);
                     else if (!isBlendingTank(t.id)) total40Cap += (t.cap || 0);
                 }
             });
+            const rawGroups = groups.filter(g => g.category === 'raw');
+            const finGroups = groups.filter(g => g.category !== 'raw');
             let dynamicCapHigh = (globalSettings.cap70 && globalSettings.cap70 > 0) ? globalSettings.cap70 : totalHighCap;
             let dynamicCap40 = (globalSettings.cap40 && globalSettings.cap40 > 0) ? globalSettings.cap40 : total40Cap;
+            if (finGroups.length === 0) dynamicCap40 = total40Cap;
 
-const products = [
-    { id: 'high70', name: 'สุราขาวดีกรีสูง 70 ดีกรี', deg: 70, cap: dynamicCapHigh },
-    { id: 'white40', name: 'น้ำสุราขาว 40 ดีกรี', deg: 40, cap: globalSettings.cap40 },
-    { id: 'white35', name: 'น้ำสุราขาว 35 ดีกรี', deg: 35, cap: globalSettings.cap35 },
-    { id: 'white30', name: 'น้ำสุราขาว 30 ดีกรี', deg: 30, cap: globalSettings.cap30 },
-    { id: 'white28', name: 'น้ำสุราขาว 28 ดีกรี', deg: 28, cap: globalSettings.cap28 }
-];
+            const visibleGroups = visibilityList.filter(e => e.isVisible);
+            const products = visibleGroups.map(entry => {
+                const g = entry.group;
+                const cap = window.StockMSDegreeGroups?.getGroupCapacity
+                    ? window.StockMSDegreeGroups.getGroupCapacity(g, globalSettings, TANK_DEFINITIONS, tankConfig, BUILDINGS, groups)
+                    : 0;
+                return { id: `deg_${g.degreeKey}`, name: g.name, deg: g.degreeKey, cap, group: g };
+            });
+
+            if (products.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="14" class="p-6 text-center text-xs text-slate-400">ยังไม่มีข้อมูลปริมาณน้ำสุราหรือรายการเคลื่อนไหวสำหรับออกรายงาน</td></tr>`;
+            }
+
+            const normDate = window.normalizeDateBE || (s => String(s || '').trim());
+            const normSelectedDate = normDate(dateVal);
 
             products.forEach((prod) => {
                 // ดึงยอด In/Out แบบ วัน/เดือน/ปี
-                const dailyIn = getAggregatedVolume(prod, 'IN', dateVal, 'day');
-                const mtdIn = getAggregatedVolume(prod, 'IN', dateVal, 'month');
-                const ytdIn = getAggregatedVolume(prod, 'IN', dateVal, 'year');
+                const dailyIn = getAggregatedVolume(prod, 'IN', normSelectedDate, 'day');
+                const mtdIn = getAggregatedVolume(prod, 'IN', normSelectedDate, 'month');
+                const ytdIn = getAggregatedVolume(prod, 'IN', normSelectedDate, 'year');
                 
-                const dailyOut = getAggregatedVolume(prod, 'OUT', dateVal, 'day');
-                const mtdOut = getAggregatedVolume(prod, 'OUT', dateVal, 'month');
-                const ytdOut = getAggregatedVolume(prod, 'OUT', dateVal, 'year');
+                const dailyOut = getAggregatedVolume(prod, 'OUT', normSelectedDate, 'day');
+                const mtdOut = getAggregatedVolume(prod, 'OUT', normSelectedDate, 'month');
+                const ytdOut = getAggregatedVolume(prod, 'OUT', normSelectedDate, 'year');
 
                 // หายอดคงเหลือสิ้นวันของวันที่เลือก
-                let currentBal = getBalanceAtDate(prod, dateVal);
+                let currentBal = getBalanceAtDate(prod, normSelectedDate);
                 
                 // หายอดยกมา (ก่อนหน้าวันนั้น 1 วัน)
-                let priorDate = new Date(dateVal);
+                let priorDate = new Date(normSelectedDate);
                 priorDate.setDate(priorDate.getDate() - 1);
                 let prevBal = getBalanceAtDate(prod, priorDate.toISOString().split('T')[0]);
 
                 const tr = document.createElement('tr');
                 tr.className = "border-b border-slate-100 hover:bg-slate-50 transition";
-                tr.setAttribute('data-prod-id', prod.id); 
+                tr.setAttribute('data-prod-id', prod.id);
+                tr.setAttribute('data-deg-key', prod.deg);
                 const fmt = (v) => v.toLocaleString(undefined, {minimumFractionDigits: 3, maximumFractionDigits: 3});
 
                 tr.innerHTML = `
-                    <td class="border-r p-2 text-left font-bold text-blue-800 text-[10px] whitespace-nowrap min-w-[148px]">${prod.name}</td>
-                    <td class="border-r p-2 text-slate-500 font-sans tabular-nums min-w-[44px]">${prod.deg}</td>
+                    <td class="border-r p-2 text-left font-bold text-blue-800 text-[10px] whitespace-nowrap min-w-[148px]">
+                        <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${esc(prod.group?.color || '#64748b')}"></span>${esc(prod.name)}
+                    </td>
+                    <td class="border-r p-2 text-slate-500 font-sans tabular-nums min-w-[44px]">${esc(prod.deg)}</td>
                     <td class="border-r p-1 bg-slate-50 min-w-[78px]"><input type="text" name="prevBal" class="w-full min-w-[72px] bg-transparent text-center p-1 text-slate-700 font-medium outline-none" value="${fmt(prevBal)}" onblur="handleInputBlur(this)" oninput="recalcRow(this)"></td>
                     
                     <td class="border-r p-1 bg-yellow-50/30 min-w-[76px]"><input type="text" name="inDay" class="w-full min-w-[70px] bg-transparent text-center p-1 text-amber-700 font-bold outline-none" value="${fmt(dailyIn)}" onblur="handleInputBlur(this)" oninput="recalcRow(this)"></td>
@@ -5414,40 +5717,38 @@ const products = [
                 // สั่งคำนวณผลลัพธ์รอบแรก
                 recalcRow(tr.querySelector('input[name="balance"]'));
 });
-            renderInfographicLayout(dateVal);
+            renderInfographicLayout(normSelectedDate);
 // =====================================================================
-        // ส่วนต่อขยาย (Extension): คำนวณน้ำดีมิน, จำนวนถัง และอัปเดต Gauge แบบ Fixed Cap
+        // ส่วนต่อขยาย (Extension): คำนวณน้ำดีมิน, จำนวนถัง และอัปเดต Gauge แบบ Dynamic
         // =====================================================================
         
-        // 1. คำนวณจำนวนถัง, น้ำดีมิน และ ยอดจ่าย 40° (บรรจุ) (ยึดตามวันที่ Filter)
-        let blendIn40 = 0;    // ยอดรับปรุงเข้า 40 ดีกรี (Finished Goods)
-        let blendOutHigh = 0; // ยอดเบิก 70 ดีกรีไปปรุง (Raw Material)
-        let receiveInHigh = 0; // ยอดรับเข้า 70 ดีกรี (Raw Material)
-        let payOut40 = 0;     // ยอดจ่ายบรรจุ 40 ดีกรี (Finished Goods ออกสู่สายบรรจุ)
+        // 1. คำนวณจำนวนถัง, น้ำดีมิน และ ยอดจ่าย (บรรจุ) (ยึดตามวันที่ Filter)
+        let blendIn40 = 0;    // ยอดรับปรุงเข้า (Finished Goods)
+        let blendOutHigh = 0; // ยอดเบิก (Raw Material) ไปปรุง
+        let receiveInHigh = 0; // ยอดรับเข้า (Raw Material)
+        let payOut40 = 0;     // ยอดจ่ายบรรจุ (Finished Goods ออกสู่สายบรรจุ)
 
-        const blendTxs = transactions.filter(tx => tx.date === dateVal && tx.type === 'BLEND_IN');
+        const blendTxs = transactions.filter(tx => normDate(tx.date) === normSelectedDate && tx.type === 'BLEND_IN');
         const uniqueTanks = new Set(blendTxs.map(tx => tx.tankId));
         const reportTankCount = uniqueTanks.size;
 
         transactions.forEach(tx => {
-            if (tx.date === dateVal) {
+            if (normDate(tx.date) === normSelectedDate) {
                 if (tx.type === 'BLEND_IN') blendIn40 += parseFloat(tx.volume) || 0;
                 if (tx.type === 'BLEND_OUT') blendOutHigh += parseFloat(tx.volume) || 0;
 
-                // ตรวจสอบรับน้ำสุรา 70° (ต้นทาง)
                 if (tx.type === 'IN' || tx.type === 'INITIAL_IN') {
                     const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-                    const bType = def ? (def.type || BUILDINGS[def.b]?.type || '') : '';
-                    if (bType === 'High') {
+                    const grp = resolveTankGroupMeta(def);
+                    if (grp?.category === 'raw') {
                         receiveInHigh += parseFloat(tx.volume) || 0;
                     }
                 }
 
-                // ตรวจสอบยอดจ่ายบรรจุ (OUT) ของน้ำสุราที่ไม่ใช่ High Degree
                 if (tx.type === 'OUT') {
                     const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-                    const bType = def ? (def.type || BUILDINGS[def.b]?.type || '') : '';
-                    if (bType !== 'High' && !isBlendingTank(tx.tankId)) {
+                    const grp = resolveTankGroupMeta(def);
+                    if (grp?.category !== 'raw' && !isBlendingTank(tx.tankId)) {
                         payOut40 += parseFloat(tx.volume) || 0;
                     }
                 }
@@ -5527,14 +5828,8 @@ const products = [
         // 2. อัปเดตภาพรวมหลอด Gauge ด้วยยอดจริงและ Dynamic Capacity ของโรงงานปัจจุบัน
         const effectiveCapHighGauge = dynamicCapHigh;
         const effectiveCap40Gauge = dynamicCap40;
-        const currentBalHighAtDate = Math.max(0, getBalanceAtDate({ deg: 70 }, dateVal));
-        const currentBal40AtDate = Math.max(
-            0,
-            getBalanceAtDate({ deg: 40 }, dateVal) +
-            getBalanceAtDate({ deg: 35 }, dateVal) +
-            getBalanceAtDate({ deg: 30 }, dateVal) +
-            getBalanceAtDate({ deg: 28 }, dateVal)
-        );
+        const currentBalHighAtDate = Math.max(0, rawGroups.reduce((s, g) => s + getBalanceAtDate({ deg: g.degreeKey }, normSelectedDate), 0));
+        const currentBal40AtDate = Math.max(0, finGroups.reduce((s, g) => s + getBalanceAtDate({ deg: g.degreeKey }, normSelectedDate), 0));
 
         // อัปเดต UI หลอด Gauge ทันทีหลัง renderInfographicLayout
         setTimeout(() => {
@@ -5580,19 +5875,12 @@ function recalcRow(inputElement) {
     
     // 3. คำนวณคอลัมน์ "จ่ายบรรจุได้ (วัน)" หรือ "Days to Bottle/Use"
     let days = '-';
-    let dailyRate = 0;
-    
-    if (prodId === 'white40') {
-        dailyRate = (planningData.deg40Usage > 0) ? (planningData.deg40Usage / 30) : (outDay > 0 ? outDay : (prevBal > 0 && outDay === 0 ? 30000 : 0));
-    } else if (prodId === 'white35') {
-        dailyRate = (planningData.deg35Usage > 0) ? (planningData.deg35Usage / 30) : (outDay > 0 ? outDay : 10000);
-    } else if (prodId === 'white30') {
-        dailyRate = (planningData.deg30Usage > 0) ? (planningData.deg30Usage / 30) : (outDay > 0 ? outDay : 10000);
-    } else if (prodId === 'white28') {
-        dailyRate = (planningData.deg28Usage > 0) ? (planningData.deg28Usage / 30) : (outDay > 0 ? outDay : 10000);
-    } else if (prodId === 'high70') {
-        dailyRate = (planningData.highUsage > 0) ? (planningData.highUsage / 30) : (outDay > 0 ? outDay : 50000);
-    }
+    const degKey = tr.getAttribute('data-deg-key') || (prodId ? prodId.replace(/^(white|high|deg_)/, '') : '40');
+    const grp = resolveGroupMeta(degKey);
+    const planObj = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0 };
+    const dailyRate = planObj.usage > 0
+        ? (planObj.usage / 30)
+        : (outDay > 0 ? outDay : (grp?.category === 'raw' ? 50000 : (degKey === '40' ? (prevBal > 0 ? 30000 : 0) : 10000)));
     
     if (dailyRate > 0 && balance > 0) {
         days = (balance / dailyRate).toFixed(1);
@@ -5604,14 +5892,16 @@ function recalcRow(inputElement) {
     tr.querySelector('input[name="days"]').value = days;
 }
 function getAggregatedVolume(prod, ioType, refDateStr, range) {
-    let normRef = String(refDateStr || '').trim();
-    if (normRef.startsWith('2569-')) normRef = '2026-' + normRef.substring(5);
+    const normDate = window.normalizeDateBE || (s => String(s || '').trim());
+    const normRef = normDate(refDateStr);
     const refDate = new Date(normRef);
     
     // --- ⚙️ Logic ปีงบประมาณ (Fiscal Year: 1 ต.ค. - 30 ก.ย.) ---
     let fyStartYear = refDate.getMonth() >= 9 ? refDate.getFullYear() : refDate.getFullYear() - 1;
-    let fyStartStr = `${fyStartYear}-10-01`; // สร้าง String YYYY-MM-DD เช่น "2025-10-01"
+    let fyStartStr = `${fyStartYear}-10-01`;
 
+    const groups = getDegreeGroups();
+    const targetDegKey = String(prod?.deg ?? '40');
     let total = 0;
     transactions.forEach(tx => {
         if (tankConfig[tx.tankId]?.status === 'bonded') return;
@@ -5627,42 +5917,17 @@ function getAggregatedVolume(prod, ioType, refDateStr, range) {
         }
         if (!isMatchIO) return;
 
-        const isBlend = isBlendingTank(tx.tankId);
-        const def = TANK_DEFINITIONS.find(t => t.id === tx.tankId);
-        let bType = isBlend ? '40Deg' : '40Deg';
-        if (!isBlend) {
-            if (def) {
-                bType = def.type || (BUILDINGS[def.b] ? BUILDINGS[def.b].type : '40Deg');
-            } else if (tx.tankId) {
-                const tStr = String(tx.tankId);
-                bType = (tStr.includes('110') || tStr.includes('550') || tStr.includes('640') || tStr.startsWith('20')) ? 'High' : '40Deg';
-            }
-        }
+        const txDeg = window.StockMSDegreeGroups?.resolveTxDegreeKey
+            ? window.StockMSDegreeGroups.resolveTxDegreeKey(tx, TANK_DEFINITIONS, BUILDINGS, groups)
+            : String(tx.targetDegree || '40');
+        if (String(txDeg) !== targetDegKey) return;
 
-        let txDeg = 40;
-        if (isBlend || tx.targetDegree == '40' || tx.targetDegree == 40 || (!tx.targetDegree && bType !== 'High')) {
-            txDeg = 40;
-        } else if (tx.targetDegree == '70' || tx.targetDegree == 70 || (!tx.targetDegree && bType === 'High')) {
-            txDeg = 70;
-        } else if (tx.targetDegree == '35' || tx.targetDegree == 35) {
-            txDeg = 35;
-        } else if (tx.targetDegree == '30' || tx.targetDegree == 30) {
-            txDeg = 30;
-        } else if (tx.targetDegree == '28' || tx.targetDegree == 28) {
-            txDeg = 28;
-        }
-        
-        if (prod.deg !== txDeg) return;
-
-        let txDateStr = String(tx.date || '').trim();
-        if (txDateStr.startsWith('2569-')) txDateStr = '2026-' + txDateStr.substring(5);
-
+        const txDateStr = normDate(tx.date);
         const txDay = txDateStr.substring(0, 10);
         const txMonth = txDateStr.substring(0, 7);
         const refDay = normRef.substring(0, 10);
         const refMonth = normRef.substring(0, 7);
 
-        // คำนวณสะสมตามเงื่อนไข Range 
         if (range === 'day' && txDay === refDay) {
             total += parseFloat(tx.volume) || 0;
         }
@@ -5694,11 +5959,11 @@ function renderInfographicLayout(targetDate) {
             // สำหรับ 40Deg ให้รวมถังปรุงสุรา 1 และ ถังปรุงสุรา 2 แสดงในรายงานประจำวันด้วยเสมอ
             let tanks = TANK_DEFINITIONS.filter(t => {
                 if (tankConfig[t.id]?.status === 'bonded') return false;
-                const bType = t.type || (BUILDINGS[t.b] ? BUILDINGS[t.b].type : '');
+                const grpT = resolveTankGroupMeta(t);
                 if (typeFilter === '70') {
-                    return bType === 'High' && !isBlendingTank(t.id);
+                    return grpT?.category === 'raw' && !isBlendingTank(t.id);
                 } else {
-                    return bType === '40Deg' || isBlendingTank(t.id);
+                    return grpT?.category !== 'raw' || isBlendingTank(t.id);
                 }
             });
             tanks.sort((a,b) => a.id.localeCompare(b.id, undefined, {numeric: true}));
@@ -5708,9 +5973,8 @@ function renderInfographicLayout(targetDate) {
 
             let totalBal = 0, totalCap = 0;
             tanks.forEach(t => {
-                // เปลี่ยนจากยอดคงเหลือปัจจุบัน มาใช้อัลกอริทึมคำนวณปริมาตรสุรา ณ วันที่กำหนด
                 const bal = getTankVolumeAtDate(t.id, targetDate);
-                const pct = (bal / t.cap) * 100;
+                const pct = t.cap > 0 ? Math.min(100, (bal / t.cap) * 100) : 0;
                 totalBal += bal;
                 if (tankConfig[t.id]?.status !== 'repair') totalCap += t.cap;
 
@@ -5754,13 +6018,12 @@ function getSimulatedState(targetDate) {
     let simStates = {};
     TANK_DEFINITIONS.forEach(t => { simStates[t.id] = { layers: [], currentVolume: 0 }; });
     
-    let normTarget = String(targetDate || '').trim();
-    if (normTarget.startsWith('2569-')) normTarget = '2026-' + normTarget.substring(5);
+    const normDate = window.normalizeDateBE || (s => String(s || '').trim());
+    const normTarget = normDate(targetDate);
 
     const sortedTx = [...transactions]
         .filter(tx => {
-            let txD = String(tx.date || '').trim();
-            if (txD.startsWith('2569-')) txD = '2026-' + txD.substring(5);
+            const txD = normDate(tx.date);
             return txD.substring(0, 10) <= normTarget.substring(0, 10);
         })
         .sort((a,b) => new Date(a.date) - new Date(b.date) || a.id - b.id);
@@ -5821,18 +6084,18 @@ function getTankDegreeAtDate(tankId, targetDate, defaultDeg) {
 
 function getBalanceAtDate(prod, dateStr) {
     const sim = getSimulatedState(dateStr);
+    const targetDeg = String(prod?.deg ?? '40');
     let bal = 0;
     for(const [id, tank] of Object.entries(sim)) {
         if (tankConfig[id]?.status === 'bonded') continue;
-        const def = TANK_DEFINITIONS.find(t => t.id === id);
         if (tank.currentVolume <= 0) continue;
-        
+        const def = TANK_DEFINITIONS.find(t => t.id === id);
         const isBlend = isBlendingTank(id);
-        const bType = isBlend ? '40Deg' : (def ? (def.type || (BUILDINGS[def.b] ? BUILDINGS[def.b].type : '40Deg')) : '40Deg');
+        const grp = isBlend ? resolveGroupMeta('40') : resolveTankGroupMeta(def);
         const lastLayer = tank.layers[tank.layers.length - 1];
-        let currentDeg = isBlend ? "40" : (lastLayer?.targetDegree || (bType === 'High' ? "70" : "40"));
-        
-        if (prod.deg === parseInt(currentDeg)) {
+        const rawDeg = isBlend ? '40' : String(lastLayer?.targetDegree || grp?.degreeKey || '40');
+        const resolvedDeg = resolveGroupMeta(rawDeg)?.degreeKey || rawDeg;
+        if (String(resolvedDeg) === targetDeg) {
             bal += tank.currentVolume;
         }
     }
@@ -5842,25 +6105,31 @@ function renderStockLayout() {
             const container = document.getElementById('layoutContent');
             const targetDate = document.getElementById('layoutDateFilter').value;
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
             const simMap = getSimulatedState(targetDate);
             const refDateObj = targetDate ? new Date(targetDate) : new Date();
             container.innerHTML = '';
 
-            // จัดกลุ่มตามอาคาร
-            const buildingGroups = {};
-            Object.keys(BUILDINGS).forEach(bKey => {
-                buildingGroups[BUILDINGS[bKey].name] = TANK_DEFINITIONS.filter(t => t.b === bKey);
-            });
+            // จัดกลุ่มตาม key ของอาคาร (เรียงตามลำดับอาคาร) ป้องกันชื่อซ้ำทับกัน
+            const bldgKeys = Object.keys(BUILDINGS);
+            const hasVisibleBuildings = bldgKeys.some(bKey => TANK_DEFINITIONS.some(t => t.b === bKey));
+            if (!hasVisibleBuildings) {
+                container.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">ไม่พบข้อมูลถังในอาคารที่กำหนด</div>`;
+                return;
+            }
 
-            Object.keys(buildingGroups).forEach(bName => {
-                const tanksInBldg = buildingGroups[bName];
+            bldgKeys.forEach(bKey => {
+                const bObj = BUILDINGS[bKey];
+                const bName = bObj?.name || bKey;
+                const tanksInBldg = TANK_DEFINITIONS.filter(t => t.b === bKey);
                 if(tanksInBldg.length === 0) return;
 
-                const section = document.createElement('div'); 
+                const bGrp = resolveGroupMeta(bObj?.type);
+                const bColor = bGrp?.color || '#10b981';
+
+                const section = document.createElement('div');
                 section.className = "mb-6 sm:mb-10 bg-white p-3.5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm relative";
-                const is40 = bName.includes("111");
-                const headerColor = is40 ? "text-amber-700 bg-amber-50 border-amber-200" : "text-emerald-700 bg-emerald-50 border-emerald-200";
-                
+
                 let netZoneCap = 0, netZoneVol = 0;
                 tanksInBldg.forEach(t => {
                     if (tankConfig[t.id]?.status !== 'bonded') {
@@ -5870,8 +6139,12 @@ function renderStockLayout() {
                 });
 
                 section.innerHTML = `
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-8 p-2.5 sm:p-3 rounded-xl border ${headerColor}">
-                        <h3 class="font-bold text-sm sm:text-lg"><i class="fas fa-warehouse mr-1.5"></i>${esc(bName)}</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-8 p-2.5 sm:p-3 rounded-xl border" style="background:${hexRgba(bColor, 0.10)};border-color:${hexRgba(bColor, 0.35)};color:${esc(bColor)}">
+                        <h3 class="font-bold text-sm sm:text-lg flex items-center gap-1.5">
+                            <i class="fas fa-warehouse"></i>
+                            <span>${esc(bName)}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/80 font-extrabold border" style="border-color:${hexRgba(bColor, 0.3)}">${esc(bGrp?.shortName || bObj?.type || '')}</span>
+                        </h3>
                         <span class="text-[11px] sm:text-sm font-bold bg-white px-2.5 py-1 rounded-lg shadow-sm text-slate-600 border border-slate-100 tabular-nums">${netZoneVol.toLocaleString(undefined,{maximumFractionDigits:0})} / ${netZoneCap.toLocaleString()} L (${tanksInBldg.length} ถัง)</span>
                     </div>
                     <div class="stockms-stock-layout-grid"></div>
@@ -5879,30 +6152,34 @@ function renderStockLayout() {
 
                 const grid = section.querySelector('.stockms-stock-layout-grid');
                 tanksInBldg.forEach(tank => {
-                    const currentVol = getTankVolumeAtDate(tank.id, targetDate); 
+                    const currentVol = getTankVolumeAtDate(tank.id, targetDate);
                     const pct = tank.cap > 0 ? Math.min(100, (currentVol / tank.cap) * 100) : 0;
-                    const isRepair = tankConfig[tank.id]?.status === 'repair'; 
+                    const isRepair = tankConfig[tank.id]?.status === 'repair';
                     const isBonded = tankConfig[tank.id]?.status === 'bonded';
                     const tState = simMap[tank.id];
                     const layers = (tState && Array.isArray(tState.layers)) ? tState.layers.filter(l => (parseFloat(l.volume) || 0) > 0.01) : [];
                     const oldestDate = layers.length && layers[0].date ? new Date(layers[0].date) : null;
                     const ageDays = oldestDate && !isNaN(oldestDate.getTime()) ? Math.max(0, Math.floor((refDateObj - oldestDate) / 86400000)) : null;
-                    
-		// --- ระบบวิเคราะห์ดีกรีเพื่อสาดสี (Dynamic Degree Coloring) ---
-                    const isTank40 = (tank.type || BUILDINGS[tank.b]?.type || 'High') === '40Deg';
-                    const defaultDeg = isTank40 ? 40 : 70;
-                    const matDaysThreshold = isTank40 ? 7 : 14;
-                    
-                    // ปัดเศษให้เป็นตัวเลขจำนวนเต็ม เพื่อป้องกันปัญหา "40.00" (ข้อความ) ไม่ตรงกับ 40
-                    const currentDeg = Math.round(parseFloat(getTankDegreeAtDate(tank.id, targetDate, defaultDeg)));                    
-                    
-                    let fillClass = "high-deg"; // สีเขียวมรกต (70°)
-                    if (currentDeg === 70) fillClass = "high-deg"; 
-                    else if (currentDeg === 40) fillClass = "deg-40"; // สีเหลืองส้ม (40°)
-                    else if (currentDeg === 35) fillClass = "deg-35";
-                    else if (currentDeg === 30) fillClass = "deg-30";
-                    else if (currentDeg === 28) fillClass = "deg-28";
-                    // --------------------------------------------------------
+
+                    const grpTank = resolveTankGroupMeta(tank);
+                    const defaultDeg = grpTank?.degreeKey || '70';
+                    const lastLayerDeg = layers.length ? layers[layers.length - 1]?.targetDegree : '';
+                    const rawDegStr = String(lastLayerDeg || defaultDeg);
+                    const resolvedGrp = resolveGroupMeta(rawDegStr);
+                    const currentDeg = resolvedGrp?.degreeKey || rawDegStr;
+                    const matDaysThreshold = resolvedGrp?.agingDays ?? grpTank?.agingDays ?? (grpTank?.category === 'raw' ? 14 : 7);
+
+                    let fillClass = '';
+                    let customFillStyle = '';
+                    if (currentDeg === '70') fillClass = 'high-deg';
+                    else if (currentDeg === '40') fillClass = 'deg-40';
+                    else if (currentDeg === '35') fillClass = 'deg-35';
+                    else if (currentDeg === '30') fillClass = 'deg-30';
+                    else if (currentDeg === '28') fillClass = 'deg-28';
+                    else {
+                        const cHex = resolvedGrp?.color || '#06b6d4';
+                        customFillStyle = `background: linear-gradient(180deg, ${cHex}cc 0%, ${cHex} 100%);`;
+                    }
 
                     let activeTag = '';
                     if(tank.id === activeTanks.high || tank.id === activeTanks.deg40) {
@@ -5916,18 +6193,18 @@ function renderStockLayout() {
                     tankEl.onclick = () => filterHistoryByTank(tank.id);
 
                     let contentHtml = '';
-                    if (isRepair) { 
+                    if (isRepair) {
                         contentHtml = `<div class="tank-3d flex items-center justify-center bg-red-50 border border-red-200" style="height: 82px; border-radius: 6px;"><i class="fas fa-wrench text-red-500 text-lg"></i></div>`;
                     } else if (isBonded) {
                         contentHtml = `<div class="tank-3d flex items-center justify-center bg-purple-50 border border-purple-200" style="height: 82px; border-radius: 6px;"><i class="fas fa-lock text-purple-500 text-lg"></i></div>`;
                     } else {
-                        let degreeBadge = currentVol > 0 ? `<div class="absolute -top-2.5 -right-2.5 bg-slate-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full z-20 shadow border border-white">${currentDeg}°</div>` : '';
+                        let degreeBadge = currentVol > 0 ? `<div class="absolute -top-2.5 -right-2.5 bg-slate-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full z-20 shadow border border-white">${esc(currentDeg)}°</div>` : '';
                         contentHtml = `
                             <div class="tank-3d-wrapper">
                                 ${activeTag}
                                 <div class="tank-3d relative">
                                     ${degreeBadge}
-                                    <div class="tank-3d-fill ${fillClass}" style="height: ${pct}%;"></div>
+                                    <div class="tank-3d-fill ${fillClass}" style="height: ${pct}%;${customFillStyle}"></div>
                                 </div>
                             </div>
                         `;
@@ -6337,11 +6614,18 @@ function reloadAllStorageData() {
         TANK_DEFINITIONS = window.ensureReferencedTanksInList(TANK_DEFINITIONS, transactions);
     }
     BUILDINGS = safeParseLocalJSON('custom_buildings', JSON.parse(JSON.stringify(DEFAULT_BUILDINGS)));
+    customDegreeGroups = window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups();
     tankSettingsHistory = safeParseLocalJSON('tank_settings_history', []);
     updateBuildingDropdowns();
     renderFilterPaperPlanningCard();
     if (!document.getElementById('dailyReportModal')?.classList.contains('hidden') && typeof loadDailyReportData === 'function') {
         loadDailyReportData();
+    }
+    if (!document.getElementById('stockLayoutModal')?.classList.contains('hidden') && typeof renderStockLayout === 'function') {
+        renderStockLayout();
+    }
+    if (!document.getElementById('buildingDegreeManagerModal')?.classList.contains('hidden') && typeof renderBuildingManagerLists === 'function') {
+        renderBuildingManagerLists();
     }
     if (window.StockMSUI?.refreshFilterPaperBadges) window.StockMSUI.refreshFilterPaperBadges();
 }
@@ -6360,7 +6644,7 @@ if (typeof BroadcastChannel !== 'undefined') {
 
 window.addEventListener('storage', (e) => {
     if (!window.StockMSAuth?.getSession?.()) return;
-    if (['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'global_settings', 'tank_config', 'active_tanks', 'planning_data', 'filter_paper_data'].includes(e.key)) {
+    if (['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'custom_buildings', 'custom_degree_groups', 'global_settings', 'tank_config', 'active_tanks', 'planning_data', 'filter_paper_data'].includes(e.key)) {
         reloadAllStorageData();
         recalculateState();
     }

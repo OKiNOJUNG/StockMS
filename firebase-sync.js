@@ -41,6 +41,7 @@
         'planning_data',
         'custom_tanks',
         'custom_buildings',
+        'custom_degree_groups',
         'global_settings',
         'tank_settings_history',
         'custom_qc_limits',
@@ -96,6 +97,244 @@
         ...Array.from({ length: 18 }, (_, i) => ({ id: `640/${i + 1}`, b: "Building_High", cap: 614000, zone: "High Zone 4", type: "High" })),
         ...Array.from({ length: 4 }, (_, i) => ({ id: `245/${i + 1}`, b: "Building_High", cap: 221000, zone: "High Zone 5", type: "High" }))
     ];
+
+    // Unified Dynamic Degree Groups / Liquor Categories Engine
+    const DEFAULT_DEGREE_GROUPS = [
+        { id: 'High', degreeKey: '70', name: 'สุราขาวดีกรีสูง 70° (โรงบ่ม)', shortName: 'โรงบ่ม 70°', category: 'raw', color: '#10b981', agingDays: 14, isSystem: true },
+        { id: '40Deg', degreeKey: '40', name: 'น้ำสุรา 40° (บรรจุ/ปรุง)', shortName: 'น้ำสุรา 40°', category: 'finished', color: '#f59e0b', agingDays: 7, isSystem: true },
+        { id: '35Deg', degreeKey: '35', name: 'น้ำสุรา 35°', shortName: 'น้ำสุรา 35°', category: 'finished', color: '#3b82f6', agingDays: 7, isSystem: false },
+        { id: '30Deg', degreeKey: '30', name: 'น้ำสุรา 30°', shortName: 'น้ำสุรา 30°', category: 'finished', color: '#8b5cf6', agingDays: 7, isSystem: false },
+        { id: '28Deg', degreeKey: '28', name: 'น้ำสุรา 28°', shortName: 'น้ำสุรา 28°', category: 'finished', color: '#ec4899', agingDays: 7, isSystem: false }
+    ];
+
+    function normalizeDateBE(dateStr) {
+        const s = String(dateStr || '').trim();
+        if (!s) return '';
+        const m = s.match(/^(\d{4})([-/].*)$/);
+        if (m) {
+            const y = parseInt(m[1], 10);
+            if (y >= 2400) return String(y - 543) + m[2];
+        }
+        return s;
+    }
+    window.normalizeDateBE = normalizeDateBE;
+
+    function hexToRgba(hex, alpha = 1) {
+        const clean = String(hex || '').trim().replace('#', '');
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(100, 116, 139, ${alpha})`;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function normalizeDegreeGroups(raw) {
+        if (!Array.isArray(raw) || raw.length === 0) {
+            return JSON.parse(JSON.stringify(DEFAULT_DEGREE_GROUPS));
+        }
+        const seenIds = new Set();
+        const out = [];
+        raw.forEach((item, idx) => {
+            if (!item || typeof item !== 'object') return;
+            const rawId = String(item.id || item.type || '').trim();
+            const rawDeg = String(item.degreeKey || item.degree || rawId.replace(/Deg$/i, '') || '').trim();
+            const degreeKey = rawDeg || (rawId === 'High' ? '70' : `G${idx + 1}`);
+            const id = rawId || (degreeKey === '70' ? 'High' : `${degreeKey}Deg`);
+            if (!id || seenIds.has(id)) return;
+            seenIds.add(id);
+            const category = item.category === 'raw' || id === 'High' ? 'raw' : 'finished';
+            const rawColor = String(item.color || '').trim();
+            const color = /^#[0-9a-fA-F]{6}$/.test(rawColor)
+                ? rawColor
+                : (category === 'raw' ? '#10b981' : '#f59e0b');
+            const name = String(item.name || `น้ำสุรา ${degreeKey}`).trim() || `น้ำสุรา ${degreeKey}`;
+            const shortName = String(item.shortName || `${degreeKey}${/^\d+(\.\d+)?$/.test(degreeKey) ? '°' : ''}`).trim() || name;
+            const agingDays = Math.max(0, Math.min(3650, Math.round(Number(item.agingDays !== undefined ? item.agingDays : (category === 'raw' ? 14 : 7)) || 0)));
+            out.push({
+                id,
+                degreeKey,
+                name,
+                shortName,
+                category,
+                color,
+                agingDays,
+                isSystem: !!item.isSystem
+            });
+        });
+        return out.length > 0 ? out : JSON.parse(JSON.stringify(DEFAULT_DEGREE_GROUPS));
+    }
+
+    function isDefaultBlendingTankGlobal(tankId) {
+        if (!tankId) return false;
+        if (typeof tankId === 'object' && tankId !== null) tankId = tankId.id || tankId.name || '';
+        const str = String(tankId).trim();
+        return str === 'ถังปรุงสุรา 1' || str === 'ถังปรุงสุรา 2' ||
+            str === 'ถังปรุงสุรา1' || str === 'ถังปรุงสุรา2' ||
+            str.startsWith('ถังปรุงสุรา') || str.startsWith('ถังปรุง') || str.includes('ปรุงสุรา') || str.includes('ถังปรุง');
+    }
+
+    const StockMSDegreeGroupsEngine = {
+        getDefaults: () => JSON.parse(JSON.stringify(DEFAULT_DEGREE_GROUPS)),
+        normalize: normalizeDegreeGroups,
+        hexToRgba,
+        getAll: (explicitGroups) => {
+            if (Array.isArray(explicitGroups) && explicitGroups.length > 0) return normalizeDegreeGroups(explicitGroups);
+            try {
+                const raw = localStorage.getItem('custom_degree_groups');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) return normalizeDegreeGroups(parsed);
+                }
+            } catch (e) { }
+            return JSON.parse(JSON.stringify(DEFAULT_DEGREE_GROUPS));
+        },
+        saveAll: (groups) => {
+            const normalized = normalizeDegreeGroups(groups);
+            try { localStorage.setItem('custom_degree_groups', JSON.stringify(normalized)); } catch (e) { }
+            const fId = getActiveFactoryId();
+            if (fId) {
+                const payload = readWorkingPayload(fId);
+                payload.custom_degree_groups = normalized;
+                payload.initialized = true;
+                payload.updatedAt = new Date().toISOString();
+                writeTenantLocalPayload(fId, payload);
+                scheduleCloudSync();
+            }
+            return normalized;
+        },
+        getByIdOrDegree: (idOrDeg, explicitGroups) => {
+            const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
+            const s = String(idOrDeg || '').trim();
+            if (!s) return groups[0];
+            const found = groups.find(g =>
+                g.id === s ||
+                g.degreeKey === s ||
+                `${g.degreeKey}Deg` === s ||
+                (s === 'High' && g.degreeKey === '70') ||
+                (s === '70' && g.id === 'High') ||
+                g.id === s.replace(/°$/, 'Deg') ||
+                g.degreeKey === s.replace(/Deg$/i, '').replace(/°$/, '')
+            );
+            if (found) return found;
+            const cleanDeg = s.replace(/Deg$/i, '').replace(/°$/, '');
+            return {
+                id: s.endsWith('Deg') || s === 'High' ? s : `${cleanDeg}Deg`,
+                degreeKey: cleanDeg || s,
+                name: `น้ำสุรา ${cleanDeg || s}`,
+                shortName: /^\d+(\.\d+)?$/.test(cleanDeg) ? `${cleanDeg}°` : (cleanDeg || s),
+                category: 'finished',
+                color: '#64748b',
+                agingDays: 7,
+                isSystem: false,
+                isSynthetic: true
+            };
+        },
+        isRawCategory: (typeOrDeg, explicitGroups) => {
+            const g = StockMSDegreeGroupsEngine.getByIdOrDegree(typeOrDeg, explicitGroups);
+            return g ? g.category === 'raw' : false;
+        },
+        resolveTankGroup: (tankDef, buildings, explicitGroups) => {
+            const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
+            const rawType = tankDef?.type || (buildings && tankDef?.b && buildings[tankDef.b] ? buildings[tankDef.b].type : 'High');
+            return StockMSDegreeGroupsEngine.getByIdOrDegree(rawType, groups);
+        },
+        resolveTxDegreeKey: (tx, tankDefs, buildings, explicitGroups) => {
+            if (!tx) return '40';
+            if (tx.targetDegree !== undefined && tx.targetDegree !== null && String(tx.targetDegree).trim() !== '') {
+                return String(tx.targetDegree).trim();
+            }
+            if (isDefaultBlendingTankGlobal(tx.tankId)) return '40';
+            const def = Array.isArray(tankDefs) ? tankDefs.find(t => t.id === tx.tankId) : null;
+            if (def) return StockMSDegreeGroupsEngine.resolveTankGroup(def, buildings, explicitGroups).degreeKey;
+            const tId = String(tx.tankId || '');
+            if (tId.includes('/111') || tId.startsWith('23')) return '40';
+            return '70';
+        },
+        getGroupCapacity: (group, globalSettings, tankDefs, tankConfig, buildings, explicitGroups) => {
+            const gs = globalSettings || {};
+            const deg = String(group?.degreeKey || '40');
+            const byDegVal = Number(gs.capByDegree?.[deg]);
+            if (byDegVal > 0) return byDegVal;
+            const legacyKey = `cap${deg}`;
+            if (Number(gs[legacyKey]) > 0) return Number(gs[legacyKey]);
+            const defs = Array.isArray(tankDefs) ? tankDefs : [];
+            const cfg = tankConfig || {};
+            const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
+            let directSum = 0;
+            let finishedPoolSum = 0;
+            defs.forEach(t => {
+                const st = cfg[t.id]?.status;
+                if (st === 'bonded' || st === 'repair') return;
+                if (isDefaultBlendingTankGlobal(t.id) || t.isAutoBottlingBuffer) return;
+                const tg = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, groups);
+                const cap = Number(t.cap) || 0;
+                if (tg.id === group.id || tg.degreeKey === deg) directSum += cap;
+                if (tg.category !== 'raw') finishedPoolSum += cap;
+            });
+            if (directSum > 0) return directSum;
+            if (group.category === 'finished' && Number(gs.cap40) > 0 && ['40', '35', '30', '28'].includes(deg)) return Number(gs.cap40);
+            if (group.category === 'finished' && ['40', '35', '30', '28'].includes(deg)) return finishedPoolSum;
+            return 0;
+        },
+        getGroupPlanning: (group, planningData) => {
+            const pd = planningData || {};
+            const deg = String(group?.degreeKey || '40');
+            let usage = Number(pd.usageByDegree?.[deg]);
+            if (!(usage >= 0)) {
+                if (deg === '70' || group?.category === 'raw') usage = Number(pd.highUsage) || 0;
+                else usage = Number(pd[`deg${deg}Usage`]) || 0;
+            }
+            let supply = Number(pd.supplyByDegree?.[deg]);
+            if (!(supply >= 0)) {
+                supply = (deg === '70' || group?.category === 'raw') ? (Number(pd.highSupply) || 0) : 0;
+            }
+            return { usage: Math.max(0, usage || 0), supply: Math.max(0, supply || 0) };
+        },
+        computeDegreeVisibility: (txs, tankStates, tankDefs, buildings, tankConfig, explicitGroups) => {
+            const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
+            const defs = Array.isArray(tankDefs) ? tankDefs : [];
+            const cfg = tankConfig || {};
+            const states = tankStates || {};
+            const map = new Map();
+            const ensureEntry = (g) => {
+                if (!map.has(g.degreeKey)) {
+                    map.set(g.degreeKey, { group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false });
+                }
+                return map.get(g.degreeKey);
+            };
+            groups.forEach(ensureEntry);
+
+            Object.entries(states).forEach(([id, tank]) => {
+                if (cfg[id]?.status === 'bonded') return;
+                if (isDefaultBlendingTankGlobal(id)) return;
+                const def = defs.find(t => t.id === id);
+                const layers = Array.isArray(tank.layers) ? tank.layers : [];
+                const lastLayer = layers[layers.length - 1];
+                const defaultGroup = def ? StockMSDegreeGroupsEngine.resolveTankGroup(def, buildings, groups) : StockMSDegreeGroupsEngine.getByIdOrDegree('High', groups);
+                const deg = lastLayer?.targetDegree ? String(lastLayer.targetDegree).trim() : defaultGroup.degreeKey;
+                const g = StockMSDegreeGroupsEngine.getByIdOrDegree(deg, groups);
+                const entry = ensureEntry(g);
+                const vol = Number(tank.currentVolume !== undefined ? tank.currentVolume : tank.vol) || 0;
+                entry.currentVol += vol;
+            });
+
+            (Array.isArray(txs) ? txs : []).forEach(tx => {
+                if (!tx) return;
+                const deg = StockMSDegreeGroupsEngine.resolveTxDegreeKey(tx, defs, buildings, groups);
+                const g = StockMSDegreeGroupsEngine.getByIdOrDegree(deg, groups);
+                const entry = ensureEntry(g);
+                entry.hasTx = true;
+                entry.txCount += 1;
+            });
+
+            return Array.from(map.values()).map(item => ({
+                ...item,
+                currentVol: Math.max(0, Number(item.currentVol) || 0),
+                isVisible: (item.currentVol > 0.0001) || item.hasTx
+            }));
+        }
+    };
+    window.StockMSDegreeGroups = StockMSDegreeGroupsEngine;
 
     // =========================================================================
     // 2. UTILITIES (HTML Escape + Deterministic SHA-256 + Cloud Status)
@@ -880,6 +1119,7 @@
             planning_data: metaObj.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
             custom_tanks: (Array.isArray(metaObj.custom_tanks) && metaObj.custom_tanks.length) ? metaObj.custom_tanks : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS)),
             custom_buildings: metaObj.custom_buildings || JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
+            custom_degree_groups: normalizeDegreeGroups(metaObj.custom_degree_groups),
             global_settings: metaObj.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
             tank_settings_history: Array.isArray(metaObj.tank_settings_history) ? metaObj.tank_settings_history : [],
             custom_qc_limits: metaObj.custom_qc_limits || {},
@@ -967,6 +1207,7 @@
             planning_data: payload.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
             custom_tanks: Array.isArray(payload.custom_tanks) ? payload.custom_tanks : [],
             custom_buildings: payload.custom_buildings || {},
+            custom_degree_groups: normalizeDegreeGroups(payload.custom_degree_groups),
             global_settings: payload.global_settings || {},
             tank_settings_history: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history.slice(-150) : [],
             custom_qc_limits: payload.custom_qc_limits || {},
@@ -1221,6 +1462,7 @@
             planning_data: { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
             custom_tanks: JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS)),
             custom_buildings: JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
+            custom_degree_groups: normalizeDegreeGroups(null),
             global_settings: { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
             tank_settings_history: [],
             custom_qc_limits: {},
@@ -1366,6 +1608,7 @@
         if (!out.planning_data) out.planning_data = { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
         if (!Array.isArray(out.custom_tanks) || !out.custom_tanks.length) out.custom_tanks = JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS));
         if (!out.custom_buildings) out.custom_buildings = JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS));
+        out.custom_degree_groups = normalizeDegreeGroups(out.custom_degree_groups);
         if (!out.global_settings) out.global_settings = { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 };
         if (!Array.isArray(out.tank_settings_history)) out.tank_settings_history = [];
         if (!out.custom_qc_limits) out.custom_qc_limits = {};
@@ -1863,19 +2106,25 @@
             txs
         );
         const buildings = payload.custom_buildings || UNIFIED_DEFAULT_BUILDINGS;
+        const degreeGroups = normalizeDegreeGroups(payload.custom_degree_groups);
         const tankConfig = payload.tank_config || {};
         const globalSettings = payload.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 };
         const planningData = payload.planning_data || {};
 
         const tankStates = {};
         customTanks.forEach(t => {
-            const bType = isBottlingBufferTank(t.id) ? '40Deg' : (t.type || (buildings[t.b] ? buildings[t.b].type : 'High'));
+            const tGroup = isBottlingBufferTank(t.id) || isDefaultBlendingTank(t.id)
+                ? StockMSDegreeGroupsEngine.getByIdOrDegree('40Deg', degreeGroups)
+                : StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, degreeGroups);
             tankStates[t.id] = {
                 id: t.id,
                 vol: 0,
                 cap: Number(t.cap) || 0,
                 b: t.b,
-                type: isDefaultBlendingTank(t.id) ? '40Deg' : bType,
+                type: tGroup.id,
+                category: tGroup.category,
+                defaultDeg: tGroup.degreeKey,
+                agingDays: tGroup.agingDays,
                 isAutoBottlingBuffer: !!t.isAutoBottlingBuffer,
                 layers: []
             };
@@ -1978,8 +2227,8 @@
             if (st === 'bonded') { bondedCount++; return; }
             if (st === 'repair') { repairCount++; return; }
             if (isDefaultBlendingTank(t.id) || t.isAutoBottlingBuffer) return;
-            const bType = t.type || (buildings[t.b] ? buildings[t.b].type : 'High');
-            if (bType === 'High') totalHighCap += (Number(t.cap) || 0);
+            const tGroup = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, degreeGroups);
+            if (tGroup.category === 'raw') totalHighCap += (Number(t.cap) || 0);
             else total40Cap += (Number(t.cap) || 0);
         });
 
@@ -1993,18 +2242,21 @@
             if (t.vol > 0.5) activeTankCount++;
 
             const lastLayer = t.layers[t.layers.length - 1];
-            const effectiveDeg = String(lastLayer?.targetDegree || (t.type === 'High' ? '70' : '40'));
+            const effectiveDeg = String(lastLayer?.targetDegree || t.defaultDeg || (t.category === 'raw' ? '70' : '40'));
+            const effGroup = StockMSDegreeGroupsEngine.getByIdOrDegree(effectiveDeg, degreeGroups);
 
-            if (effectiveDeg === '70') v70 += t.vol;
+            if (effectiveDeg === '70' || (effGroup.category === 'raw' && effectiveDeg === t.defaultDeg)) v70 += t.vol;
             else if (effectiveDeg === '35') v35 += t.vol;
             else if (effectiveDeg === '30') v30 += t.vol;
             else if (effectiveDeg === '28') v28 += t.vol;
-            else v40 += t.vol;
+            else if (effectiveDeg === '40') v40 += t.vol;
+            else v35 += t.vol; // Roll custom finished non-40 types into finished/low summary while keeping v40Total exact
 
-            if (t.type === 'High') {
+            if (effGroup.category === 'raw') {
+                const ageThresh = Math.max(0, Number(effGroup.agingDays) || 14);
                 t.layers.forEach(l => {
                     const mDate = new Date(l.date);
-                    mDate.setDate(mDate.getDate() + 14);
+                    mDate.setDate(mDate.getDate() + ageThresh);
                     if (mDate <= now) ready70 += l.vol;
                     else aging70 += l.vol;
                 });
@@ -2450,7 +2702,9 @@
 
             const rawPlanning = (docData.planningData && typeof docData.planningData === 'object') ? { ...docData.planningData } : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
             const cloudFilterPaper = normalizeFilterPaperData(rawPlanning.filterPaper);
+            const cloudDegreeGroups = normalizeDegreeGroups(rawPlanning.degreeGroups);
             delete rawPlanning.filterPaper;
+            delete rawPlanning.degreeGroups;
 
             const cloudPayload = {
                 username: factoryId,
@@ -2463,6 +2717,7 @@
                 planning_data: rawPlanning,
                 custom_tanks: mergedCustomTanks,
                 custom_buildings: docData.customBuildings || JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
+                custom_degree_groups: cloudDegreeGroups,
                 global_settings: docData.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
                 tank_settings_history: Array.isArray(docData.tankSettingsHistory) ? docData.tankSettingsHistory : [],
                 custom_qc_limits: docData.customQCLimits || {},
@@ -2522,7 +2777,8 @@
             const plainObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
             const planningForCloud = {
                 ...plainObj(payload.planning_data),
-                filterPaper: normalizeFilterPaperData(payload.filter_paper_data)
+                filterPaper: normalizeFilterPaperData(payload.filter_paper_data),
+                degreeGroups: normalizeDegreeGroups(payload.custom_degree_groups)
             };
             const factoryWriteData = {
                 username: factoryId,
@@ -2674,6 +2930,7 @@
         if (JSON.stringify(prevPayload.tank_config || {}) !== JSON.stringify(nextPayload.tank_config || {})) settingDiffs.push('สถานะถัง');
         if (JSON.stringify(prevPayload.custom_tanks || []) !== JSON.stringify(nextPayload.custom_tanks || [])) settingDiffs.push('รายการถัง');
         if (JSON.stringify(prevPayload.custom_buildings || {}) !== JSON.stringify(nextPayload.custom_buildings || {})) settingDiffs.push('อาคาร');
+        if (JSON.stringify(prevPayload.custom_degree_groups || []) !== JSON.stringify(nextPayload.custom_degree_groups || [])) settingDiffs.push('ประเภท/กลุ่มดีกรี');
         if (JSON.stringify(prevPayload.global_settings || {}) !== JSON.stringify(nextPayload.global_settings || {})) settingDiffs.push('ความจุ/ตั้งค่ากลาง');
         if (JSON.stringify(prevPayload.planning_data || {}) !== JSON.stringify(nextPayload.planning_data || {})) settingDiffs.push('แผนผลิต');
         if (JSON.stringify(prevPayload.active_tanks || {}) !== JSON.stringify(nextPayload.active_tanks || {})) settingDiffs.push('ถังใช้งานหลัก');
@@ -3686,7 +3943,7 @@
             try { await fbAuth.signOut(); } catch (e) { }
         }
         ['firstTimeSetupModal', 'changePasswordModal', 'adminUserManagerModal', 'adminCompareModal',
-            'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'filterPaperModal', 'stockmsSeamlessHostFrame',
+            'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'filterPaperModal', 'buildingDegreeManagerModal', 'stockmsSeamlessHostFrame',
             'dailyReportModal', 'stockLayoutModal',
             'masterSetupModal', 'auditReportModal', 'qcAnomalyModal'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
@@ -5476,6 +5733,7 @@
                             planning_data: { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, ...(imported.planningData || {}) },
                             custom_tanks: tanksToImport,
                             custom_buildings: buildingsToImport,
+                            custom_degree_groups: normalizeDegreeGroups(imported.customDegreeGroups || imported.custom_degree_groups || imported.planningData?.degreeGroups),
                             global_settings: imported.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
                             tank_settings_history: imported.tankSettingsHistory || [],
                             custom_qc_limits: imported.customQCLimits || {},
@@ -7352,8 +7610,7 @@
         if (!isNaN(rg) && rg > 1000000000000) return rg;
         const idNum = Number(tx.id);
         if (!isNaN(idNum) && idNum > 1000000000000) return idNum;
-        let ds = String(tx.date || '').trim();
-        if (ds.startsWith('2569-')) ds = '2026-' + ds.substring(5);
+        const ds = normalizeDateBE(tx.date);
         if (/^\d{4}-\d{2}-\d{2}/.test(ds)) {
             const p = Date.parse(ds.slice(0, 10) + 'T08:00:00');
             if (!isNaN(p) && p > 0) return p;
@@ -7363,8 +7620,7 @@
 
     function formatDateThaiReadable(dateStr) {
         if (!dateStr) return '-';
-        let norm = String(dateStr).trim().slice(0, 10);
-        if (norm.startsWith('2569-')) norm = '2026-' + norm.substring(5);
+        const norm = normalizeDateBE(String(dateStr).trim().slice(0, 10));
         const parts = norm.split('-');
         if (parts.length !== 3) return norm;
         const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -7891,16 +8147,24 @@
     function renderMobileTankMatrix(payload) {
         const grid = document.getElementById('kmMobileTankGrid');
         if (!grid) return;
-        document.querySelectorAll('#kmTankFilterPills button').forEach(btn => {
-            const isActive = btn.getAttribute('data-km-b') === kmTankMatrixBuilding;
-            btn.className = isActive
-                ? 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-800 text-white'
-                : 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600';
-        });
 
         const customTanks = (Array.isArray(payload.custom_tanks) && payload.custom_tanks.length) ? payload.custom_tanks : UNIFIED_DEFAULT_TANKS;
         const tankConfig = payload.tank_config || {};
         const buildings = payload.custom_buildings || UNIFIED_DEFAULT_BUILDINGS;
+        const degreeGroups = normalizeDegreeGroups(payload.custom_degree_groups);
+        if (kmTankMatrixBuilding !== 'ALL' && !buildings[kmTankMatrixBuilding]) {
+            kmTankMatrixBuilding = 'ALL';
+        }
+
+        const pillsWrap = document.getElementById('kmTankFilterPills');
+        if (pillsWrap) {
+            const bKeys = Object.keys(buildings);
+            const activeCls = 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-800 text-white';
+            const idleCls = 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600';
+            pillsWrap.innerHTML = `<button type="button" onclick="window.StockMSUI.setMobileTankFilter('ALL')" data-km-b="ALL" class="${kmTankMatrixBuilding === 'ALL' ? activeCls : idleCls}">ทั้งหมด</button>` +
+                bKeys.map(k => `<button type="button" onclick="window.StockMSUI.setMobileTankFilter('${escapeHtml(k)}')" data-km-b="${escapeHtml(k)}" class="${kmTankMatrixBuilding === k ? activeCls : idleCls}">${escapeHtml(buildings[k]?.name || k)}</button>`).join('');
+        }
+
         const liveMap = computePerTankLiveMap(payload);
         const filtered = customTanks
             .filter(t => kmTankMatrixBuilding === 'ALL' || t.b === kmTankMatrixBuilding)
@@ -7914,16 +8178,17 @@
             const st = liveMap[t.id] || { vol: 0, cap: t.cap, layers: [] };
             const cfgStatus = tankConfig[t.id]?.status;
             const pct = t.cap > 0 ? Math.min(100, (st.vol / t.cap) * 100) : 0;
-            const bType = t.type || (buildings[t.b] ? buildings[t.b].type : 'High');
-            const degLabel = st.layers.length && st.layers[st.layers.length - 1]?.targetDegree
-                ? String(st.layers[st.layers.length - 1].targetDegree)
-                : (bType === 'High' ? '70' : '40');
+            const tGroup = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, degreeGroups);
+            const lastLayerDeg = st.layers.length && st.layers[st.layers.length - 1]?.targetDegree ? String(st.layers[st.layers.length - 1].targetDegree) : null;
+            const effGroup = lastLayerDeg ? StockMSDegreeGroupsEngine.getByIdOrDegree(lastLayerDeg, degreeGroups) : tGroup;
+            const degLabel = effGroup.degreeKey;
+            const ageReq = Math.max(0, Number(effGroup.agingDays) || 7);
             const isReady = st.layers.some(l => {
                 const d = Date.parse(l.date || '');
-                return d > 0 && ((now - d) / 86400000) >= (bType === 'High' ? 14 : 7);
+                return d > 0 && ((now - d) / 86400000) >= ageReq;
             });
 
-            let barCls = bType === 'High' ? 'bg-emerald-500' : 'bg-amber-500';
+            let barCls = effGroup.category === 'raw' ? 'bg-emerald-500' : 'bg-amber-500';
             let statusDot = st.vol > 0 ? (isReady ? 'bg-emerald-500' : 'bg-amber-400') : 'bg-slate-300';
             if (cfgStatus === 'repair') { barCls = 'bg-rose-400'; statusDot = 'bg-rose-500'; }
             else if (cfgStatus === 'bonded') { barCls = 'bg-purple-400'; statusDot = 'bg-purple-500'; }
