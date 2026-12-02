@@ -2232,7 +2232,7 @@
             else total40Cap += (Number(t.cap) || 0);
         });
 
-        let v70 = 0, v40 = 0, v35 = 0, v30 = 0, v28 = 0;
+        let v70 = 0, v40 = 0, v35 = 0, v30 = 0, v28 = 0, vOtherDeg = 0;
         let ready70 = 0, aging70 = 0;
 
         Object.values(tankStates).forEach(t => {
@@ -2250,7 +2250,7 @@
             else if (effectiveDeg === '30') v30 += t.vol;
             else if (effectiveDeg === '28') v28 += t.vol;
             else if (effectiveDeg === '40') v40 += t.vol;
-            else v35 += t.vol; // Roll custom finished non-40 types into finished/low summary while keeping v40Total exact
+            else vOtherDeg += t.vol; // Track custom non-standard finished degrees separately from 35° while keeping v40Total/vLowOther exact
 
             if (effGroup.category === 'raw') {
                 const ageThresh = Math.max(0, Number(effGroup.agingDays) || 14);
@@ -2265,7 +2265,7 @@
 
         const cap70 = (globalSettings.cap70 && Number(globalSettings.cap70) > 0) ? Number(globalSettings.cap70) : totalHighCap;
         const cap40 = (globalSettings.cap40 && Number(globalSettings.cap40) > 0) ? Number(globalSettings.cap40) : total40Cap;
-        const v40Total = v40 + v35 + v30 + v28;
+        const v40Total = v40 + v35 + v30 + v28 + vOtherDeg;
         const totalVol = v70 + v40Total;
         const totalCap = cap70 + cap40;
         const utilizationPct = totalCap > 0 ? (totalVol / totalCap) * 100 : 0;
@@ -2307,7 +2307,7 @@
             v35: Math.round(v35),
             v30: Math.round(v30),
             v28: Math.round(v28),
-            vLowOther: Math.round(v35 + v30 + v28),
+            vLowOther: Math.round(v35 + v30 + v28 + vOtherDeg),
             freeCap70,
             freeCap40,
             freeCapTotal,
@@ -4407,6 +4407,19 @@
         });
     }
 
+    function hasFactoryData(r) {
+        const a = r?.analytics || {};
+        return (Number(a.totalVol) || 0) > 0
+            || (Number(a.txCount) || 0) > 0
+            || (Number(a.prod30d) || 0) > 0
+            || (Number(a.prodTotal) || 0) > 0
+            || (Number(a.pack30d) || 0) > 0
+            || (Number(a.packTotal) || 0) > 0
+            || (Number(a.filterPaperStockTotal) || 0) > 0
+            || (Number(a.filterPaperRateAvg) || 0) > 0
+            || (Number(a.filterPaperRateLatest) || 0) > 0;
+    }
+
     async function loadAllFactoriesComparison() {
         const users = await loadAllUsersList();
         const factoryUsers = users.filter(u => u.role !== 'admin');
@@ -4491,22 +4504,27 @@
             results.push({ user: u, analytics, insight: null });
         }
 
-        // Cross-factory Top-N Production & Bottling ranking
-        const totalProd30Net = results.reduce((s, r) => s + (r.analytics.prod30d || 0), 0);
-        const totalPack30Net = results.reduce((s, r) => s + (r.analytics.pack30d || 0), 0);
-        const byProd30 = [...results].sort((a, b) => (b.analytics.prod30d - a.analytics.prod30d) || (b.analytics.prodTotal - a.analytics.prodTotal));
-        const byPack30 = [...results].sort((a, b) => (b.analytics.pack30d - a.analytics.pack30d) || (b.analytics.packTotal - a.analytics.packTotal));
-        const byProdAll = [...results].sort((a, b) => b.analytics.prodTotal - a.analytics.prodTotal);
-        const byPackAll = [...results].sort((a, b) => b.analytics.packTotal - a.analytics.packTotal);
+        // Cross-factory Top-N Production & Bottling ranking (exclude zero/empty factories from rank denominator)
+        const activeResults = results.filter(hasFactoryData);
+        const totalProd30Net = activeResults.reduce((s, r) => s + (r.analytics.prod30d || 0), 0);
+        const totalPack30Net = activeResults.reduce((s, r) => s + (r.analytics.pack30d || 0), 0);
+        const byProd30 = [...activeResults].sort((a, b) => (b.analytics.prod30d - a.analytics.prod30d) || (b.analytics.prodTotal - a.analytics.prodTotal));
+        const byPack30 = [...activeResults].sort((a, b) => (b.analytics.pack30d - a.analytics.pack30d) || (b.analytics.packTotal - a.analytics.packTotal));
+        const byProdAll = [...activeResults].sort((a, b) => b.analytics.prodTotal - a.analytics.prodTotal);
+        const byPackAll = [...activeResults].sort((a, b) => b.analytics.packTotal - a.analytics.packTotal);
 
         results.forEach(r => {
             const uname = r.analytics.username;
+            const pR30 = byProd30.findIndex(x => x.analytics.username === uname);
+            const kR30 = byPack30.findIndex(x => x.analytics.username === uname);
+            const pRAll = byProdAll.findIndex(x => x.analytics.username === uname);
+            const kRAll = byPackAll.findIndex(x => x.analytics.username === uname);
             const rankCtx = {
-                totalFactories: results.length,
-                prodRank30d: byProd30.findIndex(x => x.analytics.username === uname) + 1,
-                packRank30d: byPack30.findIndex(x => x.analytics.username === uname) + 1,
-                prodRankAll: byProdAll.findIndex(x => x.analytics.username === uname) + 1,
-                packRankAll: byPackAll.findIndex(x => x.analytics.username === uname) + 1,
+                totalFactories: activeResults.length,
+                prodRank30d: pR30 >= 0 ? pR30 + 1 : null,
+                packRank30d: kR30 >= 0 ? kR30 + 1 : null,
+                prodRankAll: pRAll >= 0 ? pRAll + 1 : null,
+                packRankAll: kRAll >= 0 ? kRAll + 1 : null,
                 prodSharePct: totalProd30Net > 0 ? (r.analytics.prod30d / totalProd30Net) * 100 : 0,
                 packSharePct: totalPack30Net > 0 ? (r.analytics.pack30d / totalPack30Net) * 100 : 0
             };
@@ -4947,7 +4965,7 @@
             <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">นโยบายบริษัท: สต็อกคงโรงไม่ต่ำกว่า 95%</span>
         </div>
         <div id="adminInsightCategoryTabs" class="flex flex-wrap gap-1.5 mb-3">
-            <button type="button" data-insight-cat="ALL" onclick="window.StockMSUI.setAdminInsightCategory('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-extrabold">ทุกหมวด (11 ด้าน)</button>
+            <button type="button" data-insight-cat="ALL" onclick="window.StockMSUI.setAdminInsightCategory('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-extrabold">ทุกหมวด (12 ด้าน)</button>
             <button type="button" data-insight-cat="policy" onclick="window.StockMSUI.setAdminInsightCategory('policy')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">นโยบายสต็อก &amp; คลัง</button>
             <button type="button" data-insight-cat="production" onclick="window.StockMSUI.setAdminInsightCategory('production')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">ผลิต บรรจุ &amp; Top-N</button>
             <button type="button" data-insight-cat="quality" onclick="window.StockMSUI.setAdminInsightCategory('quality')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">คุณภาพ QC &amp; บ่ม FIFO</button>
@@ -5705,39 +5723,54 @@
                 reader.onload = async (ev) => {
                     try {
                         const imported = JSON.parse(ev.target.result);
+                        if (!imported || typeof imported !== 'object' || Array.isArray(imported)) {
+                            throw new Error('โครงสร้างไฟล์ JSON ไม่ถูกต้อง');
+                        }
+                        const rawTxs = Array.isArray(imported.transactions)
+                            ? imported.transactions
+                            : (Array.isArray(imported.liquor_transactions) ? imported.liquor_transactions : []);
+                        const rawTanks = imported.customTanks || imported.custom_tanks;
+                        const buildingsToImport = imported.customBuildings || imported.custom_buildings || UNIFIED_DEFAULT_BUILDINGS;
+                        const firstBldgKey = Object.keys(buildingsToImport)[0] || 'Building_High';
                         const activeFactory = getActiveFactoryId();
                         const reg = getLocalUsersRegistry();
                         const userMeta = reg[activeFactory] || {};
                         const legacyMap = { "B_70_Large": "Building_High", "B_70": "Building_110", "B_40": "Building_111" };
-                        let tanksToImport = imported.customTanks || UNIFIED_DEFAULT_TANKS;
-                        const buildingsToImport = imported.customBuildings || UNIFIED_DEFAULT_BUILDINGS;
+                        let tanksToImport = Array.isArray(rawTanks) && rawTanks.length ? rawTanks : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS));
                         tanksToImport = tanksToImport.map(t => {
                             const copy = { ...t };
-                            if (legacyMap[copy.b]) copy.b = legacyMap[copy.b];
+                            const tid = String(copy.id || '');
+                            if (legacyMap[copy.b] && buildingsToImport[legacyMap[copy.b]]) copy.b = legacyMap[copy.b];
                             else if (!buildingsToImport[copy.b]) {
-                                if (String(copy.id).includes('111')) copy.b = 'Building_111';
-                                else if (String(copy.id).includes('110')) copy.b = 'Building_110';
-                                else copy.b = 'Building_High';
+                                if (tid.includes('111') && buildingsToImport['Building_111']) copy.b = 'Building_111';
+                                else if (tid.includes('110') && buildingsToImport['Building_110']) copy.b = 'Building_110';
+                                else copy.b = buildingsToImport['Building_High'] ? 'Building_High' : firstBldgKey;
                             }
                             return copy;
                         });
+
+                        const rawPlan = { ...(imported.planningData || imported.planning_data || {}) };
+                        const extractedFp = imported.filterPaperData || imported.filter_paper_data || rawPlan.filterPaper;
+                        const extractedDeg = imported.customDegreeGroups || imported.custom_degree_groups || rawPlan.degreeGroups;
+                        delete rawPlan.filterPaper;
+                        delete rawPlan.degreeGroups;
 
                         const payload = {
                             username: activeFactory,
                             factoryName: userMeta.displayName || activeFactory,
                             initialized: true,
                             updatedAt: new Date().toISOString(),
-                            liquor_transactions: Array.isArray(imported.transactions) ? imported.transactions : [],
-                            tank_config: imported.tankConfig || {},
-                            active_tanks: { high: null, deg40: null, nextHigh: null, next40: null, ...(imported.activeTanks || {}) },
-                            planning_data: { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, ...(imported.planningData || {}) },
+                            liquor_transactions: rawTxs,
+                            tank_config: imported.tankConfig || imported.tank_config || {},
+                            active_tanks: { high: null, deg40: null, nextHigh: null, next40: null, ...(imported.activeTanks || imported.active_tanks || {}) },
+                            planning_data: { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, ...rawPlan },
                             custom_tanks: tanksToImport,
                             custom_buildings: buildingsToImport,
-                            custom_degree_groups: normalizeDegreeGroups(imported.customDegreeGroups || imported.custom_degree_groups || imported.planningData?.degreeGroups),
-                            global_settings: imported.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
-                            tank_settings_history: imported.tankSettingsHistory || [],
-                            custom_qc_limits: imported.customQCLimits || {},
-                            filter_paper_data: normalizeFilterPaperData(imported.filterPaperData || imported.filter_paper_data)
+                            custom_degree_groups: normalizeDegreeGroups(extractedDeg),
+                            global_settings: imported.globalSettings || imported.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+                            tank_settings_history: imported.tankSettingsHistory || imported.tank_settings_history || [],
+                            custom_qc_limits: imported.customQCLimits || imported.custom_qc_limits || {},
+                            filter_paper_data: normalizeFilterPaperData(extractedFp)
                         };
                         const beforePayload = clonePayloadSnapshot(readTenantLocalPayload(activeFactory));
                         writeTenantLocalPayload(activeFactory, payload);
@@ -6292,11 +6325,9 @@
     function renderAdminTopRankSection(rows) {
         const listEl = document.getElementById('adminTopRankList');
         const canvas = document.getElementById('adminTopRankCanvas');
-        if (!Array.isArray(rows) || !rows.length) {
-            if (adminTopRankChart) { adminTopRankChart.destroy(); adminTopRankChart = null; }
-            if (listEl) listEl.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">ยังไม่มีข้อมูลโรงงาน</div>';
-            return;
-        }
+        const periodLabel = adminTopRankPeriod === 'all' ? 'สะสม' : '30 วัน';
+        const getProdVal = (a) => adminTopRankPeriod === 'all' ? (Number(a.prodTotal) || 0) : (Number(a.prod30d) || 0);
+        const getPackVal = (a) => adminTopRankPeriod === 'all' ? (Number(a.packTotal) || 0) : (Number(a.pack30d) || 0);
 
         document.querySelectorAll('[data-toprank-metric]').forEach(btn => {
             const active = btn.getAttribute('data-toprank-metric') === adminTopRankMetric;
@@ -6311,10 +6342,14 @@
                 : 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600';
         });
 
-        const getProdVal = (a) => adminTopRankPeriod === 'all' ? (Number(a.prodTotal) || 0) : (Number(a.prod30d) || 0);
-        const getPackVal = (a) => adminTopRankPeriod === 'all' ? (Number(a.packTotal) || 0) : (Number(a.pack30d) || 0);
+        const activeRows = (Array.isArray(rows) ? rows : []).filter(r => hasFactoryData(r) && (getProdVal(r.analytics) > 0 || getPackVal(r.analytics) > 0));
+        if (!activeRows.length) {
+            if (adminTopRankChart) { adminTopRankChart.destroy(); adminTopRankChart = null; }
+            if (listEl) listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">ยังไม่มีโรงงานที่มียอดผลิตหรือยอดบรรจุ (${periodLabel})</div>`;
+            return;
+        }
 
-        const sorted = [...rows].sort((r1, r2) => {
+        const sorted = [...activeRows].sort((r1, r2) => {
             const p1 = adminTopRankMetric === 'pack' ? getPackVal(r1.analytics) : getProdVal(r1.analytics);
             const p2 = adminTopRankMetric === 'pack' ? getPackVal(r2.analytics) : getProdVal(r2.analytics);
             if (p2 !== p1) return p2 - p1;
@@ -6326,7 +6361,6 @@
         const maxMetricVal = Math.max(1, ...sorted.map(r => adminTopRankMetric === 'pack' ? getPackVal(r.analytics) : getProdVal(r.analytics)));
         const totalProdSum = sorted.reduce((s, r) => s + getProdVal(r.analytics), 0);
         const totalPackSum = sorted.reduce((s, r) => s + getPackVal(r.analytics), 0);
-        const periodLabel = adminTopRankPeriod === 'all' ? 'สะสม' : '30 วัน';
 
         if (listEl) {
             listEl.innerHTML = sorted.map((r, i) => {
@@ -6398,107 +6432,120 @@
     }
 
     function renderAdminExtraVisuals(rows) {
+        const activeRows = (Array.isArray(rows) ? rows : []).filter(hasFactoryData);
         const policyCanvas = document.getElementById('adminPolicyMetricsCanvas');
         if (policyCanvas && typeof Chart !== 'undefined') {
-            if (adminPolicyMetricsChart) adminPolicyMetricsChart.destroy();
-            const policy95LinePlugin = {
-                id: 'stockmsPolicy95Line',
-                afterDatasetsDraw(chart) {
-                    const yScale = chart.scales.y;
-                    const { left, right } = chart.chartArea || {};
-                    if (!yScale || left === undefined) return;
-                    const y95 = yScale.getPixelForValue(95);
-                    const { ctx } = chart;
-                    ctx.save();
-                    ctx.strokeStyle = '#e11d48';
-                    ctx.lineWidth = 1.6;
-                    ctx.setLineDash([5, 4]);
-                    ctx.beginPath();
-                    ctx.moveTo(left, y95);
-                    ctx.lineTo(right, y95);
-                    ctx.stroke();
-                    ctx.restore();
-                }
-            };
-            adminPolicyMetricsChart = new Chart(policyCanvas.getContext('2d'), {
-                type: 'bar',
-                data: {
-                    labels: rows.map(r => r.analytics.username.toUpperCase()),
-                    datasets: [
-                        { label: '% คงคลังเทียบความจุ', data: rows.map(r => Math.min(115, Number(r.analytics.utilizationPct || 0))), backgroundColor: '#6366f1', borderRadius: 5, datalabels: { display: false } },
-                        { label: '% 70° บ่มครบ 14 วัน', data: rows.map(r => r.analytics.v70 > 0 ? Number(((r.analytics.ready70 / r.analytics.v70) * 100).toFixed(1)) : 0), backgroundColor: '#10b981', borderRadius: 5, datalabels: { display: false } },
-                        { label: '% QC ผ่านเกณฑ์', data: rows.map(r => Number(r.analytics.qcPassRate || 0)), backgroundColor: '#f59e0b', borderRadius: 5, datalabels: { display: false } }
-                    ]
-                },
-                plugins: [policy95LinePlugin, createSmartDataLabelsPlugin({ id: 'stockmsPolicyLabels', mode: 'percent-bar', font: '800 8.5px Sarabun, sans-serif' })],
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    layout: { padding: { top: 14, right: 6, left: 4 } },
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        datalabels: { display: false },
-                        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { size: 10, family: 'Sarabun', weight: 'bold' } } },
-                        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.parsed.y || 0).toFixed(1)}%` } }
-                    },
-                    scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 10, family: 'Sarabun', weight: 'bold' } } },
-                        y: { beginAtZero: true, max: 118, grid: { color: 'rgba(148,163,184,0.18)' }, ticks: { stepSize: 20, font: { size: 10, family: 'Sarabun' }, callback: (v) => `${v}%` } }
+            if (adminPolicyMetricsChart) { adminPolicyMetricsChart.destroy(); adminPolicyMetricsChart = null; }
+            if (activeRows.length > 0) {
+                const policy95LinePlugin = {
+                    id: 'stockmsPolicy95Line',
+                    afterDatasetsDraw(chart) {
+                        const yScale = chart.scales.y;
+                        const { left, right } = chart.chartArea || {};
+                        if (!yScale || left === undefined) return;
+                        const y95 = yScale.getPixelForValue(95);
+                        const { ctx } = chart;
+                        ctx.save();
+                        ctx.strokeStyle = '#e11d48';
+                        ctx.lineWidth = 1.6;
+                        ctx.setLineDash([5, 4]);
+                        ctx.beginPath();
+                        ctx.moveTo(left, y95);
+                        ctx.lineTo(right, y95);
+                        ctx.stroke();
+                        ctx.restore();
                     }
-                }
-            });
+                };
+                adminPolicyMetricsChart = new Chart(policyCanvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: activeRows.map(r => r.analytics.username.toUpperCase()),
+                        datasets: [
+                            { label: '% คงคลังเทียบความจุ', data: activeRows.map(r => Math.min(115, Number(r.analytics.utilizationPct || 0))), backgroundColor: '#6366f1', borderRadius: 5, datalabels: { display: false } },
+                            { label: '% 70° บ่มครบ 14 วัน', data: activeRows.map(r => r.analytics.v70 > 0 ? Number(((r.analytics.ready70 / r.analytics.v70) * 100).toFixed(1)) : 0), backgroundColor: '#10b981', borderRadius: 5, datalabels: { display: false } },
+                            { label: '% QC ผ่านเกณฑ์', data: activeRows.map(r => Number(r.analytics.qcPassRate || 0)), backgroundColor: '#f59e0b', borderRadius: 5, datalabels: { display: false } }
+                        ]
+                    },
+                    plugins: [policy95LinePlugin, createSmartDataLabelsPlugin({ id: 'stockmsPolicyLabels', mode: 'percent-bar', font: '800 8.5px Sarabun, sans-serif' })],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        layout: { padding: { top: 14, right: 6, left: 4 } },
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            datalabels: { display: false },
+                            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { size: 10, family: 'Sarabun', weight: 'bold' } } },
+                            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.parsed.y || 0).toFixed(1)}%` } }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { font: { size: 10, family: 'Sarabun', weight: 'bold' } } },
+                            y: { beginAtZero: true, max: 118, grid: { color: 'rgba(148,163,184,0.18)' }, ticks: { stepSize: 20, font: { size: 10, family: 'Sarabun' }, callback: (v) => `${v}%` } }
+                        }
+                    }
+                });
+            }
         }
 
         const mixCanvas = document.getElementById('adminDegreeMixCanvas');
         const mixLegend = document.getElementById('adminDegreeMixLegend');
+        const v35 = activeRows.reduce((s, r) => s + (Number(r.analytics.v35) || 0), 0);
+        const v30 = activeRows.reduce((s, r) => s + (Number(r.analytics.v30) || 0), 0);
+        const v28 = activeRows.reduce((s, r) => s + (Number(r.analytics.v28) || 0), 0);
+        const vLowOther = activeRows.reduce((s, r) => s + (Number(r.analytics.vLowOther) || 0), 0);
+        const vCustomOther = Math.max(0, vLowOther - (v35 + v30 + v28));
         const degSums = [
-            { label: '70°', val: rows.reduce((s, r) => s + (Number(r.analytics.v70) || 0), 0), color: '#10b981' },
-            { label: '40°', val: rows.reduce((s, r) => s + (Number(r.analytics.v40) || 0), 0), color: '#3b82f6' },
-            { label: '35°', val: rows.reduce((s, r) => s + (Number(r.analytics.v35) || 0), 0), color: '#8b5cf6' },
-            { label: '30°', val: rows.reduce((s, r) => s + (Number(r.analytics.v30) || 0), 0), color: '#f59e0b' },
-            { label: '28°', val: rows.reduce((s, r) => s + (Number(r.analytics.v28) || 0), 0), color: '#ec4899' }
-        ];
+            { label: '70°', val: activeRows.reduce((s, r) => s + (Number(r.analytics.v70) || 0), 0), color: '#10b981' },
+            { label: '40°', val: activeRows.reduce((s, r) => s + (Number(r.analytics.v40) || 0), 0), color: '#3b82f6' },
+            { label: '35°', val: v35, color: '#8b5cf6' },
+            { label: '30°', val: v30, color: '#f59e0b' },
+            { label: '28°', val: v28, color: '#ec4899' },
+            { label: 'อื่นๆ', val: vCustomOther, color: '#06b6d4' }
+        ].filter(d => d.val > 0);
         const totalDegVol = degSums.reduce((s, d) => s + d.val, 0);
         if (mixLegend) {
-            mixLegend.innerHTML = degSums.map(d => {
-                const pct = totalDegVol > 0 ? ((d.val / totalDegVol) * 100).toFixed(1) : '0.0';
-                return `<div class="px-2 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-1"><span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${d.color}"></span>${d.label}</span><span class="tabular-nums text-slate-700">${pct}% (${formatCompactLitersAxis(d.val)})</span></div>`;
-            }).join('');
+            mixLegend.innerHTML = degSums.length
+                ? degSums.map(d => {
+                    const pct = totalDegVol > 0 ? ((d.val / totalDegVol) * 100).toFixed(1) : '0.0';
+                    return `<div class="px-2 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-1"><span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${d.color}"></span>${d.label}</span><span class="tabular-nums text-slate-700">${pct}% (${formatCompactLitersAxis(d.val)})</span></div>`;
+                }).join('')
+                : '<div class="col-span-full text-center text-[11px] text-slate-400 py-2">ยังไม่มีข้อมูลปริมาตรคงคลัง</div>';
         }
         if (mixCanvas && typeof Chart !== 'undefined') {
-            if (adminDegreeMixChart) adminDegreeMixChart.destroy();
-            adminDegreeMixChart = new Chart(mixCanvas.getContext('2d'), {
-                type: 'doughnut',
-                data: {
-                    labels: degSums.map(d => `${d.label} (L)`),
-                    datasets: [{
-                        data: totalDegVol > 0 ? degSums.map(d => d.val) : [1, 0, 0, 0, 0],
-                        backgroundColor: degSums.map(d => d.color),
-                        borderWidth: 2,
-                        borderColor: '#ffffff',
-                        datalabels: { display: false }
-                    }]
-                },
-                plugins: [createSmartDataLabelsPlugin({ id: 'stockmsDegreeMixLabels', mode: 'doughnut' })],
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: '58%',
-                    plugins: {
-                        datalabels: { display: false },
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                label: (ctx) => {
-                                    const v = totalDegVol > 0 ? Number(ctx.parsed || 0) : 0;
-                                    const p = totalDegVol > 0 ? ((v / totalDegVol) * 100).toFixed(1) : '0.0';
-                                    return `${ctx.label}: ${v.toLocaleString()} L (${p}%)`;
+            if (adminDegreeMixChart) { adminDegreeMixChart.destroy(); adminDegreeMixChart = null; }
+            if (degSums.length > 0 && totalDegVol > 0) {
+                adminDegreeMixChart = new Chart(mixCanvas.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: degSums.map(d => `${d.label} (L)`),
+                        datasets: [{
+                            data: degSums.map(d => d.val),
+                            backgroundColor: degSums.map(d => d.color),
+                            borderWidth: 2,
+                            borderColor: '#ffffff',
+                            datalabels: { display: false }
+                        }]
+                    },
+                    plugins: [createSmartDataLabelsPlugin({ id: 'stockmsDegreeMixLabels', mode: 'doughnut' })],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '58%',
+                        plugins: {
+                            datalabels: { display: false },
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => {
+                                        const v = Number(ctx.parsed || 0);
+                                        const p = totalDegVol > 0 ? ((v / totalDegVol) * 100).toFixed(1) : '0.0';
+                                        return `${ctx.label}: ${v.toLocaleString()} L (${p}%)`;
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            });
+                });
+            }
         }
     }
 
@@ -6513,11 +6560,17 @@
                 : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold hover:bg-slate-200';
         });
 
+        const activeRows = (Array.isArray(rows) ? rows : []).filter(hasFactoryData);
+        if (!activeRows.length) {
+            gridEl.innerHTML = '<div class="col-span-full p-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-200">ยังไม่มีโรงงานที่มีข้อมูลสำหรับวิเคราะห์</div>';
+            return;
+        }
+
         const iconForLevel = (lvl) => lvl === 'critical' ? 'fa-exclamation-circle text-rose-600'
             : (lvl === 'warn' ? 'fa-exclamation-triangle text-amber-600'
                 : (lvl === 'ok' ? 'fa-check-circle text-emerald-600' : 'fa-info-circle text-blue-600'));
 
-        gridEl.innerHTML = rows.map(r => {
+        gridEl.innerHTML = activeRows.map(r => {
             const a = r.analytics;
             const ins = r.insight;
             const rk = r.rank || {};
@@ -7174,18 +7227,22 @@
         document.getElementById('adminCompareModal')?.classList.remove('hidden');
 
         const rows = await loadAllFactoriesComparison();
-        adminCompareCachedRows = rows;
-        const totalNetworkStock = rows.reduce((sum, r) => sum + r.analytics.totalVol, 0);
-        const totalNetworkCap = rows.reduce((sum, r) => sum + r.analytics.totalCap, 0);
-        const totalNetworkProd30 = rows.reduce((sum, r) => sum + (Number(r.analytics.prod30d) || 0), 0);
-        const totalNetworkPack30 = rows.reduce((sum, r) => sum + (Number(r.analytics.pack30d) || 0), 0);
+        const activeRows = rows.filter(hasFactoryData);
+        const hiddenEmptyCount = Math.max(0, rows.length - activeRows.length);
+        adminCompareCachedRows = activeRows;
+
+        const totalNetworkStock = activeRows.reduce((sum, r) => sum + r.analytics.totalVol, 0);
+        const totalNetworkCap = activeRows.reduce((sum, r) => sum + r.analytics.totalCap, 0);
+        const totalNetworkProd30 = activeRows.reduce((sum, r) => sum + (Number(r.analytics.prod30d) || 0), 0);
+        const totalNetworkPack30 = activeRows.reduce((sum, r) => sum + (Number(r.analytics.pack30d) || 0), 0);
         const netUtil = totalNetworkCap > 0 ? ((totalNetworkStock / totalNetworkCap) * 100).toFixed(1) : '0.0';
-        const criticalCount = rows.filter(r => r.insight.riskLevel === 'critical').length;
+        const criticalCount = activeRows.filter(r => r.insight.riskLevel === 'critical').length;
 
         document.getElementById('adminCompareOverview').innerHTML = `
             <div class="p-3 sm:p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800">
-                <div class="text-[10px] sm:text-[11px] font-bold text-blue-600 dark:text-blue-400">จำนวนโรงงานทั้งหมด</div>
-                <div class="text-lg sm:text-xl font-black mt-0.5">${rows.length} โรงงาน</div>
+                <div class="text-[10px] sm:text-[11px] font-bold text-blue-600 dark:text-blue-400">โรงงานที่มีข้อมูล</div>
+                <div class="text-lg sm:text-xl font-black mt-0.5">${activeRows.length} โรงงาน</div>
+                ${hiddenEmptyCount > 0 ? `<div class="text-[10px] text-slate-500 mt-0.5">ซ่อน ${hiddenEmptyCount} โรงงานที่ยังไม่พบข้อมูล</div>` : ''}
             </div>
             <div class="p-3 sm:p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
                 <div class="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">ปริมาณสุรารวมทุกโรงงาน</div>
@@ -7205,7 +7262,7 @@
             </div>
         `;
 
-        document.getElementById('adminCompareTableBody').innerHTML = rows.map(r => {
+        document.getElementById('adminCompareTableBody').innerHTML = activeRows.length ? activeRows.map(r => {
             const a = r.analytics;
             const v40Tot = Number(a.v40Total !== undefined ? a.v40Total : (a.v40 + a.vLowOther));
             const free70 = Number(a.freeCap70 !== undefined ? a.freeCap70 : Math.max(0, (a.cap70 || 0) - a.v70));
@@ -7237,115 +7294,117 @@
                     </td>
                 </tr>
             `;
-        }).join('');
+        }).join('') : '<tr><td colspan="11" class="px-4 py-6 text-center text-xs text-slate-400">ยังไม่มีโรงงานที่มีข้อมูลสำหรับเปรียบเทียบ</td></tr>';
 
         // Render Comparison Bar Chart with Working Volume Top-Cap Limit Lines (70° & 40°, no overlapping labels)
         const canvas = document.getElementById('adminCompareBarCanvas');
         if (canvas && typeof Chart !== 'undefined') {
-            if (adminCompareChart) adminCompareChart.destroy();
-            const cap70Arr = rows.map(r => r.analytics.cap70 || 0);
-            const cap40Arr = rows.map(r => r.analytics.cap40 || 0);
+            if (adminCompareChart) { adminCompareChart.destroy(); adminCompareChart = null; }
+            if (activeRows.length > 0) {
+                const cap70Arr = activeRows.map(r => r.analytics.cap70 || 0);
+                const cap40Arr = activeRows.map(r => r.analytics.cap40 || 0);
 
-            const workingVolLimitPlugin = {
-                id: 'stockmsWorkingVolCaps',
-                afterDatasetsDraw(chart) {
-                    const { ctx, scales } = chart;
-                    const yScale = scales.y;
-                    if (!yScale) return;
-                    const meta70 = chart.getDatasetMeta(0);
-                    const meta40 = chart.getDatasetMeta(1);
-                    ctx.save();
-                    rows.forEach((r, idx) => {
-                        const drawCap = (barEl, capVal, strokeColor) => {
-                            if (!barEl || !capVal) return;
-                            const yPos = yScale.getPixelForValue(capVal);
-                            const halfW = Math.max(7, (barEl.width || 16) * 0.46);
-                            ctx.strokeStyle = strokeColor;
-                            ctx.lineWidth = 2;
-                            ctx.setLineDash([4, 2]);
-                            ctx.beginPath();
-                            ctx.moveTo(barEl.x - halfW, yPos);
-                            ctx.lineTo(barEl.x + halfW, yPos);
-                            ctx.stroke();
+                const workingVolLimitPlugin = {
+                    id: 'stockmsWorkingVolCaps',
+                    afterDatasetsDraw(chart) {
+                        const { ctx, scales } = chart;
+                        const yScale = scales.y;
+                        if (!yScale) return;
+                        const meta70 = chart.getDatasetMeta(0);
+                        const meta40 = chart.getDatasetMeta(1);
+                        ctx.save();
+                        activeRows.forEach((r, idx) => {
+                            const drawCap = (barEl, capVal, strokeColor) => {
+                                if (!barEl || !capVal) return;
+                                const yPos = yScale.getPixelForValue(capVal);
+                                const halfW = Math.max(7, (barEl.width || 16) * 0.46);
+                                ctx.strokeStyle = strokeColor;
+                                ctx.lineWidth = 2;
+                                ctx.setLineDash([4, 2]);
+                                ctx.beginPath();
+                                ctx.moveTo(barEl.x - halfW, yPos);
+                                ctx.lineTo(barEl.x + halfW, yPos);
+                                ctx.stroke();
 
-                            ctx.setLineDash([]);
-                            ctx.beginPath();
-                            ctx.moveTo(barEl.x - halfW, yPos - 3);
-                            ctx.lineTo(barEl.x - halfW, yPos + 3);
-                            ctx.moveTo(barEl.x + halfW, yPos - 3);
-                            ctx.lineTo(barEl.x + halfW, yPos + 3);
-                            ctx.stroke();
-                        };
-                        if (meta70 && !meta70.hidden && meta70.data?.[idx]) drawCap(meta70.data[idx], r.analytics.cap70, '#047857');
-                        if (meta40 && !meta40.hidden && meta40.data?.[idx]) drawCap(meta40.data[idx], r.analytics.cap40, '#1d4ed8');
-                    });
-                    ctx.restore();
-                }
-            };
+                                ctx.setLineDash([]);
+                                ctx.beginPath();
+                                ctx.moveTo(barEl.x - halfW, yPos - 3);
+                                ctx.lineTo(barEl.x - halfW, yPos + 3);
+                                ctx.moveTo(barEl.x + halfW, yPos - 3);
+                                ctx.lineTo(barEl.x + halfW, yPos + 3);
+                                ctx.stroke();
+                            };
+                            if (meta70 && !meta70.hidden && meta70.data?.[idx]) drawCap(meta70.data[idx], r.analytics.cap70, '#047857');
+                            if (meta40 && !meta40.hidden && meta40.data?.[idx]) drawCap(meta40.data[idx], r.analytics.cap40, '#1d4ed8');
+                        });
+                        ctx.restore();
+                    }
+                };
 
-            adminCompareChart = new Chart(canvas.getContext('2d'), {
-                type: 'bar',
-                data: {
-                    labels: rows.map(r => r.analytics.username.toUpperCase()),
-                    datasets: [
-                        { label: 'คงคลัง 70° (L)', data: rows.map(r => r.analytics.v70), backgroundColor: '#10b981', borderRadius: 6, barPercentage: 0.72, categoryPercentage: 0.76, order: 2, datalabels: { display: false } },
-                        { label: 'คงคลัง 40°/ต่ำกว่า (L)', data: rows.map(r => Number(r.analytics.v40Total !== undefined ? r.analytics.v40Total : (r.analytics.v40 + r.analytics.vLowOther))), backgroundColor: '#3b82f6', borderRadius: 6, barPercentage: 0.72, categoryPercentage: 0.76, order: 2, datalabels: { display: false } },
-                        { label: 'ลิมิต WV (70°)', data: cap70Arr, type: 'line', showLine: false, borderColor: '#047857', backgroundColor: '#047857', borderDash: [4, 2], borderWidth: 2, pointStyle: 'line', pointRadius: 0, pointHoverRadius: 0, fill: false, order: 1, datalabels: { display: false } },
-                        { label: 'ลิมิต WV (40°)', data: cap40Arr, type: 'line', showLine: false, borderColor: '#1d4ed8', backgroundColor: '#1d4ed8', borderDash: [4, 2], borderWidth: 2, pointStyle: 'line', pointRadius: 0, pointHoverRadius: 0, fill: false, order: 1, datalabels: { display: false } }
-                    ]
-                },
-                plugins: [
-                    workingVolLimitPlugin,
-                    createSmartDataLabelsPlugin({
-                        id: 'stockmsWorkingVolBarLabels',
-                        mode: 'vertical-bar',
-                        skipDatasets: [2, 3],
-                        getAvoidYPixels: (ch) => {
-                            const ys = ch.scales.y;
-                            if (!ys) return [];
-                            return rows.map(r => [
-                                r.analytics.cap70 ? ys.getPixelForValue(r.analytics.cap70) : undefined,
-                                r.analytics.cap40 ? ys.getPixelForValue(r.analytics.cap40) : undefined
-                            ]);
-                        }
-                    })
-                ],
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    layout: { padding: { top: 18, right: 8, left: 4, bottom: 2 } },
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        datalabels: { display: false },
-                        legend: {
-                            position: 'bottom',
-                            labels: { usePointStyle: true, boxWidth: 14, padding: 10, font: { size: 10, family: 'Sarabun', weight: 'bold' } }
+                adminCompareChart = new Chart(canvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: activeRows.map(r => r.analytics.username.toUpperCase()),
+                        datasets: [
+                            { label: 'คงคลัง 70° (L)', data: activeRows.map(r => r.analytics.v70), backgroundColor: '#10b981', borderRadius: 6, barPercentage: 0.72, categoryPercentage: 0.76, order: 2, datalabels: { display: false } },
+                            { label: 'คงคลัง 40°/ต่ำกว่า (L)', data: activeRows.map(r => Number(r.analytics.v40Total !== undefined ? r.analytics.v40Total : (r.analytics.v40 + r.analytics.vLowOther))), backgroundColor: '#3b82f6', borderRadius: 6, barPercentage: 0.72, categoryPercentage: 0.76, order: 2, datalabels: { display: false } },
+                            { label: 'ลิมิต WV (70°)', data: cap70Arr, type: 'line', showLine: false, borderColor: '#047857', backgroundColor: '#047857', borderDash: [4, 2], borderWidth: 2, pointStyle: 'line', pointRadius: 0, pointHoverRadius: 0, fill: false, order: 1, datalabels: { display: false } },
+                            { label: 'ลิมิต WV (40°)', data: cap40Arr, type: 'line', showLine: false, borderColor: '#1d4ed8', backgroundColor: '#1d4ed8', borderDash: [4, 2], borderWidth: 2, pointStyle: 'line', pointRadius: 0, pointHoverRadius: 0, fill: false, order: 1, datalabels: { display: false } }
+                        ]
+                    },
+                    plugins: [
+                        workingVolLimitPlugin,
+                        createSmartDataLabelsPlugin({
+                            id: 'stockmsWorkingVolBarLabels',
+                            mode: 'vertical-bar',
+                            skipDatasets: [2, 3],
+                            getAvoidYPixels: (ch) => {
+                                const ys = ch.scales.y;
+                                if (!ys) return [];
+                                return activeRows.map(r => [
+                                    r.analytics.cap70 ? ys.getPixelForValue(r.analytics.cap70) : undefined,
+                                    r.analytics.cap40 ? ys.getPixelForValue(r.analytics.cap40) : undefined
+                                ]);
+                            }
+                        })
+                    ],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        layout: { padding: { top: 18, right: 8, left: 4, bottom: 2 } },
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            datalabels: { display: false },
+                            legend: {
+                                position: 'bottom',
+                                labels: { usePointStyle: true, boxWidth: 14, padding: 10, font: { size: 10, family: 'Sarabun', weight: 'bold' } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.parsed.y || 0).toLocaleString()} L`
+                                }
+                            }
                         },
-                        tooltip: {
-                            callbacks: {
-                                label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.parsed.y || 0).toLocaleString()} L`
+                        scales: {
+                            x: {
+                                grid: { display: false },
+                                ticks: { font: { size: 10, family: 'Sarabun', weight: 'bold' } }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: Math.max(...cap70Arr, ...cap40Arr, 1000) * 1.12,
+                                grid: { color: 'rgba(148, 163, 184, 0.18)' },
+                                ticks: { font: { size: 10, family: 'Sarabun' }, callback: formatCompactLitersAxis }
                             }
                         }
-                    },
-                    scales: {
-                        x: {
-                            grid: { display: false },
-                            ticks: { font: { size: 10, family: 'Sarabun', weight: 'bold' } }
-                        },
-                        y: {
-                            beginAtZero: true,
-                            suggestedMax: Math.max(...cap70Arr, ...cap40Arr, 1000) * 1.12,
-                            grid: { color: 'rgba(148, 163, 184, 0.18)' },
-                            ticks: { font: { size: 10, family: 'Sarabun' }, callback: formatCompactLitersAxis }
-                        }
                     }
-                }
-            });
+                });
+            }
         }
 
-        renderAdminTopRankSection(rows);
-        renderAdminExtraVisuals(rows);
-        renderAdminFactoryInsightsGrid(rows);
+        renderAdminTopRankSection(activeRows);
+        renderAdminExtraVisuals(activeRows);
+        renderAdminFactoryInsightsGrid(activeRows);
     }
 
     async function renderAdminLogsModal(forceCloudSync = false) {
@@ -8534,14 +8593,120 @@
         triggerBackupAction: function () {
             if (typeof window.exportData === 'function') {
                 window.exportData();
-            } else {
-                navigateSeamlessly('index.html');
+                return;
             }
+            const activeFactory = getActiveFactoryId();
+            if (!activeFactory) return;
+            const p = readWorkingPayload(activeFactory);
+            const cleanPlan = { ...(p.planning_data || {}) };
+            delete cleanPlan.filterPaper;
+            delete cleanPlan.degreeGroups;
+            const dataStr = JSON.stringify({
+                factoryId: activeFactory,
+                transactions: p.liquor_transactions || [],
+                tankConfig: p.tank_config || {},
+                activeTanks: p.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
+                planningData: cleanPlan,
+                customTanks: p.custom_tanks || UNIFIED_DEFAULT_TANKS,
+                customBuildings: p.custom_buildings || UNIFIED_DEFAULT_BUILDINGS,
+                customDegreeGroups: normalizeDegreeGroups(p.custom_degree_groups),
+                tankSettingsHistory: p.tank_settings_history || [],
+                globalSettings: p.global_settings || {},
+                customQCLimits: p.custom_qc_limits || {},
+                filterPaperData: normalizeFilterPaperData(p.filter_paper_data)
+            }, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `blending_stock_${activeFactory}_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
         },
         triggerImportAction: function () {
             const imp = document.getElementById('importFile');
-            if (imp) imp.click();
-            else navigateSeamlessly('index.html');
+            if (imp) { imp.click(); return; }
+            let globalImp = document.getElementById('stockmsGlobalImportInput');
+            if (!globalImp) {
+                globalImp = document.createElement('input');
+                globalImp.type = 'file';
+                globalImp.id = 'stockmsGlobalImportInput';
+                globalImp.accept = '.json';
+                globalImp.className = 'hidden';
+                globalImp.addEventListener('change', (ev) => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = async (rev) => {
+                        try {
+                            const imported = JSON.parse(rev.target.result);
+                            if (!imported || typeof imported !== 'object' || Array.isArray(imported)) {
+                                throw new Error('โครงสร้างไฟล์ JSON ไม่ถูกต้อง');
+                            }
+                            const validKeys = ['transactions', 'liquor_transactions', 'customTanks', 'custom_tanks', 'customBuildings', 'custom_buildings', 'filterPaperData', 'filter_paper_data'];
+                            if (!validKeys.some(k => k in imported)) {
+                                throw new Error('ไม่พบข้อมูลระบบ StockMS ในไฟล์ JSON');
+                            }
+                            const activeFactory = getActiveFactoryId();
+                            if (!activeFactory) return;
+                            const reg = getLocalUsersRegistry();
+                            const rawBldgs = imported.customBuildings || imported.custom_buildings || UNIFIED_DEFAULT_BUILDINGS;
+                            const firstBldgKey = Object.keys(rawBldgs)[0] || 'Building_High';
+                            const legacyMap = { B_70_Large: 'Building_High', B_70: 'Building_110', B_40: 'Building_111' };
+                            const rawTanks = imported.customTanks || imported.custom_tanks || UNIFIED_DEFAULT_TANKS;
+                            const mappedTanks = rawTanks.map(t => {
+                                const c = { ...t };
+                                const tid = String(c.id || '');
+                                if (legacyMap[c.b] && rawBldgs[legacyMap[c.b]]) c.b = legacyMap[c.b];
+                                else if (!rawBldgs[c.b]) {
+                                    if (tid.includes('111') && rawBldgs.Building_111) c.b = 'Building_111';
+                                    else if (tid.includes('110') && rawBldgs.Building_110) c.b = 'Building_110';
+                                    else c.b = rawBldgs.Building_High ? 'Building_High' : firstBldgKey;
+                                }
+                                return c;
+                            });
+                            const rawPlan = { ...(imported.planningData || imported.planning_data || {}) };
+                            const exFp = imported.filterPaperData || imported.filter_paper_data || rawPlan.filterPaper;
+                            const exDeg = imported.customDegreeGroups || imported.custom_degree_groups || rawPlan.degreeGroups;
+                            delete rawPlan.filterPaper;
+                            delete rawPlan.degreeGroups;
+                            const payload = {
+                                username: activeFactory,
+                                factoryName: reg[activeFactory]?.displayName || activeFactory,
+                                initialized: true,
+                                updatedAt: new Date().toISOString(),
+                                liquor_transactions: Array.isArray(imported.transactions) ? imported.transactions : (Array.isArray(imported.liquor_transactions) ? imported.liquor_transactions : []),
+                                tank_config: imported.tankConfig || imported.tank_config || {},
+                                active_tanks: { high: null, deg40: null, nextHigh: null, next40: null, ...(imported.activeTanks || imported.active_tanks || {}) },
+                                planning_data: { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, ...rawPlan },
+                                custom_tanks: mappedTanks,
+                                custom_buildings: rawBldgs,
+                                custom_degree_groups: normalizeDegreeGroups(exDeg),
+                                global_settings: imported.globalSettings || imported.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+                                tank_settings_history: imported.tankSettingsHistory || imported.tank_settings_history || [],
+                                custom_qc_limits: imported.customQCLimits || imported.custom_qc_limits || {},
+                                filter_paper_data: normalizeFilterPaperData(exFp)
+                            };
+                            writeTenantLocalPayload(activeFactory, payload);
+                            applyPayloadToWorkingLocalStorage(payload, activeFactory);
+                            const synced = await saveFactoryToCloudNow(activeFactory, payload);
+                            if (typeof Swal !== 'undefined') {
+                                await Swal.fire(synced ? 'นำเข้าข้อมูลสำเร็จ!' : 'นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', synced ? 'โหลดข้อมูลและซิงค์เข้าสู่ฐานข้อมูลกลางเรียบร้อย' : 'บันทึกในเครื่องแล้ว กรุณากดซิงค์ซ้ำเมื่อออนไลน์', synced ? 'success' : 'warning');
+                            }
+                            triggerHostPageReload();
+                            refreshMobileShellData();
+                        } catch (err) {
+                            if (typeof Swal !== 'undefined') Swal.fire('พบข้อผิดพลาด', err.message || 'ไฟล์ JSON ไม่ถูกต้อง', 'error');
+                        }
+                        globalImp.value = '';
+                    };
+                    reader.readAsText(file);
+                });
+                document.body.appendChild(globalImp);
+            }
+            globalImp.click();
         }
     };
 

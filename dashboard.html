@@ -3299,9 +3299,13 @@ Batch: ${l.batch || '-'}
                     const uniqKey = `${tx.id || tx.batch || tx.date}-${tId}-${tx.batch || ''}`;
                     if (!seenKeys.has(uniqKey)) {
                         seenKeys.add(uniqKey);
+                        const rawDate = tx.date || new Date().toISOString();
+                        const normDate = (window.normalizeDateBE && /^\d{4}-\d{2}-\d{2}/.test(String(rawDate)))
+                            ? (window.normalizeDateBE(String(rawDate).slice(0, 10)) + String(rawDate).slice(10))
+                            : String(rawDate);
                         extracted.push({
                             id: tx.id || `TX-${Date.now()}`,
-                            date: tx.date || new Date().toISOString(),
+                            date: normDate,
                             tankId: tInfo.displayTank,
                             building: bldg,
                             degreeKey: degreeKey,
@@ -3324,9 +3328,13 @@ Batch: ${l.batch || '-'}
                             const lKey = `layer-${tx.id || ''}-${idx}-${l.batch || ''}`;
                             if (!seenKeys.has(lKey)) {
                                 seenKeys.add(lKey);
+                                const rawLayerDate = l.date || tx.date || new Date().toISOString();
+                                const normLayerDate = (window.normalizeDateBE && /^\d{4}-\d{2}-\d{2}/.test(String(rawLayerDate)))
+                                    ? (window.normalizeDateBE(String(rawLayerDate).slice(0, 10)) + String(rawLayerDate).slice(10))
+                                    : String(rawLayerDate);
                                 extracted.push({
                                     id: lKey,
-                                    date: l.date || tx.date || new Date().toISOString(),
+                                    date: normLayerDate,
                                     tankId: lInfo.displayTank,
                                     building: lMeta.building,
                                     degreeKey: lMeta.degreeKey,
@@ -3352,9 +3360,13 @@ Batch: ${l.batch || '-'}
                             const slKey = `srclayer-${tx.id || ''}-${idx}-${sl.batch || ''}`;
                             if (!seenKeys.has(slKey)) {
                                 seenKeys.add(slKey);
+                                const rawSrcDate = sl.date || tx.date || new Date().toISOString();
+                                const normSrcDate = (window.normalizeDateBE && /^\d{4}-\d{2}-\d{2}/.test(String(rawSrcDate)))
+                                    ? (window.normalizeDateBE(String(rawSrcDate).slice(0, 10)) + String(rawSrcDate).slice(10))
+                                    : String(rawSrcDate);
                                 extracted.push({
                                     id: slKey,
-                                    date: sl.date || tx.date || new Date().toISOString(),
+                                    date: normSrcDate,
                                     tankId: slInfo.displayTank,
                                     building: slMeta.building,
                                     degreeKey: slMeta.degreeKey,
@@ -4053,7 +4065,7 @@ Batch: ${l.batch || '-'}
             qcDistChartInstance = new Chart(canvas.getContext('2d'), {
                 type: 'doughnut',
                 data: {
-                    labels: labels,
+                    labels: totalFails === 0 ? ['ผ่านเกณฑ์ทั้งหมด (OK)'] : labels,
                     datasets: [{
                         data: totalFails === 0 ? [1] : dataVals,
                         backgroundColor: totalFails === 0 ? ['#10b981'] : ['#f43f5e', '#f59e0b', '#8b5cf6', '#0ea5e9', '#6366f1', '#14b8a6'],
@@ -4232,8 +4244,8 @@ Batch: ${l.batch || '-'}
                 return `
                     <tr class="${rowBg} border-b border-slate-100 dark:border-slate-800/60 text-xs">
                         <td class="p-3 whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">
-                            <div>${esc(r.date.slice(0, 10))}</div>
-                            <div class="text-[10px] text-slate-400">${esc(r.date.slice(11, 16) || '')}</div>
+                            <div>${esc(String(r.date || '').slice(0, 10))}</div>
+                            <div class="text-[10px] text-slate-400">${esc(String(r.date || '').slice(11, 16) || '')}</div>
                         </td>
                         <td class="p-3 whitespace-nowrap">
                             <div class="font-extrabold text-slate-800 dark:text-slate-100">${esc(r.tankId)}</div>

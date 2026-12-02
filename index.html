@@ -1867,8 +1867,32 @@ function checkSharedLink() {
                     activeTanks = imported.activeTanks || { high: null, deg40: null, nextHigh: null, next40: null };
                     planningData = imported.planningData || planningData;
                     if (imported.customTanks) TANK_DEFINITIONS = imported.customTanks;
+                    const sharedBldgs = imported.customBuildings || imported.custom_buildings;
+                    if (sharedBldgs && typeof sharedBldgs === 'object') {
+                        BUILDINGS = JSON.parse(JSON.stringify(sharedBldgs));
+                        localStorage.setItem('custom_buildings', JSON.stringify(BUILDINGS));
+                    }
+                    const sharedDegs = imported.customDegreeGroups || imported.custom_degree_groups || (planningData && planningData.degreeGroups);
+                    if (sharedDegs) {
+                        localStorage.setItem('custom_degree_groups', JSON.stringify(sharedDegs));
+                        if (window.StockMSDegreeGroups && typeof window.StockMSDegreeGroups.setList === 'function') {
+                            window.StockMSDegreeGroups.setList(sharedDegs, { silent: true });
+                        }
+                    }
+                    const sharedFP = imported.filterPaperData || imported.filter_paper_data || (planningData && planningData.filterPaper);
+                    if (sharedFP) {
+                        localStorage.setItem('filter_paper_data', JSON.stringify(sharedFP));
+                        if (window.StockMSFilterPaper && typeof window.StockMSFilterPaper.setData === 'function') {
+                            window.StockMSFilterPaper.setData(sharedFP, { silent: true });
+                        }
+                    }
+                    if (planningData && typeof planningData === 'object') {
+                        delete planningData.filterPaper;
+                        delete planningData.degreeGroups;
+                    }
 
                     saveData();
+                    if (typeof syncAllDegreeAndBuildingUI === 'function') syncAllDegreeAndBuildingUI();
                     recalculateState();
                     window.location.hash = ""; // ล้าง hash หลังโหลดเสร็จ
                     Swal.fire('โหลดข้อมูลสำเร็จ!', '', 'success');
@@ -2482,15 +2506,23 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             } catch(e) {}
             let filterPaperData = null;
             try {
-                filterPaperData = JSON.parse(localStorage.getItem('filter_paper_data') || 'null');
+                if (window.StockMSFilterPaper && typeof window.StockMSFilterPaper.getData === 'function') {
+                    filterPaperData = window.StockMSFilterPaper.getData();
+                } else {
+                    const rawFp = JSON.parse(localStorage.getItem('filter_paper_data') || 'null');
+                    filterPaperData = rawFp && window.StockMSFilterPaper?.normalize ? window.StockMSFilterPaper.normalize(rawFp) : rawFp;
+                }
             } catch(e) {}
+            const cleanPlan = { ...(planningData || {}) };
+            delete cleanPlan.filterPaper;
+            delete cleanPlan.degreeGroups;
             const activeFactory = window.StockMSAuth?.getActiveFactoryId?.() || 'stockms';
             const dataStr = JSON.stringify({ 
                 factoryId: activeFactory,
                 transactions, 
                 tankConfig, 
                 activeTanks, 
-                planningData, 
+                planningData: cleanPlan, 
                 customTanks: TANK_DEFINITIONS, 
                 customBuildings: BUILDINGS, 
                 customDegreeGroups: getDegreeGroups(),
@@ -2515,47 +2547,82 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             reader.onload = async function(e) {
                 try {
                     const importedData = JSON.parse(e.target.result);
-                    if (importedData.customBuildings) BUILDINGS = importedData.customBuildings;
-                    const importedDeg = importedData.customDegreeGroups || importedData.planningData?.degreeGroups;
+                    if (!importedData || typeof importedData !== 'object' || Array.isArray(importedData)) {
+                        throw new Error('ไฟล์ไม่ใช่รูปแบบข้อมูล StockMS JSON ที่ถูกต้อง');
+                    }
+                    const domainKeys = ['transactions', 'liquor_transactions', 'customTanks', 'custom_tanks', 'customBuildings', 'custom_buildings', 'tankConfig', 'tank_config', 'planningData', 'planning_data', 'filterPaperData', 'filter_paper_data', 'customDegreeGroups', 'custom_degree_groups', 'customQCLimits', 'custom_qc_limits'];
+                    if (!domainKeys.some(k => Object.prototype.hasOwnProperty.call(importedData, k))) {
+                        throw new Error('ไม่พบโครงสร้างข้อมูลหลักของ StockMS ในไฟล์สำรอง');
+                    }
+
+                    const rawPlan = importedData.planningData || importedData.planning_data || null;
+                    const rawBuildings = importedData.customBuildings || importedData.custom_buildings;
+                    BUILDINGS = (rawBuildings && typeof rawBuildings === 'object' && !Array.isArray(rawBuildings))
+                        ? JSON.parse(JSON.stringify(rawBuildings))
+                        : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
+
+                    const importedDeg = importedData.customDegreeGroups || importedData.custom_degree_groups || rawPlan?.degreeGroups;
                     if (Array.isArray(importedDeg) && importedDeg.length > 0 && window.StockMSDegreeGroups?.normalize) {
                         customDegreeGroups = window.StockMSDegreeGroups.normalize(importedDeg);
                         localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
+                        if (window.StockMSDegreeGroups?.setList) window.StockMSDegreeGroups.setList(customDegreeGroups, { silent: true });
                     } else if (window.StockMSDegreeGroups?.getDefaults) {
                         customDegreeGroups = window.StockMSDegreeGroups.getDefaults();
                         localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
+                        if (window.StockMSDegreeGroups?.setList) window.StockMSDegreeGroups.setList(customDegreeGroups, { silent: true });
                     }
-                    if (importedData.globalSettings) globalSettings = importedData.globalSettings;
-                    if (importedData.tankSettingsHistory) tankSettingsHistory = importedData.tankSettingsHistory;
-                    if (importedData.tankConfig) tankConfig = importedData.tankConfig;
-                    if (importedData.customQCLimits) {
-                        localStorage.setItem('custom_qc_limits', JSON.stringify(importedData.customQCLimits));
+
+                    const rawGs = importedData.globalSettings || importedData.global_settings;
+                    globalSettings = (rawGs && typeof rawGs === 'object') ? JSON.parse(JSON.stringify(rawGs)) : { cap70: 150000, cap40: 150000, cap35: 100000, cap30: 100000, cap28: 100000, capByDegree: {} };
+
+                    const rawHist = importedData.tankSettingsHistory || importedData.tank_settings_history;
+                    tankSettingsHistory = Array.isArray(rawHist) ? rawHist : [];
+
+                    const rawCfg = importedData.tankConfig || importedData.tank_config;
+                    tankConfig = (rawCfg && typeof rawCfg === 'object') ? rawCfg : {};
+
+                    const rawQc = importedData.customQCLimits || importedData.custom_qc_limits;
+                    if (rawQc && typeof rawQc === 'object') {
+                        localStorage.setItem('custom_qc_limits', JSON.stringify(rawQc));
                     } else {
                         localStorage.removeItem('custom_qc_limits');
                     }
-                    const importedFp = importedData.filterPaperData || importedData.filter_paper_data;
+
+                    const importedFp = importedData.filterPaperData || importedData.filter_paper_data || rawPlan?.filterPaper;
                     if (importedFp && typeof importedFp === 'object') {
                         const normalizedFp = window.StockMSFilterPaper?.normalize ? window.StockMSFilterPaper.normalize(importedFp) : importedFp;
                         localStorage.setItem('filter_paper_data', JSON.stringify(normalizedFp));
+                        if (window.StockMSFilterPaper?.setData) window.StockMSFilterPaper.setData(normalizedFp, { silent: true });
                     } else {
                         localStorage.removeItem('filter_paper_data');
+                        if (window.StockMSFilterPaper?.getDefaults && window.StockMSFilterPaper?.setData) {
+                            window.StockMSFilterPaper.setData(window.StockMSFilterPaper.getDefaults(), { silent: true });
+                        }
                     }
-                    if (importedData.activeTanks) {
-                        activeTanks = { 
-                            high: null, deg40: null, nextHigh: null, next40: null, 
-                            ...importedData.activeTanks 
-                        };
-                    }
-                    if (importedData.planningData) {
+
+                    const rawActive = importedData.activeTanks || importedData.active_tanks;
+                    activeTanks = (rawActive && typeof rawActive === 'object')
+                        ? { high: null, deg40: null, nextHigh: null, next40: null, ...rawActive }
+                        : { high: null, deg40: null, nextHigh: null, next40: null };
+
+                    if (rawPlan && typeof rawPlan === 'object') {
+                        const cleanPlan = { ...rawPlan };
+                        delete cleanPlan.filterPaper;
+                        delete cleanPlan.degreeGroups;
                         planningData = { 
-                            highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, 
-                            ...importedData.planningData 
+                            highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, usageByDegree: {}, supplyByDegree: {},
+                            ...cleanPlan 
                         };
+                    } else {
+                        planningData = { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, usageByDegree: {}, supplyByDegree: {} };
                     }
-                    if (importedData.transactions) {
-                        transactions = importedData.transactions;
-                    }
-                    if (importedData.customTanks) {
-                        let tanksToImport = importedData.customTanks;
+
+                    const rawTx = importedData.transactions || importedData.liquor_transactions;
+                    transactions = Array.isArray(rawTx) ? rawTx : [];
+
+                    const rawTanks = importedData.customTanks || importedData.custom_tanks;
+                    if (Array.isArray(rawTanks)) {
+                        let tanksToImport = JSON.parse(JSON.stringify(rawTanks));
                         const legacyMap = {
                             "B_70_Large": "Building_High",
                             "B_70": "Building_110",
@@ -2563,11 +2630,12 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                         };
                         const firstBldg = Object.keys(BUILDINGS)[0] || "Building_High";
                         tanksToImport.forEach(tank => {
+                            const tIdStr = String(tank.id || '');
                             if (legacyMap[tank.b] && BUILDINGS[legacyMap[tank.b]]) {
                                 tank.b = legacyMap[tank.b];
                             } else if (!BUILDINGS[tank.b]) {
-                                if (tank.id.includes('111') && BUILDINGS["Building_111"]) tank.b = "Building_111";
-                                else if (tank.id.includes('110') && BUILDINGS["Building_110"]) tank.b = "Building_110";
+                                if (tIdStr.includes('111') && BUILDINGS["Building_111"]) tank.b = "Building_111";
+                                else if (tIdStr.includes('110') && BUILDINGS["Building_110"]) tank.b = "Building_110";
                                 else tank.b = BUILDINGS["Building_High"] ? "Building_High" : firstBldg;
                             }
                         });
@@ -2576,7 +2644,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     if (typeof window.ensureReferencedTanksInList === 'function') {
                         TANK_DEFINITIONS = window.ensureReferencedTanksInList(TANK_DEFINITIONS, transactions);
                     }
-                    saveData(); 
+                    saveData();
+                    if (typeof syncAllDegreeAndBuildingUI === 'function') syncAllDegreeAndBuildingUI();
                     recalculateState(); 
                     let synced = true;
                     if (window.StockMSStorage?.syncNow) {
@@ -5325,7 +5394,8 @@ function renderPayRows() {
                 groupTxs.forEach(tIn => { seriesRows.push({ id: Date.now() + Math.random(), tank: tIn.tankId, volume: tIn.volume, batch: tIn.batch }); });
 
                 const targetDef = TANK_DEFINITIONS.find(t => t.id === groupTxs[0].tankId);
-                const bldg = targetDef ? targetDef.b : (groupTxs[0].tankId && groupTxs[0].tankId.includes('/111') ? 'Building_111' : 'Building_110');
+                const fallbackBldg = BUILDINGS['Building_110'] ? 'Building_110' : (Object.keys(BUILDINGS)[0] || 'Building_110');
+                const bldg = targetDef ? targetDef.b : (groupTxs[0].tankId && groupTxs[0].tankId.includes('/111') ? (BUILDINGS['Building_111'] ? 'Building_111' : fallbackBldg) : fallbackBldg);
                 const bldgEl = document.getElementById('tBuilding');
                 if (bldgEl) bldgEl.value = bldg;
 
@@ -5347,7 +5417,8 @@ function renderPayRows() {
                 groupTxs.forEach(tOut => { payRows.push({ id: Date.now() + Math.random(), tank: tOut.tankId, volume: tOut.volume, batchInfo: '' }); });
 
                 const targetDef = TANK_DEFINITIONS.find(t => t.id === groupTxs[0].tankId);
-                const bldg = targetDef ? targetDef.b : (groupTxs[0].tankId && groupTxs[0].tankId.includes('/111') ? 'Building_111' : 'Building_110');
+                const fallbackBldg = BUILDINGS['Building_110'] ? 'Building_110' : (Object.keys(BUILDINGS)[0] || 'Building_110');
+                const bldg = targetDef ? targetDef.b : (groupTxs[0].tankId && groupTxs[0].tankId.includes('/111') ? (BUILDINGS['Building_111'] ? 'Building_111' : fallbackBldg) : fallbackBldg);
                 const bldgEl = document.getElementById('tBuilding');
                 if (bldgEl) bldgEl.value = bldg;
 
@@ -6270,17 +6341,26 @@ function exportHistoryPDF() {
 
     const fTank = document.getElementById('filterTank').value.toLowerCase(); 
     const fNoteEl = document.getElementById('filterNote');
-    const fNote = fNoteEl ? fNoteEl.value.toLowerCase() : '';
-    const fType = document.getElementById('filterType').value; 
-    const fStart = document.getElementById('filterStartMonth').value; 
+    const fNote = fNoteEl ? fNoteEl.value.toLowerCase().trim() : '';
+    const fType = document.getElementById('filterType').value;
+    const fDeg = document.getElementById('filterDegree') ? document.getElementById('filterDegree').value : '';
+    const fStart = document.getElementById('filterStartMonth').value;
     const filterDateEl = document.getElementById('filterDate');
     const fDate = filterDateEl ? filterDateEl.value : '';
+    const groups = typeof getDegreeGroups === 'function' ? getDegreeGroups() : [];
 
     // กรองข้อมูลทั้งหมด (ดึงมาครบทุกรายการ ไม่มีการตัดแบ่งหน้าจอ)
     let filteredData = [...transactions].sort((a,b) => b.id - a.id).filter(item => {
         // ค้นหาเลขถังแบบตรงตัวเป๊ะ (Exact Match)
-        const matchTank = fTank === '' ? true : item.tankId.toLowerCase() === fTank.trim(); 
-        const matchNote = !fNote || (item.notes && item.notes.toLowerCase().includes(fNote));
+        const matchTank = fTank === '' ? true : String(item.tankId || '').toLowerCase() === fTank.trim();
+        let matchNote = true;
+        if (fNote) {
+            const noteHit = item.notes && item.notes.toLowerCase().includes(fNote);
+            const batchHit = item.batch && item.batch.toLowerCase().includes(fNote);
+            const actHit = item.actualBatches && item.actualBatches.toLowerCase().includes(fNote);
+            const layerHit = Array.isArray(item.sourceLayers) && item.sourceLayers.some(l => l.batch && l.batch.toLowerCase().includes(fNote));
+            matchNote = !!(noteHit || batchHit || actHit || layerHit);
+        }
         let matchType = true;
         
         if(fType) { 
@@ -6289,19 +6369,25 @@ function exportHistoryPDF() {
             else matchType = item.type === fType; 
         }
         
-           const itemMonth = item.date.substring(0, 7); 
-        let matchDate = true; 
-        if (fStart && itemMonth !== fStart) matchDate = false; 
-        if (fDate && item.date !== fDate) matchDate = false;
+        let matchDegree = true;
+        if (fDeg && window.StockMSDegreeGroups?.resolveTxDegreeKey) {
+            matchDegree = window.StockMSDegreeGroups.resolveTxDegreeKey(item, TANK_DEFINITIONS, BUILDINGS, groups) === fDeg;
+        }
+        const normItemDate = window.normalizeDateBE ? window.normalizeDateBE(item.date) : String(item.date || '');
+        const itemMonth = normItemDate.substring(0, 7);
+        let matchDate = true;
+        if (fStart && itemMonth !== fStart) matchDate = false;
+        if (fDate && normItemDate !== (window.normalizeDateBE ? window.normalizeDateBE(fDate) : fDate)) matchDate = false;
         
-        return matchTank && matchType && matchDate && matchNote;
+        return matchTank && matchType && matchDegree && matchDate && matchNote;
     });
 
     if (filteredData.length === 0) { Swal.fire('No Data', 'ไม่พบข้อมูลตามเงื่อนไขที่กำหนด', 'warning'); return; }
 
     let filterTexts = []; 
     if (fTank) filterTexts.push(`Tank: ${fTank}`); 
-    if (fType) filterTexts.push(`Type: ${fType}`); 
+    if (fType) filterTexts.push(`Type: ${fType}`);
+    if (fDeg) filterTexts.push(`Degree: ${fDeg}°`);
     if (fStart) filterTexts.push(`Month: ${fStart}`); 
     if (fDate) filterTexts.push(`Date: ${fDate}`);
     if (fNote) filterTexts.push(`Keyword: "${fNote}"`); 
@@ -6319,8 +6405,9 @@ function exportHistoryPDF() {
         else if(tx.type.includes('BLEND')) typeLabel = 'BLEND';
         
         let cleanNote = tx.notes ? tx.notes.replace(new RegExp("<[^>]*>", "gm"), "") : '-';
-        
-        return [ tx.date, typeLabel, tx.tankId, tx.batch || '-', parseInt(tx.volume).toLocaleString(), tx.balanceSnapshot ? parseInt(tx.balanceSnapshot).toLocaleString() : '-', cleanNote ];
+        const fmtVol = (v) => (parseFloat(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        const snapVal = (tx.balanceSnapshot !== undefined && tx.balanceSnapshot !== null) ? fmtVol(tx.balanceSnapshot) : '-';
+        return [ tx.date, typeLabel, tx.tankId, tx.batch || '-', fmtVol(tx.volume), snapVal, cleanNote ];
     });
 
     doc.setFontSize(16); 
@@ -6369,6 +6456,7 @@ function exportHistoryPDF() {
 
         function loadAuditData() {
             const auditDate = document.getElementById('auditDate').value; const searchBatch = document.getElementById('auditBatchSearch').value.toLowerCase().trim(); const sortBy = document.getElementById('auditSortBy').value; const container = document.getElementById('auditContent');
+            const normD = window.normalizeDateBE || (s => String(s || ''));
             let targetTxs = [];
 
             if (searchBatch) {
@@ -6379,7 +6467,10 @@ function exportHistoryPDF() {
                     if (tx.sourceLayers && tx.sourceLayers.some(l => l.batch && l.batch.toLowerCase().includes(searchBatch))) matches = true;
                     return matches;
                 });
-            } else if (auditDate) { targetTxs = transactions.filter(tx => tx.date === auditDate); }
+            } else if (auditDate) {
+                const targetDate = normD(auditDate);
+                targetTxs = transactions.filter(tx => normD(tx.date) === targetDate);
+            }
 
             if (targetTxs.length === 0) { container.innerHTML = `<div class="text-center text-slate-500 py-10 bg-white rounded-lg border border-slate-200 shadow-sm"><i class="fas fa-box-open text-3xl mb-3 text-slate-300"></i><p>ไม่พบข้อมูลที่ตรงกับเงื่อนไข</p></div>`; return; }
 
@@ -6403,11 +6494,30 @@ function exportHistoryPDF() {
             if (batchKeys.length === 0) { container.innerHTML = `<div class="text-center text-slate-500 py-10 bg-white rounded-lg border border-slate-200"><p>ไม่พบ Batch ที่ค้นหา</p></div>`; return; }
 
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s || ''));
+            const degGroups = typeof getDegreeGroups === 'function' ? getDegreeGroups() : [];
             let html = '<div class="space-y-6">';
             batchKeys.forEach(batchNo => {
                 let txs = batchGroups[batchNo];
-                const getBType = (tId) => { let d = TANK_DEFINITIONS.find(t=>t.id===tId); return (d && BUILDINGS[d.b]) ? BUILDINGS[d.b].type : ''; };
-                const getProcessWeight = (tx) => { const bType = getBType(tx.tankId); if((tx.type === 'IN' || tx.type === 'INITIAL_IN') && bType === 'High') return 1; if(tx.type === 'TRANSFER_OUT') return 2; if(tx.type === 'TRANSFER_IN') return 3; if((tx.type === 'OUT' || tx.type === 'BLEND_OUT') && bType === 'High') return 4; if((tx.type === 'IN' || tx.type === 'BLEND_IN') && bType === '40Deg') return 5; if(tx.type === 'OUT' && bType === '40Deg') return 6; return 99; };
+                const getTankMeta = (tId) => {
+                    const d = TANK_DEFINITIONS.find(t => t.id === tId);
+                    const grp = d && typeof resolveTankGroupMeta === 'function' ? resolveTankGroupMeta(d) : null;
+                    const cat = grp ? grp.category : ((d && BUILDINGS[d.b]) ? BUILDINGS[d.b].type : '');
+                    return { grp, cat, deg: grp ? grp.degreeKey : '' };
+                };
+                const isTankRaw = (tId) => {
+                    const meta = getTankMeta(tId);
+                    return typeof isRawGroup === 'function' ? isRawGroup(meta.cat || meta.deg) : meta.cat === 'High';
+                };
+                const getProcessWeight = (tx) => {
+                    const raw = isTankRaw(tx.tankId);
+                    if ((tx.type === 'IN' || tx.type === 'INITIAL_IN') && raw) return 1;
+                    if (tx.type === 'TRANSFER_OUT') return 2;
+                    if (tx.type === 'TRANSFER_IN') return 3;
+                    if ((tx.type === 'OUT' || tx.type === 'BLEND_OUT') && raw) return 4;
+                    if ((tx.type === 'IN' || tx.type === 'BLEND_IN') && !raw) return 5;
+                    if (tx.type === 'OUT' && !raw) return 6;
+                    return 99;
+                };
 
                 if (sortBy === 'process') { txs.sort((a, b) => getProcessWeight(a) - getProcessWeight(b) || a.id - b.id); } 
                 else { txs.sort((a, b) => a.id - b.id); }
@@ -6416,15 +6526,18 @@ function exportHistoryPDF() {
 
                 txs.forEach(tx => {
                     let actionText = ''; let actionColor = ''; let actionIcon = ''; let vol = parseFloat(tx.volume);
+                    const txDeg = window.StockMSDegreeGroups?.resolveTxDegreeKey
+                        ? window.StockMSDegreeGroups.resolveTxDegreeKey(tx, TANK_DEFINITIONS, BUILDINGS, degGroups)
+                        : (getTankMeta(tx.tankId).deg || tx.targetDegree || '40');
                     if (tx.type === 'INITIAL_IN') { actionText = 'ยอดยกมา'; actionColor = 'text-emerald-600 bg-emerald-50'; actionIcon = 'fa-layer-group'; totalIn += vol; }
                     else if (tx.type === 'IN') { actionText = 'รับเข้าสุรา'; actionColor = 'text-emerald-600 bg-emerald-50'; actionIcon = 'fa-arrow-down'; totalIn += vol; }
                     else if (tx.type === 'OUT') { actionText = 'จ่ายออก / บรรจุ'; actionColor = 'text-blue-600 bg-blue-50'; actionIcon = 'fa-arrow-up'; totalOut += vol; }
                     else if (tx.type === 'BLEND_IN') { 
-                        const d = tx.targetDegree || '40'; // ดึงดีกรีของ Transaction
+                        const d = tx.targetDegree || txDeg || '40';
                         actionText = `รับปรุง (${d}°)`; 
                         actionColor = 'text-fuchsia-600 bg-fuchsia-50'; actionIcon = 'fa-tint'; totalIn += vol; 
                     }
-                    else if (tx.type === 'BLEND_OUT') { actionText = 'จ่ายปรุง (70°)'; actionColor = 'text-fuchsia-600 bg-fuchsia-50'; actionIcon = 'fa-tint-slash'; totalOut += vol; }
+                    else if (tx.type === 'BLEND_OUT') { actionText = `จ่ายปรุง (${txDeg || '70'}°)`; actionColor = 'text-fuchsia-600 bg-fuchsia-50'; actionIcon = 'fa-tint-slash'; totalOut += vol; }
                     else if (tx.type === 'TRANSFER_IN') { actionText = 'รับโอน'; actionColor = 'text-indigo-600 bg-indigo-50'; actionIcon = 'fa-sign-in-alt'; totalIn += vol; }
                     else if (tx.type === 'TRANSFER_OUT') { actionText = 'จ่ายโอน'; actionColor = 'text-indigo-600 bg-indigo-50'; actionIcon = 'fa-sign-out-alt'; totalOut += vol; }
 
@@ -6449,17 +6562,18 @@ function exportHistoryPDF() {
                     `;
                 });
 
-let s1_txs = txs.filter(t => (t.type === 'IN' || t.type === 'INITIAL_IN') && getBType(t.tankId) === 'High');
+                let s1_txs = txs.filter(t => (t.type === 'IN' || t.type === 'INITIAL_IN') && isTankRaw(t.tankId));
                 let trf_out = txs.filter(t => t.type === 'TRANSFER_OUT');
                 let trf_in = txs.filter(t => t.type === 'TRANSFER_IN');
-                let s2_txs = txs.filter(t => (t.type === 'OUT' || t.type === 'BLEND_OUT') && getBType(t.tankId) === 'High');
+                let s2_txs = txs.filter(t => (t.type === 'OUT' || t.type === 'BLEND_OUT') && isTankRaw(t.tankId));
                 
-                // ใช้การเช็คเงื่อนไขอาคารที่ไม่ใช่ High แทน 40Deg เพื่อให้ครอบคลุมการปรุงทุกดีกรีที่อยู่นอกโรงบ่ม
-                let s3_txs = txs.filter(t => (t.type === 'IN' || t.type === 'BLEND_IN' || t.type === 'INITIAL_IN') && getBType(t.tankId) !== 'High');
-                let s4_txs = txs.filter(t => t.type === 'OUT' && getBType(t.tankId) !== 'High');
+                // ใช้กลุ่มที่ไม่ใช่สุราตั้งต้น (Raw) เพื่อให้ครอบคลุมการปรุงทุกดีกรีและประเภทที่สร้างเพิ่ม
+                let s3_txs = txs.filter(t => (t.type === 'IN' || t.type === 'BLEND_IN' || t.type === 'INITIAL_IN') && !isTankRaw(t.tankId));
+                let s4_txs = txs.filter(t => t.type === 'OUT' && !isTankRaw(t.tankId));
 
-                // Insight: ค้นหาดีกรีทั้งหมดที่มีการใช้งานจริงใน Batch/Lot นี้ แล้วนำมาต่อ String (เช่น ถ้าถูกแบ่งไปทั้ง 35° และ 28° จะแสดง "35/28°")
-                let batchDegrees = [...new Set([...s3_txs, ...s4_txs].map(t => t.targetDegree || '40'))].sort((a,b)=>b-a);
+                let rawDegrees = [...new Set([...s1_txs, ...s2_txs].map(t => getTankMeta(t.tankId).deg || '70'))].sort((a,b)=>b-a);
+                let rawDegDisplay = rawDegrees.length > 0 ? rawDegrees.join('/') + '°' : '70°';
+                let batchDegrees = [...new Set([...s3_txs, ...s4_txs].map(t => getTankMeta(t.tankId).deg || t.targetDegree || '40'))].sort((a,b)=>b-a);
                 let degDisplay = batchDegrees.length > 0 ? batchDegrees.join('/') + '°' : '40°';
 
                 function createNode(title, subtitle, icon, baseColorClass, txList) {
@@ -6472,12 +6586,11 @@ let s1_txs = txs.filter(t => (t.type === 'IN' || t.type === 'INITIAL_IN') && get
                     return `<div class="relative z-10 hover:z-50 flex flex-col items-center bg-slate-50 px-2 group ${cursor} ${opacityClass} transition-all duration-300"><div class="w-10 h-10 rounded-full bg-${colorClass}-100 text-${colorClass}-600 flex items-center justify-center text-lg border-2 border-white shadow-sm mb-1 transition-transform ${hoverScale}"><i class="fas ${icon}"></i></div><div class="text-[10px] font-bold text-slate-700">${title}</div><div class="text-[9px] text-${colorClass}-600 bg-${colorClass}-50 px-1.5 py-0.5 rounded mt-0.5">${subtitle}</div>${tooltipHtml}</div>`;
                 }
 
-                // นำตัวแปร degDisplay มาเสียบแทนคำว่า 40° 
                 let flowNodes = [ 
-                    createNode('รับ 70°', 'Lot แรกเข้า', 'fa-truck-loading', 'emerald', s1_txs), 
+                    createNode(`รับ ${rawDegDisplay}`, 'Lot แรกเข้า', 'fa-truck-loading', 'emerald', s1_txs), 
                     createNode('จ่ายโอน', 'โอนย้าย', 'fa-sign-out-alt', 'indigo', trf_out), 
                     createNode('รับโอน', 'โอนย้าย', 'fa-sign-in-alt', 'indigo', trf_in), 
-                    createNode('จ่าย 70°', 'ดึง Batch ออก', 'fa-tint-slash', 'blue', s2_txs), 
+                    createNode(`จ่าย ${rawDegDisplay}`, 'ดึง Batch ออก', 'fa-tint-slash', 'blue', s2_txs), 
                     createNode(`รับ ${degDisplay}`, 'สืบทอด Batch', 'fa-vial', 'fuchsia', s3_txs), 
                     createNode('จ่ายบรรจุ', `Lot ขวด ${degDisplay}`, 'fa-box', 'amber', s4_txs) 
                 ];
