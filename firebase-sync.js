@@ -68,12 +68,74 @@
     const TENANT_PREFIX = 'stockms_tenant::';
     const AUTH_EMAIL_DOMAIN = 'stockms-ac899.firebaseapp.com';
     const FULLSCREEN_PREF_KEY = 'stockms_immersive_fullscreen';
-    const TX_CHUNK_SIZE = 350;
+    const TX_CHUNK_SIZE = 100;
+    const MAX_CHUNK_JSON_BYTES = 100000;
+    const MAX_CHUNK_INDEX_EST = 14000;
     const IDB_CACHE_NAME = 'stockms_cache_db_v1';
     const memoryTenantPayloads = {};
     const memorySnapshotsMap = {};
     const saveQueueByFactory = {};
     const saveGenerationByFactory = {};
+    let lastCloudSaveError = null;
+
+    function estimateFirestoreNodeMetrics(val) {
+        let maps = 0, props = 0, arrItems = 0;
+        const stack = [val];
+        while (stack.length) {
+            const cur = stack.pop();
+            if (!cur || typeof cur !== 'object') continue;
+            if (Array.isArray(cur)) {
+                arrItems += cur.length;
+                for (let i = 0; i < cur.length; i++) stack.push(cur[i]);
+            } else {
+                maps++;
+                const keys = Object.keys(cur);
+                props += keys.length;
+                for (let i = 0; i < keys.length; i++) stack.push(cur[keys[i]]);
+            }
+        }
+        return 2 * (maps + props + arrItems);
+    }
+
+    function splitTransactionsIntoSafeChunks(txs) {
+        const list = Array.isArray(txs) ? txs : [];
+        if (list.length === 0) return [[]];
+        const chunks = [];
+        let cur = [];
+        let curBytes = 0;
+        let curIdx = 0;
+        for (let i = 0; i < list.length; i++) {
+            const tx = list[i];
+            let txJson = '';
+            try { txJson = JSON.stringify(tx) || '{}'; } catch (e) { txJson = '{}'; }
+            const txBytes = txJson.length * 2;
+            const txIdx = estimateFirestoreNodeMetrics(tx);
+            if (cur.length > 0 && (cur.length >= TX_CHUNK_SIZE || (curBytes + txBytes) > MAX_CHUNK_JSON_BYTES || (curIdx + txIdx) > MAX_CHUNK_INDEX_EST)) {
+                chunks.push(cur);
+                cur = [];
+                curBytes = 0;
+                curIdx = 0;
+            }
+            cur.push(tx);
+            curBytes += txBytes;
+            curIdx += txIdx;
+        }
+        if (cur.length > 0) chunks.push(cur);
+        return chunks;
+    }
+
+    async function runInWaves(items, concurrency, workerFn) {
+        const results = new Array(items.length);
+        const step = Math.max(1, Number(concurrency) || 5);
+        for (let i = 0; i < items.length; i += step) {
+            const slice = items.slice(i, i + step);
+            const batchRes = await Promise.all(slice.map((item, offset) => workerFn(item, i + offset)));
+            for (let j = 0; j < batchRes.length; j++) {
+                results[i + j] = batchRes[j];
+            }
+        }
+        return results;
+    }
 
     // Default Tank & Building Definitions (Unified across index.html & dashboard.html)
     const UNIFIED_DEFAULT_BUILDINGS = {
@@ -1352,20 +1414,27 @@
                         if (bTxs.length + aTxs.length <= 300) {
                             if (beforePayload) cloudDetails.beforeTxs = bTxs;
                             if (afterPayload) cloudDetails.afterTxs = aTxs;
-                        } else if (fbDb && targetId) {
+                        } else if (fbDb && targetId && (bTxs.length + aTxs.length) <= 2000) {
                             const fRef = fbDb.collection('factories').doc(targetId).collection('chunks');
-                            const bCount = Math.ceil(bTxs.length / TX_CHUNK_SIZE);
-                            const aCount = Math.ceil(aTxs.length / TX_CHUNK_SIZE);
-                            cloudDetails.snapChunkCountBefore = bCount;
-                            cloudDetails.snapChunkCountAfter = aCount;
-                            const writeSnapPromises = [];
-                            for (let i = 0; i < bCount; i++) {
-                                writeSnapPromises.push(fRef.doc(`snap_${logId}_b_${i}`).set({ chunkIndex: i, transactions: bTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp }));
+                            const bChunks = bTxs.length ? splitTransactionsIntoSafeChunks(bTxs) : [];
+                            const aChunks = aTxs.length ? splitTransactionsIntoSafeChunks(aTxs) : [];
+                            cloudDetails.snapChunkCountBefore = bChunks.length;
+                            cloudDetails.snapChunkCountAfter = aChunks.length;
+                            const snapJobs = [];
+                            bChunks.forEach((slice, i) => snapJobs.push({ id: `snap_${logId}_b_${i}`, idx: i, slice }));
+                            aChunks.forEach((slice, i) => snapJobs.push({ id: `snap_${logId}_a_${i}`, idx: i, slice }));
+                            if (snapJobs.length) {
+                                await runInWaves(snapJobs, 5, (job) => fRef.doc(job.id).set({
+                                    chunkIndex: job.idx,
+                                    transactions: JSON.parse(JSON.stringify(job.slice)),
+                                    updatedAt: timestamp
+                                }));
                             }
-                            for (let i = 0; i < aCount; i++) {
-                                writeSnapPromises.push(fRef.doc(`snap_${logId}_a_${i}`).set({ chunkIndex: i, transactions: aTxs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE), updatedAt: timestamp }));
-                            }
-                            if (writeSnapPromises.length) await Promise.all(writeSnapPromises);
+                        } else {
+                            // Large bulk payload (>2,000 txs): keep full rollback pair in local IndexedDB only so cloud import doesn't double-write
+                            cloudDetails.canRollback = false;
+                            delete cloudDetails.beforeMeta;
+                            delete cloudDetails.afterMeta;
                         }
                     }
                 } else {
@@ -1596,12 +1665,18 @@
             initialized: prevInit,
             updatedAt: new Date().toISOString()
         };
+        const memFallback = memoryTenantPayloads[factoryId] || null;
         TENANT_KEYS.forEach(k => {
             const raw = localStorage.getItem(k);
             if (raw !== null) {
                 try { out[k] = JSON.parse(raw); } catch (e) { out[k] = null; }
+            } else if (memFallback && memFallback[k] !== undefined) {
+                out[k] = JSON.parse(JSON.stringify(memFallback[k]));
             }
         });
+        if ((!Array.isArray(out.liquor_transactions) || out.liquor_transactions.length === 0) && Array.isArray(memFallback?.liquor_transactions) && memFallback.liquor_transactions.length > 0) {
+            out.liquor_transactions = JSON.parse(JSON.stringify(memFallback.liquor_transactions));
+        }
         if (!Array.isArray(out.liquor_transactions)) out.liquor_transactions = [];
         if (!out.tank_config) out.tank_config = {};
         if (!out.active_tanks) out.active_tanks = { high: null, deg40: null, nextHigh: null, next40: null };
@@ -2618,11 +2693,10 @@
         const hintCount = Number(docData?.summary?.liveChunkCount)
             || Math.ceil((Number(docData?.summary?.txCount) || 0) / TX_CHUNK_SIZE)
             || 1;
-        const expectedCount = Math.max(1, Math.min(200, hintCount));
+        const expectedCount = Math.max(1, Math.min(2000, hintCount));
 
-        const chunkDocs = await Promise.all(
-            Array.from({ length: expectedCount }, (_, i) => getChunkSnap(`chunk_${i}`))
-        );
+        const indices = Array.from({ length: expectedCount }, (_, i) => i);
+        const chunkDocs = await runInWaves(indices, 10, (i) => getChunkSnap(`chunk_${i}`));
         const ordered = [];
         chunkDocs.forEach((s, i) => {
             if (s && s.exists) {
@@ -2632,7 +2706,7 @@
         });
 
         // Probe forward only if extra live chunks exist beyond hint (stopped at first missing chunk_N)
-        for (let i = expectedCount; i < expectedCount + 20; i++) {
+        for (let i = expectedCount; i < expectedCount + 60; i++) {
             const extraSnap = await getChunkSnap(`chunk_${i}`);
             if (!extraSnap || !extraSnap.exists) break;
             const cd = extraSnap.data() || {};
@@ -2756,17 +2830,21 @@
 
     async function saveFactoryToCloudNowImpl(factoryId, payload) {
         if (!fbDb || !fbAuth || !fbAuth.currentUser) {
+            lastCloudSaveError = { code: 'auth/not-signed-in', message: 'ยังไม่ได้เชื่อมต่อ Firebase Auth (โหมดแคชออฟไลน์)', stage: 'auth' };
             cloudStatus = 'offline';
             cloudStatusNote = 'บันทึกในแคชเครื่อง (รอซิงค์ออนไลน์)';
             updateCloudBadgeUI();
             return false;
         }
 
+        let currentStage = 'prepare';
         try {
+            lastCloudSaveError = null;
             cloudStatus = 'syncing';
             updateCloudBadgeUI();
             const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
-            const chunkCount = Math.max(1, Math.ceil(txs.length / TX_CHUNK_SIZE));
+            const txChunks = splitTransactionsIntoSafeChunks(txs);
+            const chunkCount = Math.max(1, txChunks.length);
             const summary = computeFactoryAnalytics(payload);
             summary.liveChunkCount = chunkCount;
 
@@ -2780,7 +2858,7 @@
                 filterPaper: normalizeFilterPaperData(payload.filter_paper_data),
                 degreeGroups: normalizeDegreeGroups(payload.custom_degree_groups)
             };
-            const factoryWriteData = {
+            const factoryWriteData = JSON.parse(JSON.stringify({
                 username: factoryId,
                 factoryName: safeFactoryName,
                 initialized: !!payload.initialized,
@@ -2795,8 +2873,9 @@
                 globalSettings: plainObj(payload.global_settings),
                 tankSettingsHistory: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
                 customQCLimits: plainObj(payload.custom_qc_limits)
-            };
+            }));
 
+            currentStage = 'factory-doc';
             try {
                 await docRef.set(factoryWriteData);
             } catch (writeErr) {
@@ -2808,19 +2887,28 @@
                 }
             }
 
-            // Write live chunk_0..chunk_{N-1} in parallel (never scans snap_* rollback chunks)
+            // Write adaptive safe chunks chunk_0..chunk_{N-1} in controlled waves with per-chunk retry
+            currentStage = 'chunks';
             const chunksCol = docRef.collection('chunks');
-            await Promise.all(Array.from({ length: chunkCount }, (_, i) => {
-                const slice = txs.slice(i * TX_CHUNK_SIZE, (i + 1) * TX_CHUNK_SIZE);
-                return chunksCol.doc(`chunk_${i}`).set({
+            await runInWaves(txChunks, 5, async (slice, i) => {
+                const cleanSlice = JSON.parse(JSON.stringify(slice));
+                const chunkPayload = {
                     chunkIndex: i,
-                    transactions: slice,
+                    transactions: cleanSlice,
                     updatedAt: payload.updatedAt
-                });
-            }));
+                };
+                try {
+                    await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
+                } catch (chunkErr) {
+                    currentStage = `chunk_${i}`;
+                    // Retry once after short backoff on transient errors
+                    await new Promise(r => setTimeout(r, 350));
+                    await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
+                }
+            });
 
             // Remove stale extra live chunks forward until first missing chunk_N
-            for (let i = chunkCount; i < chunkCount + 25; i++) {
+            for (let i = chunkCount; i < chunkCount + 250; i++) {
                 try {
                     const staleSnap = await chunksCol.doc(`chunk_${i}`).get();
                     if (!staleSnap.exists) break;
@@ -2828,15 +2916,21 @@
                 } catch (e) { break; }
             }
 
+            lastCloudSaveError = null;
             lastSnapshotSyncAt = new Date().toISOString();
             cloudStatus = 'online';
             cloudStatusNote = `ซิงค์ DB & Snapshot ล่าสุด (${new Date(lastSnapshotSyncAt).toLocaleTimeString('th-TH')})`;
             updateCloudBadgeUI();
             return true;
         } catch (err) {
-            console.warn('Cloud save warning:', err);
+            lastCloudSaveError = {
+                code: err?.code || 'unknown',
+                message: err?.message || String(err || 'Cloud sync failed'),
+                stage: currentStage
+            };
+            console.warn('Cloud save warning:', currentStage, err);
             cloudStatus = 'offline';
-            cloudStatusNote = 'บันทึกในแคชเครื่อง (รอซิงค์ออนไลน์ใหม่)';
+            cloudStatusNote = `บันทึกในแคชเครื่อง (รอซิงค์ใหม่: ${lastCloudSaveError.code})`;
             updateCloudBadgeUI();
             return false;
         }
@@ -2844,7 +2938,12 @@
 
     function saveFactoryToCloudNow(factoryId, explicitPayload) {
         if (!factoryId) return Promise.resolve(false);
+        if (cloudSyncTimer) {
+            clearTimeout(cloudSyncTimer);
+            cloudSyncTimer = null;
+        }
         const payload = clonePayloadSnapshot(explicitPayload || readWorkingPayload(factoryId)) || (explicitPayload || readWorkingPayload(factoryId));
+        payload.initialized = true;
         payload.updatedAt = new Date().toISOString();
         writeTenantLocalPayload(factoryId, payload);
 
@@ -4440,7 +4539,7 @@
             if (activeNow === u.username) {
                 const livePayload = readWorkingPayload(u.username);
                 analytics = computeFactoryAnalytics(livePayload);
-                analytics.liveChunkCount = Math.max(1, Math.ceil((livePayload.liquor_transactions?.length || 0) / TX_CHUNK_SIZE));
+                analytics.liveChunkCount = Number(cDoc?.summary?.liveChunkCount) || splitTransactionsIntoSafeChunks(livePayload.liquor_transactions).length;
                 if (cDoc && fbDb && fbAuth?.currentUser && (Number(cDoc.summary?.packTotal || -1) !== Number(analytics.packTotal) || Number(cDoc.summary?.filterPaperRateAvg || -1) !== Number(analytics.filterPaperRateAvg))) {
                     fbDb.collection('factories').doc(u.username).update({ summary: analytics, customTanks: livePayload.custom_tanks }).catch(() => { });
                 }
@@ -4451,7 +4550,7 @@
                         const fullCloud = await loadFactoryFromCloud(u.username);
                         if (fullCloud && ((Array.isArray(fullCloud.liquor_transactions) && fullCloud.liquor_transactions.length > 0) || (fullCloud.filter_paper_data?.history?.length > 0))) {
                             computedFromChunks = computeFactoryAnalytics(fullCloud);
-                            computedFromChunks.liveChunkCount = Math.max(1, Math.ceil((fullCloud.liquor_transactions?.length || 0) / TX_CHUNK_SIZE));
+                            computedFromChunks.liveChunkCount = Number(cDoc?.summary?.liveChunkCount) || splitTransactionsIntoSafeChunks(fullCloud.liquor_transactions).length;
                             computedFromChunks.factoryName = u.displayName || cDoc.factoryName || computedFromChunks.factoryName;
                             if (!cDoc.summary || Number(cDoc.summary.packTotal || 0) !== Number(computedFromChunks.packTotal) || Number(cDoc.summary.pack30d || 0) !== Number(computedFromChunks.pack30d) || Number(cDoc.summary.filterPaperRateAvg || -1) !== Number(computedFromChunks.filterPaperRateAvg)) {
                                 fbDb.collection('factories').doc(u.username).update({ summary: computedFromChunks, customTanks: fullCloud.custom_tanks }).catch(() => { });
@@ -4594,11 +4693,27 @@
     };
 
     window.StockMSStorage = {
-        syncNow: () => saveFactoryToCloudNow(getActiveFactoryId()),
+        syncNow: (explicitPayload) => saveFactoryToCloudNow(getActiveFactoryId(), explicitPayload),
         scheduleCloudSync,
         computeFactoryAnalytics,
         loadAllFactoriesComparison,
-        getAuditLogs: () => readLocalAuditLogs()
+        getAuditLogs: () => readLocalAuditLogs(),
+        getWorkingMemoryPayload: (factoryId) => memoryTenantPayloads[factoryId || getActiveFactoryId()] || null,
+        saveMemoryAndIDB: (explicitPayload, explicitFactoryId) => {
+            const fId = explicitFactoryId || getActiveFactoryId();
+            if (!fId || !explicitPayload) return false;
+            const snap = clonePayloadSnapshot({
+                username: fId,
+                factoryName: getLocalUsersRegistry()[fId]?.displayName || fId,
+                initialized: true,
+                updatedAt: new Date().toISOString(),
+                ...explicitPayload
+            });
+            if (snap) writeTenantLocalPayload(fId, snap);
+            return !!snap;
+        },
+        getLastCloudError: () => lastCloudSaveError,
+        splitTransactionsIntoSafeChunks
     };
 
     // =========================================================================
@@ -5772,6 +5887,14 @@
                             custom_qc_limits: imported.customQCLimits || imported.custom_qc_limits || {},
                             filter_paper_data: normalizeFilterPaperData(extractedFp)
                         };
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                title: 'กำลังนำเข้าและอัปโหลดขึ้นคลาวด์...',
+                                text: `กำลังแบ่งชุดข้อมูล ${payload.liquor_transactions.length.toLocaleString()} รายการอย่างปลอดภัย กรุณารอสักครู่`,
+                                allowOutsideClick: false,
+                                didOpen: () => Swal.showLoading()
+                            });
+                        }
                         const beforePayload = clonePayloadSnapshot(readTenantLocalPayload(activeFactory));
                         writeTenantLocalPayload(activeFactory, payload);
                         applyPayloadToWorkingLocalStorage(payload, activeFactory);
@@ -5793,9 +5916,10 @@
                         refreshMobileShellData();
                         if (typeof Swal !== 'undefined') {
                             if (fbDb && fbAuth?.currentUser && !savedCloud) {
-                                Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', 'ไม่สามารถส่งข้อมูลขึ้นฐานข้อมูลกลางได้ชั่วคราว กรุณากดปุ่มซิงค์ข้อมูลด้านบนเมื่อออนไลน์พร้อมเพื่อให้เครื่องอื่นดึงข้อมูลล่าสุดได้', 'warning');
+                                const errInfo = lastCloudSaveError ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${lastCloudSaveError.message}]` : '';
+                                Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', `ไม่สามารถส่งข้อมูลขึ้นฐานข้อมูลกลางได้ชั่วคราว${errInfo} กรุณากดปุ่มซิงค์ข้อมูลด้านบนอีกครั้ง`, 'warning');
                             } else {
-                                Swal.fire('นำเข้าข้อมูลสำเร็จ!', `เริ่มใช้งานฐานข้อมูลโรงงาน ${activeFactory} แล้ว`, 'success');
+                                Swal.fire('นำเข้าข้อมูลสำเร็จ!', `เริ่มใช้งานฐานข้อมูลโรงงาน ${activeFactory} แล้ว (${payload.liquor_transactions.length.toLocaleString()} รายการ)`, 'success');
                             }
                         }
                     } catch (err) {
@@ -8689,11 +8813,20 @@
                                 custom_qc_limits: imported.customQCLimits || imported.custom_qc_limits || {},
                                 filter_paper_data: normalizeFilterPaperData(exFp)
                             };
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    title: 'กำลังนำเข้าและซิงค์ขึ้นคลาวด์...',
+                                    text: `กำลังอัปโหลด ${payload.liquor_transactions.length.toLocaleString()} รายการ กรุณารอสักครู่`,
+                                    allowOutsideClick: false,
+                                    didOpen: () => Swal.showLoading()
+                                });
+                            }
                             writeTenantLocalPayload(activeFactory, payload);
                             applyPayloadToWorkingLocalStorage(payload, activeFactory);
                             const synced = await saveFactoryToCloudNow(activeFactory, payload);
                             if (typeof Swal !== 'undefined') {
-                                await Swal.fire(synced ? 'นำเข้าข้อมูลสำเร็จ!' : 'นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', synced ? 'โหลดข้อมูลและซิงค์เข้าสู่ฐานข้อมูลกลางเรียบร้อย' : 'บันทึกในเครื่องแล้ว กรุณากดซิงค์ซ้ำเมื่อออนไลน์', synced ? 'success' : 'warning');
+                                const errInfo = (!synced && lastCloudSaveError) ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${lastCloudSaveError.message}]` : '';
+                                await Swal.fire(synced ? 'นำเข้าข้อมูลสำเร็จ!' : 'นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', synced ? `โหลดข้อมูลและซิงค์เข้าสู่ฐานข้อมูลกลางเรียบร้อย (${payload.liquor_transactions.length.toLocaleString()} รายการ)` : `บันทึกในเครื่องแล้วแต่ส่งขึ้นคลาวด์ไม่สำเร็จ${errInfo}`, synced ? 'success' : 'warning');
                             }
                             triggerHostPageReload();
                             refreshMobileShellData();

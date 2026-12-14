@@ -1583,22 +1583,26 @@
         }
 
         function loadData() {
-            const storedB = safeParseLocalJSON('custom_buildings', null);
+            const memPayload = window.StockMSStorage?.getWorkingMemoryPayload?.() || null;
+            const storedB = safeParseLocalJSON('custom_buildings', memPayload?.custom_buildings || null);
             BUILDINGS = (storedB && typeof storedB === 'object' && !Array.isArray(storedB))
                 ? storedB
                 : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
             customDegreeGroups = window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups();
-            const txs = safeParseLocalJSON('liquor_transactions', []);
-            let customTanks = safeParseLocalJSON('custom_tanks', null);
+            const lsTxs = safeParseLocalJSON('liquor_transactions', []);
+            const txs = (Array.isArray(lsTxs) && lsTxs.length > 0)
+                ? lsTxs
+                : (Array.isArray(memPayload?.liquor_transactions) ? memPayload.liquor_transactions : lsTxs);
+            let customTanks = safeParseLocalJSON('custom_tanks', memPayload?.custom_tanks || null);
             if (!customTanks || !Array.isArray(customTanks) || customTanks.length === 0) {
                 customTanks = JSON.parse(JSON.stringify(DEFAULT_TANKS));
             }
             if (typeof window.ensureReferencedTanksInList === 'function') {
                 customTanks = window.ensureReferencedTanksInList(customTanks, txs);
             }
-            const tankConfig = safeParseLocalJSON('tank_config', {});
-            const globalSettings = safeParseLocalJSON('global_settings', {});
-            const planningData = safeParseLocalJSON('planning_data', { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+            const tankConfig = safeParseLocalJSON('tank_config', memPayload?.tank_config || {});
+            const globalSettings = safeParseLocalJSON('global_settings', memPayload?.global_settings || {});
+            const planningData = safeParseLocalJSON('planning_data', memPayload?.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
             return { txs, customTanks, tankConfig, globalSettings, planningData };
         }
 

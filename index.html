@@ -2446,14 +2446,14 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
 
         function saveData() {
             if (window.StockMSAuth && !window.StockMSAuth.getSession()) return;
-            try {
+            const serializedTxs = JSON.stringify(transactions);
+            const saveSmallKeys = () => {
                 if (typeof getDegreeGroups === 'function') {
                     customDegreeGroups = window.StockMSDegreeGroups?.normalize
                         ? window.StockMSDegreeGroups.normalize(getDegreeGroups())
                         : getDegreeGroups();
                     localStorage.setItem('custom_degree_groups', JSON.stringify(customDegreeGroups));
                 }
-                localStorage.setItem('liquor_transactions', JSON.stringify(transactions));
                 localStorage.setItem('tank_config', JSON.stringify(tankConfig));
                 localStorage.setItem('active_tanks', JSON.stringify(activeTanks));
                 localStorage.setItem('planning_data', JSON.stringify(planningData));
@@ -2461,16 +2461,56 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 localStorage.setItem('custom_buildings', JSON.stringify(BUILDINGS));
                 localStorage.setItem('global_settings', JSON.stringify(globalSettings));
                 localStorage.setItem('tank_settings_history', JSON.stringify(tankSettingsHistory));
+            };
+            const persistToIDB = () => {
+                try {
+                    let qcObj = {};
+                    try { qcObj = JSON.parse(localStorage.getItem('custom_qc_limits') || '{}') || {}; } catch (e) {}
+                    let fpObj = null;
+                    try { fpObj = JSON.parse(localStorage.getItem('filter_paper_data') || 'null'); } catch (e) {}
+                    window.StockMSStorage?.saveMemoryAndIDB?.({
+                        liquor_transactions: transactions,
+                        tank_config: tankConfig,
+                        active_tanks: activeTanks,
+                        planning_data: planningData,
+                        custom_tanks: TANK_DEFINITIONS,
+                        custom_buildings: BUILDINGS,
+                        custom_degree_groups: typeof getDegreeGroups === 'function' ? getDegreeGroups() : customDegreeGroups,
+                        global_settings: globalSettings,
+                        tank_settings_history: tankSettingsHistory,
+                        custom_qc_limits: qcObj,
+                        filter_paper_data: fpObj
+                    });
+                } catch (e) {}
+            };
+            try {
+                saveSmallKeys();
+                localStorage.setItem('liquor_transactions', serializedTxs);
+                persistToIDB();
                 broadcastDataUpdate();
                 checkStorageQuota();
             } catch (err) {
                 console.error("Storage Error:", err);
                 if (err.name === 'QuotaExceededError' || err.code === 22) {
-                    Swal.fire({
-                        title: 'พื้นที่จัดเก็บบนเบราว์เซอร์เต็ม!',
-                        text: 'LocalStorage เต็ม (เกิน 5MB) กรุณากดปุ่ม สำรอง (Backup JSON) ทันที และล้างประวัติที่ไม่จำเป็นออก',
-                        icon: 'error'
-                    });
+                    // Reclaim audit/legacy localStorage bloat and retry once before falling back to IndexedDB
+                    try {
+                        localStorage.removeItem('stockms_snapshots_v1');
+                        const logs = JSON.parse(localStorage.getItem('stockms_audit_logs_v1') || '[]');
+                        if (Array.isArray(logs) && logs.length > 25) {
+                            localStorage.setItem('stockms_audit_logs_v1', JSON.stringify(logs.slice(0, 25)));
+                        }
+                        localStorage.removeItem('liquor_transactions');
+                        saveSmallKeys();
+                        localStorage.setItem('liquor_transactions', serializedTxs);
+                        persistToIDB();
+                        broadcastDataUpdate();
+                        checkStorageQuota();
+                        return;
+                    } catch (retryErr) {
+                        persistToIDB();
+                        broadcastDataUpdate();
+                        console.warn('LocalStorage quota full — persisted full dataset to IndexedDB & Cloud fallback', retryErr);
+                    }
                 }
             }
         }
@@ -2644,18 +2684,52 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     if (typeof window.ensureReferencedTanksInList === 'function') {
                         TANK_DEFINITIONS = window.ensureReferencedTanksInList(TANK_DEFINITIONS, transactions);
                     }
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: 'กำลังนำเข้าและอัปโหลดขึ้นคลาวด์...',
+                            text: `กำลังแบ่งชุดข้อมูล ${transactions.length.toLocaleString()} รายการอย่างปลอดภัย กรุณาอย่าปิดหน้าต่าง`,
+                            allowOutsideClick: false,
+                            didOpen: () => Swal.showLoading()
+                        });
+                    }
+                    const explicitImportPayload = {
+                        initialized: true,
+                        liquor_transactions: transactions,
+                        tank_config: tankConfig,
+                        active_tanks: activeTanks,
+                        planning_data: planningData,
+                        custom_tanks: TANK_DEFINITIONS,
+                        custom_buildings: BUILDINGS,
+                        custom_degree_groups: typeof getDegreeGroups === 'function' ? getDegreeGroups() : customDegreeGroups,
+                        global_settings: globalSettings,
+                        tank_settings_history: tankSettingsHistory,
+                        custom_qc_limits: rawQc && typeof rawQc === 'object' ? rawQc : {},
+                        filter_paper_data: importedFp && typeof importedFp === 'object'
+                            ? (window.StockMSFilterPaper?.normalize ? window.StockMSFilterPaper.normalize(importedFp) : importedFp)
+                            : (window.StockMSFilterPaper?.getDefault ? window.StockMSFilterPaper.getDefault() : { items: [], machines: [], history: [] })
+                    };
+                    if (window.StockMSStorage?.saveMemoryAndIDB) {
+                        window.StockMSStorage.saveMemoryAndIDB(explicitImportPayload);
+                    }
                     saveData();
                     if (typeof syncAllDegreeAndBuildingUI === 'function') syncAllDegreeAndBuildingUI();
-                    recalculateState(); 
+                    recalculateState();
                     let synced = true;
                     if (window.StockMSStorage?.syncNow) {
-                        synced = await window.StockMSStorage.syncNow();
+                        synced = await window.StockMSStorage.syncNow(explicitImportPayload);
                     }
                     if (synced === false) {
-                        Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', 'บันทึกในเครื่องเรียบร้อย แต่ยังส่งขึ้นฐานข้อมูลกลางไม่สำเร็จ กรุณากดปุ่มลองซิงค์ใหม่ด้านบนเพื่อให้เครื่องอื่นเห็นข้อมูลล่าสุด', 'warning');
+                        const cloudErr = window.StockMSStorage?.getLastCloudError?.();
+                        const errNote = cloudErr ? ` [${cloudErr.code}/${cloudErr.stage}: ${cloudErr.message}]` : '';
+                        Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', `บันทึกในเครื่องเรียบร้อย แต่ยังส่งขึ้นฐานข้อมูลกลางไม่สำเร็จ${errNote} กรุณากดปุ่มลองซิงค์ใหม่ด้านบน`, 'warning');
                     } else {
-                        Swal.fire('นำเข้าข้อมูลสำเร็จ!', 'โหลดข้อมูลและซิงค์เข้าสู่ระบบฐานข้อมูลกลางเรียบร้อยแล้ว', 'success').then(() => {
-                            window.location.reload();
+                        const persistedInLs = !!localStorage.getItem('liquor_transactions');
+                        Swal.fire('นำเข้าข้อมูลสำเร็จ!', `โหลดข้อมูล ${transactions.length.toLocaleString()} รายการและซิงค์เข้าสู่ระบบฐานข้อมูลกลางเรียบร้อยแล้ว`, 'success').then(() => {
+                            if (persistedInLs) {
+                                window.location.reload();
+                            } else {
+                                if (typeof updateDashboard === 'function') updateDashboard();
+                            }
                         });
                     }
                 } catch (err) { 
@@ -6711,18 +6785,23 @@ function safeParseLocalJSON(key, fallback) {
 
 function reloadAllStorageData() {
     window.simStateCache = {};
-    if (!localStorage.getItem('liquor_transactions')) {
+    const memPayload = window.StockMSStorage?.getWorkingMemoryPayload?.() || null;
+    const rawLsTxs = localStorage.getItem('liquor_transactions');
+    if (!rawLsTxs && !(Array.isArray(memPayload?.liquor_transactions) && memPayload.liquor_transactions.length > 0)) {
         seriesRows = [];
         payRows = [];
         trfSrcRows = [];
         trfDestRows = [];
     }
-    transactions = safeParseLocalJSON('liquor_transactions', []);
-    tankConfig = safeParseLocalJSON('tank_config', {});
-    activeTanks = safeParseLocalJSON('active_tanks', { high: null, deg40: null, nextHigh: null, next40: null });
-    planningData = safeParseLocalJSON('planning_data', { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
-    globalSettings = safeParseLocalJSON('global_settings', { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 });
-    TANK_DEFINITIONS = safeParseLocalJSON('custom_tanks', JSON.parse(JSON.stringify(DEFAULT_TANKS)));
+    const lsTxs = safeParseLocalJSON('liquor_transactions', []);
+    transactions = (Array.isArray(lsTxs) && lsTxs.length > 0)
+        ? lsTxs
+        : (Array.isArray(memPayload?.liquor_transactions) ? JSON.parse(JSON.stringify(memPayload.liquor_transactions)) : lsTxs);
+    tankConfig = safeParseLocalJSON('tank_config', memPayload?.tank_config || {});
+    activeTanks = safeParseLocalJSON('active_tanks', memPayload?.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null });
+    planningData = safeParseLocalJSON('planning_data', memPayload?.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+    globalSettings = safeParseLocalJSON('global_settings', memPayload?.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 });
+    TANK_DEFINITIONS = safeParseLocalJSON('custom_tanks', memPayload?.custom_tanks ? JSON.parse(JSON.stringify(memPayload.custom_tanks)) : JSON.parse(JSON.stringify(DEFAULT_TANKS)));
     if (typeof window.ensureReferencedTanksInList === 'function') {
         TANK_DEFINITIONS = window.ensureReferencedTanksInList(TANK_DEFINITIONS, transactions);
     }
