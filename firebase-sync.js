@@ -56,27 +56,46 @@
         { username: 'ms-ttd', plain: 'msttd', role: 'factory', displayName: 'โรงงาน MS-TTD' }
     ];
 
-    const SESSION_STORAGE_KEY = 'stockms_session_v2';
-    const LOCAL_USERS_KEY = 'stockms_local_users_registry_v2';
-    const LOCAL_AUDIT_LOGS_KEY = 'stockms_audit_logs_v1';
-    const LOCAL_SNAPSHOTS_KEY = 'stockms_snapshots_v1';
-    const PRESENCE_STORAGE_KEY = 'stockms_presence_map_v1';
-    const WORKING_OWNER_KEY = 'stockms_working_owner_v1';
+    // =========================================================================
+    // ENVIRONMENT MODE: 'production' (Live Firestore stockms-ac899)
+    // Override with window.__STOCKMS_ENV_MODE__ = 'staging' for local sandbox.
+    // =========================================================================
+    const STOCKMS_ENV_MODE = (typeof window !== 'undefined' && window.__STOCKMS_ENV_MODE__) || 'production';
+    const IS_STAGING = STOCKMS_ENV_MODE === 'staging';
+    const ADMIN_LAST_FACTORY_KEY = IS_STAGING ? 'stockms_stg_admin_last_factory' : 'stockms_admin_last_factory';
+    const lastLocalCloudWriteAtByFactory = {};
+    const STOCKMS_TAB_ID = 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    function isFrontendPage() {
+        try {
+            return (typeof window !== 'undefined' && window.__STOCKMS_PAGE_MODE__ === 'frontend')
+                || /frontend\.html$/i.test(window.location.pathname || '');
+        } catch (e) { return false; }
+    }
+
+    const SESSION_STORAGE_KEY = IS_STAGING ? 'stockms_stg_session_v2' : 'stockms_session_v2';
+    const LOCAL_USERS_KEY = IS_STAGING ? 'stockms_stg_local_users_registry_v2' : 'stockms_local_users_registry_v2';
+    const LOCAL_AUDIT_LOGS_KEY = IS_STAGING ? 'stockms_stg_audit_logs_v1' : 'stockms_audit_logs_v1';
+    const LOCAL_SNAPSHOTS_KEY = IS_STAGING ? 'stockms_stg_snapshots_v1' : 'stockms_snapshots_v1';
+    const PRESENCE_STORAGE_KEY = IS_STAGING ? 'stockms_stg_presence_map_v1' : 'stockms_presence_map_v1';
+    const WORKING_OWNER_KEY = IS_STAGING ? 'stockms_stg_working_owner_v1' : 'stockms_working_owner_v1';
+    const SYNC_PULSE_KEY = IS_STAGING ? 'stockms_stg_sync_pulse_v1' : 'stockms_sync_pulse_v1';
+    const PASSWORD_KICK_KEY = IS_STAGING ? 'stockms_stg_pwd_kick_v1' : 'stockms_pwd_kick_v1';
     const MAX_LOCAL_AUDIT_LOGS = 160;
     const MAX_MEMORY_SNAPSHOTS = 8;
     const MAX_CLOUD_ROLLBACK_LOGS = 8;
-    const TENANT_PREFIX = 'stockms_tenant::';
+    const TENANT_PREFIX = IS_STAGING ? 'stockms_stg_tenant::' : 'stockms_tenant::';
     const AUTH_EMAIL_DOMAIN = 'stockms-ac899.firebaseapp.com';
     const FULLSCREEN_PREF_KEY = 'stockms_immersive_fullscreen';
     const TX_CHUNK_SIZE = 100;
     const MAX_CHUNK_JSON_BYTES = 100000;
     const MAX_CHUNK_INDEX_EST = 14000;
-    const IDB_CACHE_NAME = 'stockms_cache_db_v1';
+    const IDB_CACHE_NAME = IS_STAGING ? 'stockms_staging_cache_db_v1' : 'stockms_cache_db_v1';
     const memoryTenantPayloads = {};
     const memorySnapshotsMap = {};
     const saveQueueByFactory = {};
     const saveGenerationByFactory = {};
     let lastCloudSaveError = null;
+    let tabActiveFactoryId = null;
 
     function estimateFirestoreNodeMetrics(val) {
         let maps = 0, props = 0, arrItems = 0;
@@ -264,6 +283,20 @@
             }
             return normalized;
         },
+        setList: (groups, opts = {}) => {
+            const normalized = normalizeDegreeGroups(groups);
+            try { localStorage.setItem('custom_degree_groups', JSON.stringify(normalized)); } catch (e) { }
+            const fId = getActiveFactoryId();
+            if (fId) {
+                const payload = readWorkingPayload(fId);
+                payload.custom_degree_groups = normalized;
+                payload.initialized = true;
+                payload.updatedAt = new Date().toISOString();
+                writeTenantLocalPayload(fId, payload);
+                if (!opts?.silent) scheduleCloudSync();
+            }
+            return normalized;
+        },
         getByIdOrDegree: (idOrDeg, explicitGroups) => {
             const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
             const s = String(idOrDeg || '').trim();
@@ -399,6 +432,511 @@
     window.StockMSDegreeGroups = StockMSDegreeGroupsEngine;
 
     // =========================================================================
+    // 1C. UNIFIED FIFO AGING & RETROSPECTIVE LINEAGE ENGINE (StockMSAging)
+    // =========================================================================
+    const StockMSAgingEngine = (function () {
+        const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+        const pad2 = (n) => String(Math.max(0, Number(n) || 0)).padStart(2, '0');
+        const round4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+
+        function normCeDate(dateStr) {
+            const s = normalizeDateBE(dateStr).slice(0, 10);
+            return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+        }
+
+        function parseCeMidnightMs(ceDate) {
+            const c = normCeDate(ceDate);
+            if (!c) return NaN;
+            const [y, m, d] = c.split('-').map(Number);
+            return Date.UTC(y, m - 1, d);
+        }
+
+        function formatDateTH(ceDate) {
+            const c = normCeDate(ceDate);
+            if (!c) return { ceDate: '', beDate: '', shortTH: '-', fullTH: '-', repCode: '-' };
+            const [y, m, d] = c.split('-').map(Number);
+            const beY = y + 543;
+            const yy2 = String(beY).slice(-2);
+            return {
+                ceDate: c,
+                beDate: `${beY}-${pad2(m)}-${pad2(d)}`,
+                shortTH: `${pad2(d)}/${pad2(m)}/${yy2}`,
+                fullTH: `${d} ${THAI_MONTHS_SHORT[m - 1] || pad2(m)} ${beY}`,
+                repCode: `${pad2(d)}${pad2(m)}${yy2}`
+            };
+        }
+
+        function diffDaysBetween(fromCeDate, toCeDate) {
+            const fMs = parseCeMidnightMs(fromCeDate);
+            const tMs = toCeDate ? parseCeMidnightMs(toCeDate) : (() => {
+                const now = new Date();
+                return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+            })();
+            if (!Number.isFinite(fMs) || !Number.isFinite(tMs)) return null;
+            return Math.max(0, Math.floor((tMs - fMs) / 86400000));
+        }
+
+        function computeRepresentativeAging(layers, refCeDate) {
+            const arr = (Array.isArray(layers) ? layers : []).filter(l => (parseFloat(l?.volume ?? l?.vol) || 0) > 0.0001 && normCeDate(l?.date));
+            if (arr.length === 0) {
+                return {
+                    repDate: '',
+                    oldestDate: '',
+                    newestDate: '',
+                    repAgeDays: null,
+                    oldestAgeDays: null,
+                    repCode: '-',
+                    repShortTH: '-',
+                    oldestShortTH: '-',
+                    totalVol: 0,
+                    layerCount: 0
+                };
+            }
+            let totalVol = 0;
+            let weightedMs = 0;
+            let minMs = Infinity;
+            let maxMs = -Infinity;
+            let oldestDate = '';
+            let newestDate = '';
+            arr.forEach(l => {
+                const v = parseFloat(l.volume ?? l.vol) || 0;
+                const d = normCeDate(l.date);
+                const ms = parseCeMidnightMs(d);
+                if (!Number.isFinite(ms) || v <= 0) return;
+                totalVol += v;
+                weightedMs += ms * v;
+                if (ms < minMs) { minMs = ms; oldestDate = d; }
+                if (ms > maxMs) { maxMs = ms; newestDate = d; }
+            });
+            if (totalVol <= 0 || !Number.isFinite(minMs)) {
+                return { repDate: '', oldestDate: '', newestDate: '', repAgeDays: null, oldestAgeDays: null, repCode: '-', repShortTH: '-', oldestShortTH: '-', totalVol: 0, layerCount: 0 };
+            }
+            const avgDateObj = new Date(Math.round(weightedMs / totalVol));
+            const repDate = `${avgDateObj.getUTCFullYear()}-${pad2(avgDateObj.getUTCMonth() + 1)}-${pad2(avgDateObj.getUTCDate())}`;
+            const repFmt = formatDateTH(repDate);
+            const oldFmt = formatDateTH(oldestDate);
+            const ref = refCeDate ? normCeDate(refCeDate) : '';
+            return {
+                repDate,
+                oldestDate,
+                newestDate,
+                repAgeDays: diffDaysBetween(repDate, ref),
+                oldestAgeDays: diffDaysBetween(oldestDate, ref),
+                repCode: repFmt.repCode,
+                repShortTH: repFmt.shortTH,
+                repFullTH: repFmt.fullTH,
+                oldestShortTH: oldFmt.shortTH,
+                oldestFullTH: oldFmt.fullTH,
+                totalVol: round4(totalVol),
+                layerCount: arr.length
+            };
+        }
+
+        function summarizeProvenance(provList, refCeDate) {
+            const list = Array.isArray(provList) ? provList.filter(p => (parseFloat(p?.volume) || 0) > 0.0001) : [];
+            if (list.length === 0) return { highDegRepDate: '', highDegRepCode: '-', highDegRepShortTH: '-', highDegAgeAtBlendDays: null, sources: [] };
+            const bySrc = new Map();
+            list.forEach(p => {
+                const tid = String(p.sourceTankId || p.fromTank || p.tankId || '-').trim();
+                const repD = normCeDate(p.sourceRepDate || p.date || '');
+                const oldD = normCeDate(p.sourceOldestDate || p.date || '');
+                const bDate = normCeDate(p.blendDate || '');
+                const key = `${tid}::${repD}::${bDate}`;
+                if (!bySrc.has(key)) {
+                    const fmtS = formatDateTH(repD);
+                    bySrc.set(key, {
+                        sourceTankId: tid,
+                        tankId: tid,
+                        sourceRepDate: repD,
+                        repDate: repD,
+                        sourceOldestDate: oldD,
+                        oldestDate: oldD,
+                        sourceRepCode: fmtS.repCode,
+                        repCode: fmtS.repCode,
+                        sourceRepShortTH: fmtS.shortTH,
+                        repShortTH: fmtS.shortTH,
+                        blendDate: bDate,
+                        sourceAgeAtBlendDays: p.sourceAgeAtBlendDays ?? (repD && bDate ? diffDaysBetween(repD, bDate) : null),
+                        batches: new Set(),
+                        volume: 0
+                    });
+                }
+                const rec = bySrc.get(key);
+                rec.volume = round4(rec.volume + (parseFloat(p.volume) || 0));
+                if (p.sourceBatch && p.sourceBatch !== '-' && p.sourceBatch !== 'BLEND') rec.batches.add(String(p.sourceBatch));
+            });
+            const sources = Array.from(bySrc.values()).map(s => ({ ...s, batches: Array.from(s.batches) }));
+            const rep = computeRepresentativeAging(
+                sources.filter(s => s.sourceRepDate).map(s => ({ date: s.sourceRepDate, volume: s.volume })),
+                refCeDate || (sources[0]?.blendDate || '')
+            );
+            const fmt = formatDateTH(rep.repDate);
+            return {
+                highDegRepDate: rep.repDate,
+                highDegOldestDate: rep.oldestDate,
+                highDegRepCode: fmt.repCode,
+                highDegRepShortTH: fmt.shortTH,
+                highDegRepFullTH: fmt.fullTH,
+                highDegAgeAtBlendDays: rep.repAgeDays,
+                sources
+            };
+        }
+
+        function computeAgingAndLineage(transactions, customTanks, buildings, degreeGroups) {
+            const txs = Array.isArray(transactions) ? transactions : [];
+            const tanks = Array.isArray(customTanks) ? customTanks : [];
+            const bldgs = buildings || {};
+            const groups = normalizeDegreeGroups(degreeGroups);
+            const tankById = {};
+            tanks.forEach(t => { if (t?.id) tankById[t.id] = t; });
+
+            const sorted = [...txs].sort((a, b) => {
+                const da = normCeDate(a?.date);
+                const db = normCeDate(b?.date);
+                if (da !== db) return da.localeCompare(db);
+                return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+            });
+
+            const layersByTank = {};
+            const blendGroupPool = {};
+            const trfGroupPool = {};
+            const lastDispatchedByTank = {};
+            const dispatchedBottlingHistory = [];
+            const txAgingMap = {};
+
+            const resolveMeta = (tid, tx) => {
+                const def = tankById[tid];
+                const grp = def ? StockMSDegreeGroupsEngine.resolveTankGroup(def, bldgs, groups) : null;
+                const deg = String(tx?.targetDegree || grp?.degreeKey || (isBottlingBufferTank(tid) ? '40' : '70'));
+                const resolvedGrp = StockMSDegreeGroupsEngine.getByIdOrDegree(deg, groups);
+                const isRaw = resolvedGrp ? resolvedGrp.category === 'raw' : (grp?.category === 'raw');
+                return { deg, isRaw, grp: resolvedGrp || grp };
+            };
+
+            const cloneProv = (prov, ratio = 1) => (Array.isArray(prov) ? prov : []).map(p => ({
+                ...p,
+                volume: round4((parseFloat(p.volume) || 0) * ratio)
+            })).filter(p => p.volume > 0.0001);
+
+            const pullFifo = (tid, amount) => {
+                if (!layersByTank[tid]) layersByTank[tid] = [];
+                const arr = layersByTank[tid];
+                let rem = parseFloat(amount) || 0;
+                const pulled = [];
+                while (rem > 0.0001 && arr.length > 0) {
+                    const head = arr[0];
+                    const take = Math.min(head.volume, rem);
+                    const ratio = head.volume > 0 ? (take / head.volume) : 0;
+                    if (take > 0.0001) {
+                        pulled.push({
+                            tankId: tid,
+                            fromTank: head.fromTank || tid,
+                            batch: head.batch || '-',
+                            date: head.date,
+                            volume: round4(take),
+                            targetDegree: head.targetDegree,
+                            highDegProvenance: cloneProv(head.highDegProvenance, ratio)
+                        });
+                    }
+                    if (head.volume > rem + 0.0001) {
+                        head.highDegProvenance = cloneProv(head.highDegProvenance, 1 - ratio);
+                        head.volume = round4(head.volume - rem);
+                        rem = 0;
+                    } else {
+                        rem = round4(rem - head.volume);
+                        arr.shift();
+                    }
+                }
+                return pulled;
+            };
+
+            sorted.forEach(tx => {
+                const tid = String(tx?.tankId || '').trim();
+                if (!tid) return;
+                if (!layersByTank[tid]) layersByTank[tid] = [];
+                const tp = String(tx.type || '').toUpperCase();
+                const txDate = normCeDate(tx.date);
+                const vol = parseFloat(tx.volume) || 0;
+                const meta = resolveMeta(tid, tx);
+                const gKey = (tx.relatedGroup !== undefined && tx.relatedGroup !== null && tx.relatedGroup !== '')
+                    ? `grp:${tx.relatedGroup}`
+                    : ((tx.relatedId !== undefined && tx.relatedId !== null && tx.relatedId !== '') ? `rid:${tx.relatedId}` : `dt:${txDate}`);
+
+                if (tp === 'IN' || tp === 'INITIAL_IN') {
+                    if (Array.isArray(tx.sourceLayers) && tx.sourceLayers.length > 0) {
+                        tx.sourceLayers.forEach(l => {
+                            const lv = parseFloat(l.volume ?? l.vol ?? 0) || 0;
+                            if (lv > 0.0001) {
+                                layersByTank[tid].push({
+                                    batch: l.batch || tx.batch || '-',
+                                    volume: round4(lv),
+                                    date: normCeDate(l.date || txDate) || txDate,
+                                    targetDegree: tx.targetDegree || l.targetDegree || meta.deg,
+                                    fromTank: l.fromTank || tid,
+                                    highDegProvenance: []
+                                });
+                            }
+                        });
+                    } else if (vol > 0.0001) {
+                        layersByTank[tid].push({
+                            batch: tx.batch || '-',
+                            volume: round4(vol),
+                            date: txDate,
+                            targetDegree: meta.deg,
+                            fromTank: tid,
+                            highDegProvenance: []
+                        });
+                    }
+                    const curRep = computeRepresentativeAging(layersByTank[tid], txDate);
+                    txAgingMap[String(tx.id)] = { ...curRep, date: txDate };
+                } else if (tp === 'TRANSFER_OUT') {
+                    const pulled = pullFifo(tid, vol);
+                    if (!trfGroupPool[gKey]) trfGroupPool[gKey] = [];
+                    pulled.forEach(p => trfGroupPool[gKey].push(p));
+
+                    const repOut = computeRepresentativeAging(pulled, txDate);
+                    const allProv = pulled.reduce((acc, p) => acc.concat(p.highDegProvenance || []), []);
+                    const highSum = summarizeProvenance(allProv, txDate);
+                    const dest = String(tx.toTank || tx.destinationTank || '').trim();
+                    const isToBottling = !meta.isRaw && (isBottlingBufferTank(dest) || isBottlingBufferTank(tid));
+                    const info = {
+                        txId: tx.id,
+                        date: txDate,
+                        tankId: tid,
+                        destTankId: dest || '-',
+                        degree: meta.deg,
+                        volume: round4(vol),
+                        batches: [...new Set(pulled.map(p => p.batch).filter(b => b && b !== '-'))],
+                        finishedRepDate: repOut.repDate,
+                        finishedRepCode: repOut.repCode,
+                        finishedRepShortTH: repOut.repShortTH,
+                        finishedOldestDate: repOut.oldestDate,
+                        finishedOldestShortTH: repOut.oldestShortTH,
+                        finishedAgedDays: repOut.repAgeDays,
+                        finishedOldestAgedDays: repOut.oldestAgeDays,
+                        highDegRepDate: highSum.highDegRepDate,
+                        highDegRepCode: highSum.highDegRepCode,
+                        highDegRepShortTH: highSum.highDegRepShortTH,
+                        highDegSources: highSum.sources,
+                        notes: tx.notes || '',
+                        feMeta: tx.feMeta || null,
+                        isBufferOut: false
+                    };
+                    txAgingMap[String(tx.id)] = info;
+                    if (!meta.isRaw && (isToBottling || !isBottlingBufferTank(tid))) {
+                        if (isToBottling) {
+                            dispatchedBottlingHistory.push(info);
+                        }
+                        lastDispatchedByTank[tid] = info;
+                    }
+                } else if (tp === 'TRANSFER_IN') {
+                    const pool = trfGroupPool[gKey];
+                    if (Array.isArray(pool) && pool.length > 0 && vol > 0.0001) {
+                        const totalPoolVol = pool.reduce((s, p) => s + p.volume, 0);
+                        const ratio = totalPoolVol > 0 ? Math.min(1.5, vol / totalPoolVol) : 1;
+                        pool.forEach(p => {
+                            const takeV = round4(p.volume * ratio);
+                            if (takeV > 0.0001) {
+                                layersByTank[tid].push({
+                                    batch: p.batch || tx.batch || '-',
+                                    volume: takeV,
+                                    date: normCeDate(p.date || txDate) || txDate,
+                                    targetDegree: tx.targetDegree || p.targetDegree || meta.deg,
+                                    fromTank: p.tankId || tx.fromTank || tid,
+                                    highDegProvenance: cloneProv(p.highDegProvenance, ratio)
+                                });
+                            }
+                        });
+                    } else if (Array.isArray(tx.sourceLayers) && tx.sourceLayers.length > 0) {
+                        tx.sourceLayers.forEach(l => {
+                            const lv = parseFloat(l.volume ?? l.vol ?? 0) || 0;
+                            if (lv > 0.0001) {
+                                layersByTank[tid].push({
+                                    batch: l.batch || tx.batch || '-',
+                                    volume: round4(lv),
+                                    date: normCeDate(l.date || txDate) || txDate,
+                                    targetDegree: tx.targetDegree || l.targetDegree || meta.deg,
+                                    fromTank: l.fromTank || l.tankId || tx.fromTank || tid,
+                                    highDegProvenance: Array.isArray(l.highDegProvenance) ? cloneProv(l.highDegProvenance, 1) : []
+                                });
+                            }
+                        });
+                    } else if (vol > 0.0001) {
+                        layersByTank[tid].push({
+                            batch: tx.batch || '-',
+                            volume: round4(vol),
+                            date: txDate,
+                            targetDegree: meta.deg,
+                            fromTank: tx.fromTank || tid,
+                            highDegProvenance: []
+                        });
+                    }
+                    txAgingMap[String(tx.id)] = { ...computeRepresentativeAging(layersByTank[tid], txDate), date: txDate };
+                } else if (tp === 'BLEND_OUT') {
+                    const pulled = pullFifo(tid, vol);
+                    const srcRep = computeRepresentativeAging(pulled, txDate);
+                    if (!blendGroupPool[gKey]) blendGroupPool[gKey] = [];
+                    if (pulled.length > 0) {
+                        pulled.forEach(p => {
+                            blendGroupPool[gKey].push({
+                                sourceTankId: tid,
+                                sourceBatch: p.batch || tx.batch || '-',
+                                sourceRepDate: srcRep.repDate || normCeDate(p.date) || txDate,
+                                sourceOldestDate: srcRep.oldestDate || normCeDate(p.date) || txDate,
+                                sourceAgeAtBlendDays: diffDaysBetween(srcRep.repDate || p.date || txDate, txDate),
+                                volume: p.volume,
+                                blendDate: txDate
+                            });
+                        });
+                    } else if (vol > 0.0001) {
+                        blendGroupPool[gKey].push({
+                            sourceTankId: tid,
+                            sourceBatch: tx.batch || '-',
+                            sourceRepDate: txDate,
+                            sourceOldestDate: txDate,
+                            sourceAgeAtBlendDays: 0,
+                            volume: round4(vol),
+                            blendDate: txDate
+                        });
+                    }
+                    const info = {
+                        txId: tx.id,
+                        date: txDate,
+                        tankId: tid,
+                        degree: meta.deg,
+                        volume: round4(vol),
+                        batches: [...new Set(pulled.map(p => p.batch).filter(b => b && b !== '-'))],
+                        highDegRepDate: srcRep.repDate,
+                        highDegRepCode: srcRep.repCode,
+                        highDegRepShortTH: srcRep.repShortTH,
+                        highDegOldestDate: srcRep.oldestDate,
+                        highDegOldestShortTH: srcRep.oldestShortTH,
+                        highDegAgeAtBlendDays: srcRep.repAgeDays
+                    };
+                    txAgingMap[String(tx.id)] = info;
+                    lastDispatchedByTank[tid] = info;
+                } else if (tp === 'BLEND_IN') {
+                    let prov = [];
+                    const gPool = blendGroupPool[gKey];
+                    if (Array.isArray(gPool) && gPool.length > 0) {
+                        const sumSrc = gPool.reduce((s, p) => s + p.volume, 0);
+                        const scale = sumSrc > 0 ? (vol / sumSrc) : 1;
+                        prov = gPool.map(p => ({ ...p, volume: round4(p.volume * scale) })).filter(p => p.volume > 0.0001);
+                    } else if (Array.isArray(tx.sourceLayers) && tx.sourceLayers.length > 0) {
+                        prov = tx.sourceLayers.map(l => {
+                            const lDate = normCeDate(l.sourceDate || l.date || txDate) || txDate;
+                            return {
+                                sourceTankId: l.sourceTankId || l.fromTank || l.tankId || '-',
+                                sourceBatch: l.sourceBatch || l.batch || '-',
+                                sourceRepDate: lDate,
+                                sourceOldestDate: lDate,
+                                sourceAgeAtBlendDays: diffDaysBetween(lDate, txDate),
+                                volume: round4(l.volume ?? l.vol ?? 0),
+                                blendDate: txDate
+                            };
+                        }).filter(p => p.volume > 0.0001);
+                    }
+                    const highSum = summarizeProvenance(prov, txDate);
+                    if (vol > 0.0001) {
+                        layersByTank[tid].push({
+                            batch: tx.batch || '-',
+                            volume: round4(vol),
+                            date: txDate,
+                            targetDegree: meta.deg,
+                            fromTank: tid,
+                            highDegProvenance: prov
+                        });
+                    }
+                    txAgingMap[String(tx.id)] = {
+                        ...computeRepresentativeAging(layersByTank[tid], txDate),
+                        date: txDate,
+                        highDegRepDate: highSum.highDegRepDate,
+                        highDegRepCode: highSum.highDegRepCode,
+                        highDegRepShortTH: highSum.highDegRepShortTH,
+                        highDegSources: highSum.sources
+                    };
+                } else if (tp === 'OUT') {
+                    const pulled = pullFifo(tid, vol);
+                    const repOut = computeRepresentativeAging(pulled, txDate);
+                    const allProv = pulled.reduce((acc, p) => acc.concat(p.highDegProvenance || []), []);
+                    const highSum = summarizeProvenance(allProv, txDate);
+                    const batches = [...new Set(pulled.map(p => p.batch).filter(b => b && b !== '-'))];
+                    const srcFromLayer = [...new Set(pulled.map(p => p.fromTank).filter(Boolean))];
+                    const info = {
+                        txId: tx.id,
+                        date: txDate,
+                        tankId: tid,
+                        sourceStorageTanks: srcFromLayer,
+                        destTankId: 'บรรจุขวด (Bottling)',
+                        degree: meta.deg,
+                        volume: round4(vol),
+                        batches,
+                        finishedRepDate: repOut.repDate,
+                        finishedRepCode: repOut.repCode,
+                        finishedRepShortTH: repOut.repShortTH,
+                        finishedOldestDate: repOut.oldestDate,
+                        finishedOldestShortTH: repOut.oldestShortTH,
+                        finishedAgedDays: repOut.repAgeDays,
+                        finishedOldestAgedDays: repOut.oldestAgeDays,
+                        highDegRepDate: highSum.highDegRepDate,
+                        highDegRepCode: highSum.highDegRepCode,
+                        highDegRepShortTH: highSum.highDegRepShortTH,
+                        highDegSources: highSum.sources,
+                        notes: tx.notes || '',
+                        feMeta: tx.feMeta || null,
+                        isBufferOut: isBottlingBufferTank(tid)
+                    };
+                    txAgingMap[String(tx.id)] = info;
+                    if (!meta.isRaw) {
+                        dispatchedBottlingHistory.push(info);
+                        lastDispatchedByTank[tid] = info;
+                    }
+                }
+            });
+
+            const todayCe = (() => {
+                const now = new Date();
+                return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+            })();
+            const tankAgingMap = {};
+            const allTankIds = new Set([...tanks.map(t => t.id), ...Object.keys(layersByTank), ...Object.keys(lastDispatchedByTank)]);
+            allTankIds.forEach(tid => {
+                const layers = (layersByTank[tid] || []).filter(l => l.volume > 0.0001);
+                const curRep = computeRepresentativeAging(layers, todayCe);
+                const allProv = layers.reduce((acc, l) => acc.concat(l.highDegProvenance || []), []);
+                const highSum = summarizeProvenance(allProv, todayCe);
+                tankAgingMap[tid] = {
+                    tankId: tid,
+                    layers,
+                    ...curRep,
+                    highDegRepDate: highSum.highDegRepDate,
+                    highDegRepCode: highSum.highDegRepCode,
+                    highDegRepShortTH: highSum.highDegRepShortTH,
+                    highDegSources: highSum.sources,
+                    lastDispatched: lastDispatchedByTank[tid] || null
+                };
+            });
+
+            return {
+                tankAgingMap,
+                lastDispatchedByTank,
+                dispatchedBottlingHistory: dispatchedBottlingHistory.slice().reverse(),
+                txAgingMap
+            };
+        }
+
+        return {
+            normCeDate,
+            formatDateTH,
+            diffDaysBetween,
+            computeRepresentativeAging,
+            summarizeProvenance,
+            computeAgingAndLineage
+        };
+    })();
+    window.StockMSAging = StockMSAgingEngine;
+
+    // =========================================================================
     // 2. UTILITIES (HTML Escape + Deterministic SHA-256 + Cloud Status)
     // =========================================================================
     function escapeHtml(str) {
@@ -500,7 +1038,7 @@
     }
 
     function parseUsername(raw) {
-        return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+        return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[_-]+/, '').slice(0, 32);
     }
 
     function generateSalt(username) {
@@ -525,6 +1063,8 @@
     let unsubscribeFactorySnap = null;
     let unsubscribeAuditLogsSnap = null;
     let unsubscribeUsersPresenceSnap = null;
+    let unsubscribeSelfUserSnap = null;
+    let isHandlingPasswordKick = false;
     let cloudSyncTimer = null;
     let pendingDiffTimer = null;
     let presenceHeartbeatTimer = null;
@@ -545,6 +1085,15 @@
     let currentMobileTab = 'home';
 
     function initFirebaseInstances() {
+        if (IS_STAGING) {
+            fbApp = null;
+            fbAuth = null;
+            fbDb = null;
+            cloudAvailable = false;
+            cloudStatus = 'online';
+            cloudStatusNote = 'STAGING SANDBOX (ข้อมูลจริงจำลอง • ไม่กระทบฐานข้อมูลจริง)';
+            return false;
+        }
         try {
             if (typeof firebase === 'undefined') {
                 cloudStatus = 'offline';
@@ -575,7 +1124,7 @@
     }
 
     function getSecondaryAuth() {
-        if (typeof firebase === 'undefined') return null;
+        if (IS_STAGING || typeof firebase === 'undefined') return null;
         if (!fbSecondaryApp) {
             fbSecondaryApp = firebase.apps.find(a => a.name === 'StockMSSecondaryAuth')
                 || firebase.initializeApp(FIREBASE_CONFIG, 'StockMSSecondaryAuth');
@@ -585,14 +1134,18 @@
     }
 
     function updateCloudBadgeUI() {
-        const cls = cloudStatus === 'online' ? 'online' : (cloudStatus === 'syncing' ? 'syncing' : 'offline');
+        const cls = IS_STAGING ? 'syncing' : (cloudStatus === 'online' ? 'online' : (cloudStatus === 'syncing' ? 'syncing' : 'offline'));
         const tsShort = lastSnapshotSyncAt ? new Date(lastSnapshotSyncAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-        const label = cloudStatus === 'online'
-            ? (tsShort ? `DB & Snapshot ${tsShort}` : 'DB & Snapshot พร้อม')
-            : (cloudStatus === 'syncing' ? 'กำลังซิงค์ DB...' : 'บันทึกแคช (รอซิงค์)');
-        const tooltip = cloudStatus === 'online'
-            ? `${cloudStatusNote} • ระบบบันทึกอัตโนมัติใน ~0.06 วินาทีทุกครั้งที่แก้ไข (คลิกเพื่อตรวจสอบ/ซิงค์ซ้ำ)`
-            : `${cloudStatusNote} • คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล`;
+        const label = IS_STAGING
+            ? (tsShort ? `STAGING • ซิงค์ ${tsShort}` : 'STAGING SANDBOX (ไม่กระทบ DB จริง)')
+            : (cloudStatus === 'online'
+                ? (tsShort ? `DB & Snapshot ${tsShort}` : 'DB & Snapshot พร้อม')
+                : (cloudStatus === 'syncing' ? 'กำลังซิงค์ DB...' : 'บันทึกแคช (รอซิงค์)'));
+        const tooltip = IS_STAGING
+            ? 'โหมดพัฒนา/ทดสอบ (Staging Sandbox) • ใช้ข้อมูลจริงจำลอง ซิงค์ข้ามไฟล์ทันที ไม่เขียนทับฐานข้อมูลจริง (Production)'
+            : (cloudStatus === 'online'
+                ? `${cloudStatusNote} • ระบบบันทึกอัตโนมัติใน ~0.06 วินาทีทุกครั้งที่แก้ไข (คลิกเพื่อตรวจสอบ/ซิงค์ซ้ำ)`
+                : `${cloudStatusNote} • คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล`);
         document.querySelectorAll('.stockms-cloud-status-target').forEach(el => {
             el.className = `stockms-cloud-badge ${cls} stockms-cloud-status-target cursor-pointer`;
             el.title = tooltip;
@@ -600,11 +1153,11 @@
             if (!el.getAttribute('onclick')) {
                 el.setAttribute('onclick', 'window.StockMSStorage && window.StockMSStorage.syncNow && window.StockMSStorage.syncNow()');
             }
-            el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${cloudStatus === 'online' ? 'bg-emerald-500' : (cloudStatus === 'syncing' ? 'bg-amber-500 animate-ping' : 'bg-rose-500')}"></span><span>${escapeHtml(label)}</span>`;
+            el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${IS_STAGING ? 'bg-amber-500' : (cloudStatus === 'online' ? 'bg-emerald-500' : (cloudStatus === 'syncing' ? 'bg-amber-500 animate-ping' : 'bg-rose-500'))}"></span><span>${escapeHtml(label)}</span>`;
         });
         const retryBtn = document.getElementById('navSnapshotSyncBtn');
         if (retryBtn) {
-            if (cloudStatus === 'online') {
+            if (IS_STAGING || cloudStatus === 'online') {
                 retryBtn.classList.add('hidden');
             } else {
                 retryBtn.classList.remove('hidden');
@@ -613,7 +1166,7 @@
         const modalBadge = document.getElementById('adminSnapshotSyncStatusBadge');
         if (modalBadge) {
             modalBadge.textContent = label;
-            modalBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${cloudStatus === 'online' ? 'bg-blue-50 border-blue-200 text-blue-700' : (cloudStatus === 'syncing' ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-rose-50 border-rose-200 text-rose-700')}`;
+            modalBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${IS_STAGING ? 'bg-amber-50 border-amber-300 text-amber-800' : (cloudStatus === 'online' ? 'bg-blue-50 border-blue-200 text-blue-700' : (cloudStatus === 'syncing' ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-rose-50 border-rose-200 text-rose-700'))}`;
         }
     }
 
@@ -627,6 +1180,54 @@
         } catch (e) { reg = {}; }
 
         let modified = false;
+        // Staging-only one-time restore: reset every seeded account's credentials back to the
+        // original captured DB record (bump STAGING_PWD_RESTORE_VERSION to run again).
+        const STAGING_PWD_RESTORE_VERSION = '1';
+        const STAGING_PWD_RESTORE_KEY = 'stockms_stg_pwd_restore_marker';
+        if (IS_STAGING && typeof window !== 'undefined' && window.__STOCKMS_STAGING_SEED__?.users) {
+            let restoreDone = false;
+            try { restoreDone = localStorage.getItem(STAGING_PWD_RESTORE_KEY) === STAGING_PWD_RESTORE_VERSION; } catch (e) { }
+            if (!restoreDone) {
+                Object.entries(window.__STOCKMS_STAGING_SEED__.users).forEach(([uname, uObj]) => {
+                    if (!uObj || typeof uObj !== 'object') return;
+                    reg[uname] = {
+                        ...uObj,
+                        username: uname,
+                        authEmail: uObj.authEmail || buildAuthEmail(uname, uObj.authVersion || 1),
+                        active: uObj.active !== false
+                    };
+                });
+                SEED_USERS_SPEC.forEach(spec => {
+                    if (window.__STOCKMS_STAGING_SEED__.users[spec.username]) return;
+                    const salt = `seed_${spec.username}_v1`;
+                    reg[spec.username] = {
+                        ...(reg[spec.username] || {}),
+                        username: spec.username,
+                        displayName: reg[spec.username]?.displayName || spec.displayName,
+                        role: spec.role,
+                        salt,
+                        passwordHash: hashPasswordWithSalt(spec.plain, salt),
+                        authVersion: 1,
+                        authEmail: buildAuthEmail(spec.username, 1),
+                        active: true
+                    };
+                    delete reg[spec.username].passwordChangedByUserAt;
+                });
+                modified = true;
+                try { localStorage.setItem(STAGING_PWD_RESTORE_KEY, STAGING_PWD_RESTORE_VERSION); } catch (e) { }
+            }
+            Object.entries(window.__STOCKMS_STAGING_SEED__.users).forEach(([uname, uObj]) => {
+                if (!reg[uname] && uObj && typeof uObj === 'object') {
+                    reg[uname] = {
+                        ...uObj,
+                        username: uname,
+                        authEmail: uObj.authEmail || buildAuthEmail(uname, uObj.authVersion || 1),
+                        active: uObj.active !== false
+                    };
+                    modified = true;
+                }
+            });
+        }
         SEED_USERS_SPEC.forEach(spec => {
             if (!reg[spec.username]) {
                 const salt = `seed_${spec.username}_v1`;
@@ -858,11 +1459,28 @@
         };
     }
 
-    function clearSession() {
+    function getPasswordFingerprint(hash) {
+        if (!hash) return '';
+        return sha256Sync(`fp::${String(hash)}`).slice(0, 20);
+    }
+
+    function clearSession(onlyForUsername = null) {
         stopPresenceHeartbeat();
         sessionStorage.removeItem(SESSION_STORAGE_KEY);
         sessionStorage.removeItem('qc_power_user');
-        localStorage.removeItem(SESSION_STORAGE_KEY);
+        if (!onlyForUsername) {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+        } else {
+            try {
+                const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (!parsed || !parsed.username || parsed.username === onlyForUsername) {
+                    localStorage.removeItem(SESSION_STORAGE_KEY);
+                }
+            } catch (e) {
+                localStorage.removeItem(SESSION_STORAGE_KEY);
+            }
+        }
         if (pendingDiffTimer) {
             clearTimeout(pendingDiffTimer);
             pendingDiffTimer = null;
@@ -878,9 +1496,171 @@
             try { unsubscribeUsersPresenceSnap(); } catch (e) { }
             unsubscribeUsersPresenceSnap = null;
         }
+        if (unsubscribeSelfUserSnap) {
+            try { unsubscribeSelfUserSnap(); } catch (e) { }
+            unsubscribeSelfUserSnap = null;
+        }
         if (typeof window.lockQCPowerUser === 'function') {
             try { window.lockQCPowerUser(true); } catch (e) { }
         }
+    }
+
+    function broadcastPasswordChangedKick(username, meta = {}) {
+        if (!username) return;
+        const payload = {
+            type: 'PASSWORD_CHANGED',
+            username,
+            changedBy: meta.changedBy || username,
+            authVersion: Number(meta.authVersion) || 1,
+            passwordHashFingerprint: meta.passwordHashFingerprint || '',
+            passwordChangedAt: meta.passwordChangedAt || new Date().toISOString(),
+            envMode: STOCKMS_ENV_MODE,
+            senderId: STOCKMS_TAB_ID,
+            ts: Date.now(),
+            nonce: Math.random().toString(36).slice(2, 8)
+        };
+        try { globalBcChannel?.postMessage(payload); } catch (e) { }
+        try { localStorage.setItem(PASSWORD_KICK_KEY, JSON.stringify(payload)); } catch (e) { }
+    }
+
+    async function forceLogoutDueToPasswordChange(targetUsername, info = {}) {
+        const session = getSession();
+        if (!session || session.username !== targetUsername) return false;
+        if (isHandlingPasswordKick) return false;
+        isHandlingPasswordKick = true;
+        try {
+            if (cloudSyncTimer) {
+                clearTimeout(cloudSyncTimer);
+                cloudSyncTimer = null;
+            }
+            tabActiveFactoryId = null;
+            if (unsubscribeFactorySnap) {
+                try { unsubscribeFactorySnap(); } catch (e) { }
+                unsubscribeFactorySnap = null;
+            }
+            if (unsubscribeAuditLogsSnap) {
+                try { unsubscribeAuditLogsSnap(); } catch (e) { }
+                unsubscribeAuditLogsSnap = null;
+            }
+            if (unsubscribeSelfUserSnap) {
+                try { unsubscribeSelfUserSnap(); } catch (e) { }
+                unsubscribeSelfUserSnap = null;
+            }
+            try { await publishUserPresence(false); } catch (e) { }
+            stopPresenceHeartbeat();
+            if (fbAuth) {
+                try { await fbAuth.signOut(); } catch (e) { }
+            }
+            ['firstTimeSetupModal', 'changePasswordModal', 'adminUserManagerModal', 'adminCompareModal',
+                'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'filterPaperModal', 'buildingDegreeManagerModal', 'stockmsSeamlessHostFrame',
+                'dailyReportModal', 'stockLayoutModal',
+                'masterSetupModal', 'auditReportModal', 'qcAnomalyModal', 'customQcParamModal', 'vizExpandModal', 'dispatchedAgingModal'].forEach(id => {
+                    document.getElementById(id)?.classList.add('hidden');
+                });
+            try { document.body.style.overflow = ''; } catch (e) { }
+            document.querySelectorAll('.stockms-modal-backdrop').forEach(el => el.classList.add('hidden'));
+
+            clearSession(targetUsername);
+            let otherUserInLocal = false;
+            try {
+                const remRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (remRaw) {
+                    const rem = JSON.parse(remRaw);
+                    if (rem && rem.username && rem.username !== targetUsername) otherUserInLocal = true;
+                }
+            } catch (e) { }
+            if (!otherUserInLocal) {
+                clearWorkingLocalStorage();
+            }
+            triggerHostPageReload();
+
+            if (isFrontendPage()) {
+                if (typeof window.onStockMSLogout === 'function') {
+                    window.onStockMSLogout({ silent: true, reason: 'password_changed' });
+                }
+                const loginPwd = document.getElementById('login-password');
+                if (loginPwd) loginPwd.value = '';
+            } else {
+                document.body.classList.add('stockms-locked');
+                showLoginOverlay();
+                const loginPwd = document.getElementById('authLoginPassword');
+                if (loginPwd) loginPwd.value = '';
+            }
+
+            const isSelf = !!info.isSelf;
+            const actor = String(info.changedBy || '').trim();
+            const whoText = isSelf
+                ? `รหัสผ่านใหม่ของบัญชี <b>${escapeHtml(targetUsername)}</b> ถูกบันทึกและซิงค์ลงฐานข้อมูลเรียบร้อยแล้ว`
+                : (actor && actor !== targetUsername
+                    ? `บัญชี <b>${escapeHtml(targetUsername)}</b> ถูกเปลี่ยนรหัสผ่านโดย <b>${escapeHtml(actor)}</b>`
+                    : `บัญชี <b>${escapeHtml(targetUsername)}</b> มีการเปลี่ยนรหัสผ่านจากหน้าจอหรืออุปกรณ์อื่น`);
+
+            if (typeof Swal !== 'undefined') {
+                setTimeout(() => {
+                    Swal.fire({
+                        icon: isSelf ? 'success' : 'warning',
+                        title: isSelf ? 'เปลี่ยนรหัสผ่านสำเร็จ — กรุณาเข้าสู่ระบบใหม่' : 'รหัสผ่านถูกเปลี่ยนแปลงแล้ว',
+                        html: `<div class="text-sm text-left space-y-2">
+                            <p>${whoText}</p>
+                            <p class="font-bold text-rose-700">ระบบได้ออกจากระบบของบัญชี <b>${escapeHtml(targetUsername)}</b> ในทุกหน้าจอที่ล็อกอินอยู่โดยอัตโนมัติ กรุณาเข้าสู่ระบบใหม่ด้วยรหัสผ่านล่าสุด</p>
+                        </div>`,
+                        confirmButtonText: 'รับทราบและเข้าสู่ระบบใหม่',
+                        confirmButtonColor: isFrontendPage() ? '#1B3B2B' : '#2563eb',
+                        allowOutsideClick: false
+                    });
+                }, 60);
+            } else {
+                alert('รหัสผ่านถูกเปลี่ยนแปลงแล้ว กรุณาเข้าสู่ระบบใหม่ด้วยรหัสผ่านล่าสุด');
+            }
+            return true;
+        } finally {
+            setTimeout(() => { isHandlingPasswordKick = false; }, 600);
+        }
+    }
+
+    function subscribeSelfUserSecurityRealtime() {
+        if (unsubscribeSelfUserSnap) {
+            try { unsubscribeSelfUserSnap(); } catch (e) { }
+            unsubscribeSelfUserSnap = null;
+        }
+        const s = getSession();
+        if (!s || !s.username) return;
+        if (!fbDb || !fbAuth?.currentUser) return;
+
+        const myUsername = s.username;
+        const myAuthVer = Number(s.authVersion) || 1;
+        const myPwdFp = s.passwordHashFingerprint || '';
+        const myPwdChangedMs = Date.parse(s.passwordChangedAt || '0') || 0;
+
+        unsubscribeSelfUserSnap = fbDb.collection('users').doc(myUsername).onSnapshot((doc) => {
+            if (!doc.exists) {
+                forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
+                return;
+            }
+            const d = doc.data() || {};
+            const reg = getLocalUsersRegistry();
+            reg[myUsername] = { ...(reg[myUsername] || {}), ...d };
+            saveLocalUsersRegistry(reg);
+
+            if (d.active === false) {
+                forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
+                return;
+            }
+            const cloudVer = Number(d.authVersion) || 1;
+            const cloudFp = getPasswordFingerprint(d.passwordHash);
+            const cloudChangedMs = Date.parse(d.passwordChangedByUserAt || '0') || 0;
+
+            const verBumped = cloudVer > myAuthVer;
+            const hashChanged = Boolean(myPwdFp && cloudFp && cloudFp !== myPwdFp);
+            const tsBumped = Boolean(cloudChangedMs > 0 && myPwdChangedMs > 0 && cloudChangedMs > myPwdChangedMs + 1000);
+            if (verBumped || hashChanged || tsBumped) {
+                forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบหรือผู้ใช้งานอื่น' });
+            }
+        }, (err) => {
+            if (err && err.code === 'permission-denied') {
+                forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
+            }
+        });
     }
 
     function getActiveFactoryId() {
@@ -941,13 +1721,11 @@
         if (firstTry?.ok) return firstTry;
         if (firstTry?.fatalError) return { ok: false, uid: null, mode: 'local', error: firstTry.fatalError };
 
-        // 2) Probe higher rotated .vN versions first (newest admin reset wins), then lower versions
-        const probePool = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(v => v !== preferredVer);
-        const orderedProbes = [
-            ...probePool.filter(v => v > preferredVer).sort((a, b) => b - a),
-            ...probePool.filter(v => v < preferredVer).sort((a, b) => b - a)
-        ];
-        for (const ver of orderedProbes) {
+        // 2) Probe bounded rotated .vN versions (newest +3 upward, then max 6 downward)
+        const probeSet = [];
+        for (let v = preferredVer + 3; v > preferredVer; v--) probeSet.push(v);
+        for (let v = preferredVer - 1; v >= Math.max(1, preferredVer - 6); v--) probeSet.push(v);
+        for (const ver of probeSet) {
             const probeRes = await trySignInVersion(ver, 'email-versioned');
             if (probeRes?.ok) return probeRes;
             if (probeRes?.fatalError) return { ok: false, uid: null, mode: 'local', error: probeRes.fatalError };
@@ -1257,8 +2035,38 @@
         return null;
     }
 
+    function compactPlanningForCloud(rawPlan) {
+        const plan = (rawPlan && typeof rawPlan === 'object') ? JSON.parse(JSON.stringify(rawPlan)) : {};
+        const fe = plan.frontendMeta;
+        if (fe && typeof fe === 'object' && fe.days && typeof fe.days === 'object') {
+            const cleanedDays = {};
+            Object.entries(fe.days).forEach(([k, d]) => {
+                if (!d || typeof d !== 'object') return;
+                const copy = { ...d };
+                delete copy.indexExtras;
+                if (copy.distillation && typeof copy.distillation === 'object') {
+                    const dc = { ...copy.distillation };
+                    delete dc._sourceBatches;
+                    copy.distillation = dc;
+                }
+                if (copy.blending && typeof copy.blending === 'object') {
+                    const bc = { ...copy.blending };
+                    delete bc.exactLedger;
+                    copy.blending = bc;
+                }
+                cleanedDays[k] = copy;
+            });
+            fe.days = cleanedDays;
+        }
+        return plan;
+    }
+
     function stripTxsForSnapshotMeta(payload) {
         if (!payload) return null;
+        const planCopy = compactPlanningForCloud(payload.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+        if (planCopy.frontendMeta && typeof planCopy.frontendMeta === 'object') {
+            planCopy.frontendMeta = { ...planCopy.frontendMeta, days: {} };
+        }
         return {
             username: payload.username || '',
             factoryName: payload.factoryName || payload.username || '',
@@ -1266,7 +2074,7 @@
             updatedAt: payload.updatedAt || new Date().toISOString(),
             tank_config: payload.tank_config || {},
             active_tanks: payload.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
-            planning_data: payload.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
+            planning_data: planCopy,
             custom_tanks: Array.isArray(payload.custom_tanks) ? payload.custom_tanks : [],
             custom_buildings: payload.custom_buildings || {},
             custom_degree_groups: normalizeDegreeGroups(payload.custom_degree_groups),
@@ -1584,17 +2392,19 @@
     }
 
     function writeTenantLocalPayload(factoryId, payload) {
-        if (!factoryId || !payload) return;
+        if (!factoryId || !payload) return Promise.resolve();
         const cloned = clonePayloadSnapshot(payload) || payload;
         memoryTenantPayloads[factoryId] = cloned;
-        idbPut('tenants', factoryId, cloned).catch(() => { });
+        const p = idbPut('tenants', factoryId, cloned).catch(() => { });
         try {
             localStorage.setItem(`${TENANT_PREFIX}${factoryId}::__meta`, JSON.stringify({
                 initialized: !!payload.initialized,
                 factoryName: payload.factoryName || factoryId,
-                updatedAt: payload.updatedAt || new Date().toISOString()
+                updatedAt: payload.updatedAt || new Date().toISOString(),
+                dirtyOffline: !!payload._dirtyOffline
             }));
         } catch (e) { }
+        return p;
     }
 
     function setWorkingKeySafe(key, serialized) {
@@ -1666,8 +2476,11 @@
             updatedAt: new Date().toISOString()
         };
         const memFallback = memoryTenantPayloads[factoryId] || null;
+        let workingOwner = null;
+        try { workingOwner = localStorage.getItem(WORKING_OWNER_KEY); } catch (e) { }
+        const canReadSharedWorking = !workingOwner || workingOwner === factoryId;
         TENANT_KEYS.forEach(k => {
-            const raw = localStorage.getItem(k);
+            const raw = canReadSharedWorking ? localStorage.getItem(k) : null;
             if (raw !== null) {
                 try { out[k] = JSON.parse(raw); } catch (e) { out[k] = null; }
             } else if (memFallback && memFallback[k] !== undefined) {
@@ -1989,7 +2802,28 @@
 
     const StockMSFilterPaperEngine = {
         getDefault: getDefaultFilterPaperData,
+        getDefaults: getDefaultFilterPaperData,
         normalize: normalizeFilterPaperData,
+        getData: (explicitFactoryId) => {
+            const fId = explicitFactoryId || getActiveFactoryId();
+            if (!fId) return getDefaultFilterPaperData();
+            return normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
+        },
+        setData: (nextData, opts = {}) => {
+            const normalized = normalizeFilterPaperData(nextData);
+            try { localStorage.setItem('filter_paper_data', JSON.stringify(normalized)); } catch (e) { }
+            const fId = opts?.factoryId || getActiveFactoryId();
+            if (fId) {
+                const payload = readWorkingPayload(fId);
+                payload.filter_paper_data = normalized;
+                payload.initialized = true;
+                payload.updatedAt = new Date().toISOString();
+                writeTenantLocalPayload(fId, payload);
+                if (!opts?.silent) scheduleCloudSync();
+            }
+            refreshFilterPaperBadges();
+            return normalized;
+        },
         computeMetrics: (explicitPayload) => {
             if (explicitPayload) return computeFilterPaperMetrics(explicitPayload);
             const fId = getActiveFactoryId();
@@ -2670,13 +3504,76 @@
         }
     }
 
+    function getStagingSeedFactoryPayload(factoryId) {
+        if (!IS_STAGING || !factoryId) return null;
+        const raw = typeof window !== 'undefined' ? window.__STOCKMS_STAGING_SEED__?.factories?.[factoryId] : null;
+        if (!raw || typeof raw !== 'object') return null;
+        const cloned = clonePayloadSnapshot(raw);
+        if (!cloned) return null;
+        const txs = Array.isArray(cloned.liquor_transactions) ? cloned.liquor_transactions : [];
+        return {
+            username: factoryId,
+            factoryName: cloned.factoryName || getLocalUsersRegistry()[factoryId]?.displayName || factoryId,
+            initialized: Boolean(cloned.initialized || txs.length > 0),
+            updatedAt: cloned.updatedAt || new Date().toISOString(),
+            liquor_transactions: txs,
+            tank_config: cloned.tank_config || {},
+            active_tanks: cloned.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
+            planning_data: (cloned.planning_data && typeof cloned.planning_data === 'object') ? cloned.planning_data : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 },
+            custom_tanks: ensureReferencedTanksInList(
+                (Array.isArray(cloned.custom_tanks) && cloned.custom_tanks.length) ? cloned.custom_tanks : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS)),
+                txs
+            ),
+            custom_buildings: (cloned.custom_buildings && Object.keys(cloned.custom_buildings).length) ? cloned.custom_buildings : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
+            custom_degree_groups: normalizeDegreeGroups(cloned.custom_degree_groups),
+            global_settings: cloned.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+            tank_settings_history: Array.isArray(cloned.tank_settings_history) ? cloned.tank_settings_history : [],
+            custom_qc_limits: cloned.custom_qc_limits || {},
+            filter_paper_data: normalizeFilterPaperData(cloned.filter_paper_data)
+        };
+    }
+
+    function broadcastCrossTabSync(factoryId, updatedAt) {
+        const ts = updatedAt || new Date().toISOString();
+        try {
+            globalBcChannel?.postMessage({
+                type: 'DATA_UPDATED',
+                factoryId,
+                updatedAt: ts,
+                envMode: STOCKMS_ENV_MODE,
+                senderId: STOCKMS_TAB_ID
+            });
+        } catch (e) { }
+        try {
+            localStorage.setItem(SYNC_PULSE_KEY, JSON.stringify({
+                factoryId,
+                updatedAt: ts,
+                envMode: STOCKMS_ENV_MODE,
+                senderId: STOCKMS_TAB_ID,
+                nonce: Math.random().toString(36).slice(2, 8)
+            }));
+        } catch (e) { }
+    }
+
     async function readOfflineFallbackPayload(factoryId) {
         const idbPayload = await idbGet('tenants', factoryId);
-        const memOrWorking = readTenantLocalPayload(factoryId);
-        if (idbPayload && (!memOrWorking.initialized || (idbPayload.liquor_transactions?.length || 0) >= (memOrWorking.liquor_transactions?.length || 0))) {
+        if (idbPayload && typeof idbPayload === 'object') {
             idbPayload.custom_tanks = ensureReferencedTanksInList(idbPayload.custom_tanks, idbPayload.liquor_transactions);
+            idbPayload.custom_degree_groups = normalizeDegreeGroups(idbPayload.custom_degree_groups);
+            idbPayload.filter_paper_data = normalizeFilterPaperData(idbPayload.filter_paper_data);
             memoryTenantPayloads[factoryId] = clonePayloadSnapshot(idbPayload) || idbPayload;
             return idbPayload;
+        }
+        const memOrWorking = readTenantLocalPayload(factoryId);
+        if (memOrWorking.initialized && Array.isArray(memOrWorking.liquor_transactions) && memOrWorking.liquor_transactions.length > 0) {
+            return memOrWorking;
+        }
+        if (IS_STAGING) {
+            const seeded = getStagingSeedFactoryPayload(factoryId);
+            if (seeded) {
+                writeTenantLocalPayload(factoryId, seeded);
+                return seeded;
+            }
         }
         return memOrWorking;
     }
@@ -2736,6 +3633,13 @@
     }
 
     async function loadFactoryFromCloud(factoryId) {
+        if (IS_STAGING) {
+            const staged = await readOfflineFallbackPayload(factoryId);
+            cloudStatus = 'online';
+            cloudStatusNote = 'STAGING SANDBOX (ข้อมูลจริงจำลอง • ไม่กระทบ DB จริง)';
+            updateCloudBadgeUI();
+            return staged;
+        }
         if (!fbDb || !fbAuth || !fbAuth.currentUser) {
             return await readOfflineFallbackPayload(factoryId);
         }
@@ -2808,16 +3712,16 @@
 
             // Fresh device (localPayload.initialized === false) & cloud initialized => always use cloud data
             if (cloudPayload.initialized && !localPayload.initialized) {
-                writeTenantLocalPayload(factoryId, cloudPayload);
+                await writeTenantLocalPayload(factoryId, cloudPayload);
                 return cloudPayload;
             }
             if (!cloudPayload.initialized && localPayload.initialized) {
                 return localPayload;
             }
-            if (localTs > cloudTs + 2000 && localPayload.initialized && localPayload.liquor_transactions.length >= cloudPayload.liquor_transactions.length) {
+            if (localPayload._dirtyOffline === true && localTs > cloudTs && localPayload.initialized) {
                 return localPayload;
             }
-            writeTenantLocalPayload(factoryId, cloudPayload);
+            await writeTenantLocalPayload(factoryId, cloudPayload);
             return cloudPayload;
         } catch (err) {
             console.warn('Cloud factory load fallback:', err);
@@ -2829,7 +3733,27 @@
     }
 
     async function saveFactoryToCloudNowImpl(factoryId, payload) {
+        if (IS_STAGING) {
+            try {
+                const cloned = clonePayloadSnapshot(payload) || payload;
+                delete cloned._dirtyOffline;
+                await writeTenantLocalPayload(factoryId, cloned);
+                lastCloudSaveError = null;
+                lastSnapshotSyncAt = cloned.updatedAt || new Date().toISOString();
+                cloudStatus = 'online';
+                cloudStatusNote = `STAGING • ซิงค์ข้ามหน้าล่าสุด (${new Date(lastSnapshotSyncAt).toLocaleTimeString('th-TH')})`;
+                updateCloudBadgeUI();
+                broadcastCrossTabSync(factoryId, lastSnapshotSyncAt);
+                return true;
+            } catch (e) {
+                console.warn('Staging save warning:', e);
+                return false;
+            }
+        }
         if (!fbDb || !fbAuth || !fbAuth.currentUser) {
+            if (payload) payload._dirtyOffline = true;
+            await writeTenantLocalPayload(factoryId, payload);
+            broadcastCrossTabSync(factoryId, payload?.updatedAt || new Date().toISOString());
             lastCloudSaveError = { code: 'auth/not-signed-in', message: 'ยังไม่ได้เชื่อมต่อ Firebase Auth (โหมดแคชออฟไลน์)', stage: 'auth' };
             cloudStatus = 'offline';
             cloudStatusNote = 'บันทึกในแคชเครื่อง (รอซิงค์ออนไลน์)';
@@ -2854,11 +3778,11 @@
             const safeUpdatedBy = String(session ? session.username : factoryId).trim().slice(0, 64) || factoryId;
             const plainObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
             const planningForCloud = {
-                ...plainObj(payload.planning_data),
+                ...compactPlanningForCloud(plainObj(payload.planning_data)),
                 filterPaper: normalizeFilterPaperData(payload.filter_paper_data),
                 degreeGroups: normalizeDegreeGroups(payload.custom_degree_groups)
             };
-            const factoryWriteData = JSON.parse(JSON.stringify({
+            const buildFactoryDoc = () => JSON.parse(JSON.stringify({
                 username: factoryId,
                 factoryName: safeFactoryName,
                 initialized: !!payload.initialized,
@@ -2874,20 +3798,44 @@
                 tankSettingsHistory: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
                 customQCLimits: plainObj(payload.custom_qc_limits)
             }));
-
-            currentStage = 'factory-doc';
-            try {
-                await docRef.set(factoryWriteData);
-            } catch (writeErr) {
-                if (writeErr && writeErr.code === 'permission-denied') {
-                    await ensureCloudUserDocExists(factoryId);
-                    await docRef.set(factoryWriteData);
-                } else {
-                    throw writeErr;
+            let factoryWriteData = buildFactoryDoc();
+            if (JSON.stringify(factoryWriteData).length > 820000 && planningForCloud.frontendMeta?.days) {
+                const dayKeys = Object.keys(planningForCloud.frontendMeta.days).sort();
+                while (dayKeys.length > 30 && JSON.stringify(factoryWriteData).length > 820000) {
+                    const dropCount = Math.max(1, Math.floor(dayKeys.length * 0.25));
+                    dayKeys.splice(0, dropCount).forEach(k => { delete planningForCloud.frontendMeta.days[k]; });
+                    factoryWriteData = buildFactoryDoc();
                 }
             }
 
-            // Write adaptive safe chunks chunk_0..chunk_{N-1} in controlled waves with per-chunk retry
+            // Ensure parent doc exists for chunk rules on brand-new factories BEFORE writing chunks
+            currentStage = 'factory-bootstrap';
+            let parentExists = false;
+            try {
+                const preSnap = await docRef.get();
+                parentExists = preSnap.exists;
+            } catch (e) { parentExists = false; }
+            if (!parentExists) {
+                const initStub = {
+                    username: factoryId,
+                    factoryName: safeFactoryName,
+                    initialized: false,
+                    updatedAt: payload.updatedAt,
+                    updatedBy: safeUpdatedBy
+                };
+                try {
+                    await docRef.set(initStub, { merge: true });
+                } catch (bootErr) {
+                    if (bootErr && bootErr.code === 'permission-denied') {
+                        await ensureCloudUserDocExists(factoryId);
+                        await docRef.set(initStub, { merge: true });
+                    } else {
+                        throw bootErr;
+                    }
+                }
+            }
+
+            // Write adaptive safe chunks chunk_0..chunk_{N-1} BEFORE updating parent updatedAt / liveChunkCount
             currentStage = 'chunks';
             const chunksCol = docRef.collection('chunks');
             await runInWaves(txChunks, 5, async (slice, i) => {
@@ -2901,7 +3849,6 @@
                     await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
                 } catch (chunkErr) {
                     currentStage = `chunk_${i}`;
-                    // Retry once after short backoff on transient errors
                     await new Promise(r => setTimeout(r, 350));
                     await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
                 }
@@ -2916,13 +3863,35 @@
                 } catch (e) { break; }
             }
 
+            // Commit parent factory doc atomically AFTER all chunks are ready (prevents torn reads)
+            currentStage = 'factory-doc';
+            lastLocalCloudWriteAtByFactory[factoryId] = payload.updatedAt;
+            try {
+                await docRef.set(factoryWriteData);
+            } catch (writeErr) {
+                if (writeErr && writeErr.code === 'permission-denied') {
+                    await ensureCloudUserDocExists(factoryId);
+                    await docRef.set(factoryWriteData);
+                } else {
+                    throw writeErr;
+                }
+            }
+
+            if (payload._dirtyOffline) {
+                delete payload._dirtyOffline;
+            }
+            await writeTenantLocalPayload(factoryId, payload);
             lastCloudSaveError = null;
             lastSnapshotSyncAt = new Date().toISOString();
             cloudStatus = 'online';
             cloudStatusNote = `ซิงค์ DB & Snapshot ล่าสุด (${new Date(lastSnapshotSyncAt).toLocaleTimeString('th-TH')})`;
             updateCloudBadgeUI();
+            broadcastCrossTabSync(factoryId, lastSnapshotSyncAt);
             return true;
         } catch (err) {
+            if (payload) payload._dirtyOffline = true;
+            await writeTenantLocalPayload(factoryId, payload);
+            broadcastCrossTabSync(factoryId, payload?.updatedAt || new Date().toISOString());
             lastCloudSaveError = {
                 code: err?.code || 'unknown',
                 message: err?.message || String(err || 'Cloud sync failed'),
@@ -2957,8 +3926,12 @@
     }
 
     function scheduleCloudSync() {
-        const factoryId = getActiveFactoryId();
+        const factoryId = tabActiveFactoryId || getActiveFactoryId();
         if (!factoryId) return;
+        try {
+            const owner = localStorage.getItem(WORKING_OWNER_KEY);
+            if (owner && owner !== factoryId) return;
+        } catch (e) { }
         const payload = readWorkingPayload(factoryId);
         payload.initialized = true; // Any active save implies initialized factory workspace
         payload.updatedAt = new Date().toISOString();
@@ -2990,8 +3963,9 @@
             if (!snap.exists) return;
             const d = snap.data() || {};
             const localMeta = readTenantLocalPayload(factoryId);
+            if (d.updatedAt && d.updatedAt === lastLocalCloudWriteAtByFactory[factoryId]) return;
             // Only pull if updated externally (e.g. another tab/device) and newer
-            if (Date.parse(d.updatedAt || '0') > Date.parse(localMeta.updatedAt || '0') + 1500) {
+            if (Date.parse(d.updatedAt || '0') > Date.parse(localMeta.updatedAt || '0')) {
                 const fresh = await loadFactoryFromCloud(factoryId);
                 applyPayloadToWorkingLocalStorage(fresh, factoryId);
                 if (fresh && fresh.initialized) closeModal('firstTimeSetupModal');
@@ -3426,21 +4400,43 @@
             if (typeof refreshQcPendingReminders === 'function') {
                 refreshQcPendingReminders();
             }
+            if (typeof refreshFilterPaperBadges === 'function') {
+                refreshFilterPaperBadges();
+            }
+            if (typeof window.onStockMSWorkspaceLoaded === 'function') {
+                const fId = getActiveFactoryId();
+                if (fId) window.onStockMSWorkspaceLoaded(fId, readWorkingPayload(fId));
+            }
         } catch (err) {
             console.warn('Page reload hook error:', err);
         }
+    }
+
+    async function handleExternalWorkspaceSync(factoryId) {
+        const activeId = getActiveFactoryId();
+        if (!activeId || (factoryId && factoryId !== activeId)) return;
+        const fresh = await idbGet('tenants', activeId);
+        if (fresh && typeof fresh === 'object') {
+            fresh.custom_tanks = ensureReferencedTanksInList(fresh.custom_tanks, fresh.liquor_transactions);
+            fresh.custom_degree_groups = normalizeDegreeGroups(fresh.custom_degree_groups);
+            fresh.filter_paper_data = normalizeFilterPaperData(fresh.filter_paper_data);
+            memoryTenantPayloads[activeId] = clonePayloadSnapshot(fresh) || fresh;
+            applyPayloadToWorkingLocalStorage(fresh, activeId);
+        }
+        triggerHostPageReload();
+        refreshMobileShellData();
+        refreshFilterPaperBadges();
     }
 
     async function activateWorkspace(factoryId) {
         const session = getSession();
         if (!session) return;
 
-        // Clear any leftover working storage cleanly before loading target factory
-        clearWorkingLocalStorage();
-
+        tabActiveFactoryId = null;
         const payload = await loadFactoryFromCloud(factoryId);
         applyPayloadToWorkingLocalStorage(payload, factoryId);
         writeTenantLocalPayload(factoryId, payload);
+        tabActiveFactoryId = factoryId;
 
         if (typeof window.updateBuildingDropdowns === 'function') {
             window.updateBuildingDropdowns();
@@ -3449,6 +4445,7 @@
         subscribeFactoryRealtime(factoryId);
         startPresenceHeartbeat();
         subscribeUsersPresenceRealtime();
+        subscribeSelfUserSecurityRealtime();
         if (session.role === 'admin') {
             subscribeAdminAuditLogsRealtime();
         }
@@ -3461,7 +4458,7 @@
             payload.initialized
             || (Array.isArray(payload.liquor_transactions) && payload.liquor_transactions.length > 0)
         );
-        if (!hasAnyData && session.role === 'factory') {
+        if (!isFrontendPage() && !hasAnyData && session.role === 'factory') {
             openFirstTimeSetupModal(payload);
         } else {
             closeModal('firstTimeSetupModal');
@@ -3489,11 +4486,15 @@
         if (!window.__stockmsUnloadSyncBound) {
             window.__stockmsUnloadSyncBound = true;
             const flushImmediate = () => {
-                const fId = getActiveFactoryId();
-                if (!fId) return;
+                const fId = tabActiveFactoryId;
+                if (!fId || getActiveFactoryId() !== fId) return;
+                try {
+                    if (localStorage.getItem(WORKING_OWNER_KEY) !== fId) return;
+                } catch (e) { return; }
+                if (!(cloudSyncTimer || pendingDiffBeforeMap[fId])) return;
                 const snap = readWorkingPayload(fId);
                 writeTenantLocalPayload(fId, snap);
-                if (snap.initialized && (cloudSyncTimer || pendingDiffBeforeMap[fId])) {
+                if (snap.initialized) {
                     if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
                     saveFactoryToCloudNow(fId, snap);
                     flushPendingWorkspaceDiff(fId);
@@ -3566,18 +4567,35 @@
                         }
                         return;
                     }
+                    if (data.type === 'PASSWORD_CHANGED' && data.username) {
+                        if (data.envMode && data.envMode !== STOCKMS_ENV_MODE) return;
+                        if (data.senderId && data.senderId === STOCKMS_TAB_ID) return;
+                        const s = getSession();
+                        if (s && s.username === data.username) {
+                            forceLogoutDueToPasswordChange(data.username, data);
+                        }
+                        return;
+                    }
                     if (data.type === 'USER_PRESENCE_HEARTBEAT' && data.entry?.username) {
                         onlineUsersMap[data.entry.username] = data.entry;
                         renderOnlinePresenceUI();
                         return;
                     }
                     const activeId = getActiveFactoryId();
+                    if (data.senderId && data.senderId === STOCKMS_TAB_ID) return;
+                    if (data.envMode && data.envMode !== STOCKMS_ENV_MODE) return;
+                    if (data.type === 'FACTORY_SWITCHED' && data.factoryId) {
+                        const s = getSession();
+                        if (s && s.role === 'admin' && data.factoryId !== tabActiveFactoryId) {
+                            activateWorkspace(data.factoryId);
+                        }
+                        return;
+                    }
                     if (data.factoryId && activeId && data.factoryId !== activeId) {
                         return; // Ignore broadcast intended for a different factory username!
                     }
                     if (data.type === 'DATA_UPDATED' || data.type === 'QC_LIMITS_UPDATED') {
-                        triggerHostPageReload();
-                        refreshMobileShellData();
+                        handleExternalWorkspaceSync(data.factoryId || activeId);
                     }
                 };
             } catch (e) { }
@@ -3586,12 +4604,70 @@
         if (!window.__stockmsLogsStorageListenerAttached) {
             window.__stockmsLogsStorageListenerAttached = true;
             window.addEventListener('storage', (ev) => {
-                if (ev.key === LOCAL_AUDIT_LOGS_KEY) {
+                if (ev.key === PASSWORD_KICK_KEY && ev.newValue) {
+                    try {
+                        const kick = JSON.parse(ev.newValue);
+                        if (!kick || !kick.username || kick.senderId === STOCKMS_TAB_ID) return;
+                        if (kick.envMode && kick.envMode !== STOCKMS_ENV_MODE) return;
+                        const s = getSession();
+                        if (s && s.username === kick.username) {
+                            forceLogoutDueToPasswordChange(kick.username, kick);
+                        }
+                    } catch (e) { }
+                    return;
+                }
+                if (ev.key === LOCAL_USERS_KEY && ev.newValue) {
+                    try {
+                        const s = getSession();
+                        if (s && s.username) {
+                            const reg = getLocalUsersRegistry();
+                            const rec = reg[s.username];
+                            if (!rec || rec.active === false) {
+                                forceLogoutDueToPasswordChange(s.username, { changedBy: 'ผู้ดูแลระบบ' });
+                            } else {
+                                const nextFp = getPasswordFingerprint(rec.passwordHash);
+                                const nextVer = Number(rec.authVersion) || 1;
+                                const nextChangedMs = Date.parse(rec.passwordChangedByUserAt || '0') || 0;
+                                const myChangedMs = Date.parse(s.passwordChangedAt || '0') || 0;
+                                if ((s.passwordHashFingerprint && nextFp && nextFp !== s.passwordHashFingerprint)
+                                    || (s.authVersion && nextVer > Number(s.authVersion))
+                                    || (nextChangedMs > 0 && myChangedMs > 0 && nextChangedMs > myChangedMs + 1000)) {
+                                    forceLogoutDueToPasswordChange(s.username, { changedBy: 'ผู้ดูแลระบบหรือผู้ใช้งานอื่น' });
+                                }
+                            }
+                        }
+                    } catch (e) { }
+                    return;
+                }
+                if (ev.key === SESSION_STORAGE_KEY) {
+                    if (isHandlingPasswordKick) return;
+                    const nextSession = getSession();
+                    if (!nextSession) {
+                        tabActiveFactoryId = null;
+                        if (isFrontendPage() && typeof window.onStockMSLogout === 'function') {
+                            window.onStockMSLogout();
+                        } else if (!isFrontendPage()) {
+                            document.getElementById('authLoginOverlay')?.classList.remove('hidden');
+                        }
+                    } else {
+                        const nextActive = getActiveFactoryId();
+                        if (nextActive && nextActive !== tabActiveFactoryId) {
+                            activateWorkspace(nextActive);
+                        }
+                    }
+                } else if (ev.key === LOCAL_AUDIT_LOGS_KEY) {
                     const s = getSession();
                     if (s && s.role === 'admin') {
                         const newest = readLocalAuditLogs()[0];
                         if (newest) handleIncomingAuditLog(newest, true);
                     }
+                } else if (ev.key === SYNC_PULSE_KEY && ev.newValue) {
+                    try {
+                        const pulse = JSON.parse(ev.newValue);
+                        if (!pulse || pulse.senderId === STOCKMS_TAB_ID) return;
+                        if (pulse.envMode && pulse.envMode !== STOCKMS_ENV_MODE) return;
+                        handleExternalWorkspaceSync(pulse.factoryId);
+                    } catch (e) { }
                 }
             });
         }
@@ -3944,12 +5020,16 @@
         saveLocalUsersRegistry(reg);
 
         sessionStorage.removeItem('qc_power_user');
+        isHandlingPasswordKick = false;
         const sessionObj = {
             username: effectiveUser.username,
             displayName: effectiveUser.displayName || effectiveUser.username,
             role: effectiveUser.role || 'factory',
-            activeFactory: effectiveUser.role === 'admin' ? (localStorage.getItem('stockms_admin_last_factory') || 'ms-ssd') : effectiveUser.username,
+            activeFactory: effectiveUser.role === 'admin' ? (localStorage.getItem(ADMIN_LAST_FACTORY_KEY) || 'ms-ssd') : effectiveUser.username,
             authUid: authRes.uid || '',
+            authVersion: Number(effectiveUser.authVersion) || 1,
+            passwordHashFingerprint: getPasswordFingerprint(effectiveUser.passwordHash),
+            passwordChangedAt: effectiveUser.passwordChangedByUserAt || effectiveUser.updatedAt || '',
             loginAt: new Date().toISOString()
         };
         saveSession(sessionObj, rememberMe);
@@ -4006,22 +5086,31 @@
         document.body.classList.remove('stockms-locked');
         document.getElementById('authLoginOverlay')?.classList.add('hidden');
         await activateWorkspace(getActiveFactoryId());
+        if (typeof window.handleQCUrlRouting === 'function') {
+            try { window.handleQCUrlRouting(); } catch (e) { }
+        }
     }
 
     async function performLogout() {
         const session = getSession();
-        const activeFactory = getActiveFactoryId();
-        await flushPendingWorkspaceDiff(activeFactory);
+        const activeFactory = tabActiveFactoryId;
+        let ownerMatches = false;
+        try { ownerMatches = !!(activeFactory && localStorage.getItem(WORKING_OWNER_KEY) === activeFactory); } catch (e) { }
+        const hasPendingChanges = Boolean(cloudSyncTimer || (activeFactory && pendingDiffBeforeMap[activeFactory]));
+        if (activeFactory && ownerMatches) {
+            await flushPendingWorkspaceDiff(activeFactory);
+        }
         if (cloudSyncTimer) {
             clearTimeout(cloudSyncTimer);
             cloudSyncTimer = null;
         }
-        if (activeFactory) {
+        if (activeFactory && ownerMatches && hasPendingChanges) {
             const workingSnap = readWorkingPayload(activeFactory);
             if (workingSnap.initialized) {
                 await saveFactoryToCloudNow(activeFactory, workingSnap);
             }
         }
+        tabActiveFactoryId = null;
         if (unsubscribeFactorySnap) {
             try { unsubscribeFactorySnap(); } catch (e) { }
             unsubscribeFactorySnap = null;
@@ -4044,9 +5133,10 @@
         ['firstTimeSetupModal', 'changePasswordModal', 'adminUserManagerModal', 'adminCompareModal',
             'adminAuditLogsModal', 'onlineUsersModal', 'qcPendingReminderModal', 'filterPaperModal', 'buildingDegreeManagerModal', 'stockmsSeamlessHostFrame',
             'dailyReportModal', 'stockLayoutModal',
-            'masterSetupModal', 'auditReportModal', 'qcAnomalyModal'].forEach(id => {
+            'masterSetupModal', 'auditReportModal', 'qcAnomalyModal', 'customQcParamModal', 'vizExpandModal', 'dispatchedAgingModal'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
+        try { document.body.style.overflow = ''; } catch (e) { }
         document.querySelectorAll('.stockms-modal-backdrop').forEach(el => el.classList.add('hidden'));
         if (typeof Swal !== 'undefined' && typeof Swal.close === 'function') {
             try { Swal.close(); } catch (e) { }
@@ -4056,6 +5146,10 @@
         clearWorkingLocalStorage();
         triggerHostPageReload();
 
+        if (isFrontendPage()) {
+            if (typeof window.onStockMSLogout === 'function') window.onStockMSLogout();
+            return;
+        }
         document.body.classList.add('stockms-locked');
         showLoginOverlay();
     }
@@ -4232,6 +5326,14 @@
             summaryText: `ผู้ใช้ ${session.username} เปลี่ยนรหัสผ่านด้วยตนเอง`,
             canRollback: false
         });
+
+        broadcastPasswordChangedKick(session.username, {
+            changedBy: session.username,
+            authVersion: Number(updatedDoc.authVersion) || 1,
+            passwordHashFingerprint: getPasswordFingerprint(newHash),
+            passwordChangedAt: nowIso
+        });
+        return { kickedSelf: true, username: session.username };
     }
 
     async function adminCreateOrResetUser({ usernameRaw, displayName, password, role, isEdit }) {
@@ -4244,25 +5346,53 @@
         if (!password || password.length < 4) throw new Error('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
 
         const reg = getLocalUsersRegistry();
-        const existing = reg[username];
+        let existing = reg[username];
         if (!isEdit && existing) {
             throw new Error(`Username "${username}" มีอยู่ในระบบแล้ว (หากต้องการเปลี่ยนรหัสผ่าน ให้กดปุ่มรีเซ็ตรหัสผ่าน)`);
         }
 
-        const nextVersion = existing ? ((Number(existing.authVersion) || 1) + 1) : 1;
+        let cloudExisting = null;
+        if (fbDb && fbAuth?.currentUser) {
+            try {
+                let uSnap;
+                try { uSnap = await fbDb.collection('users').doc(username).get({ source: 'server' }); }
+                catch (sErr) { uSnap = await fbDb.collection('users').doc(username).get(); }
+                if (uSnap.exists) {
+                    cloudExisting = uSnap.data();
+                    if (!existing) existing = cloudExisting;
+                }
+            } catch (e) { }
+        }
+
+        const baseVer = Math.max(Number(existing?.authVersion) || 0, Number(cloudExisting?.authVersion) || 0);
+        let nextVersion = existing ? (Math.max(1, baseVer) + 1) : 1;
         const salt = generateSalt(username);
         const passwordHash = hashPasswordWithSalt(password, salt);
-        const authEmail = buildAuthEmail(username, nextVersion);
+        let authEmail = buildAuthEmail(username, nextVersion);
         const derivedAuthPwd = deriveFirebaseAuthSecret(username, password);
         let assignedUid = existing?.authUid || '';
+        const nowIso = new Date().toISOString();
 
         // Provision Firebase Auth credential on secondary app so Admin stays logged in!
         try {
             const secAuth = getSecondaryAuth();
             if (secAuth) {
-                const cred = await secAuth.createUserWithEmailAndPassword(authEmail, derivedAuthPwd);
-                assignedUid = cred.user.uid;
-                await secAuth.signOut();
+                for (let attempt = 0; attempt < 10; attempt++) {
+                    authEmail = buildAuthEmail(username, nextVersion);
+                    try {
+                        const cred = await secAuth.createUserWithEmailAndPassword(authEmail, derivedAuthPwd);
+                        assignedUid = cred.user.uid;
+                        await secAuth.signOut();
+                        break;
+                    } catch (createErr) {
+                        if (createErr?.code === 'auth/email-already-in-use' && attempt < 9) {
+                            nextVersion++;
+                            continue;
+                        }
+                        console.info('Secondary Firebase Auth provision note:', createErr.code || createErr.message);
+                        break;
+                    }
+                }
             }
         } catch (e) {
             console.info('Secondary Firebase Auth provision note:', e.code || e.message);
@@ -4278,8 +5408,9 @@
             authEmail,
             authUid: assignedUid,
             active: true,
-            createdAt: existing?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
+            createdAt: existing?.createdAt || nowIso,
+            updatedAt: nowIso,
+            passwordChangedByUserAt: nowIso,
             createdBy: existing?.createdBy || session.username
         };
 
@@ -4300,7 +5431,8 @@
                         authEmail: userDoc.authEmail,
                         authUid: userDoc.authUid,
                         active: true,
-                        updatedAt: userDoc.updatedAt
+                        updatedAt: userDoc.updatedAt,
+                        passwordChangedByUserAt: nowIso
                     });
                 } else {
                     await uRef.set(userDoc);
@@ -4339,7 +5471,16 @@
             summaryText: `${isEdit ? 'รีเซ็ตรหัสผ่าน' : 'สร้างบัญชี'} ${username} (${userDoc.displayName}, Role: ${userDoc.role})`,
             canRollback: false
         });
+        if (isEdit) {
+            broadcastPasswordChangedKick(username, {
+                changedBy: session.username,
+                authVersion: nextVersion,
+                passwordHashFingerprint: getPasswordFingerprint(passwordHash),
+                passwordChangedAt: nowIso
+            });
+        }
         await renderAuthHeaderControls();
+        return { kickedSelf: Boolean(isEdit && username === session.username), username, userDoc };
     }
 
     async function adminUpdateExistingUser({ originalUsernameRaw, usernameRaw, displayName, password, role }) {
@@ -4374,23 +5515,49 @@
         const effectiveRole = (newUsername === 'admin') ? 'admin' : (role === 'admin' ? 'admin' : 'factory');
         const effectiveDisplay = (displayName || existing.displayName || newUsername).trim();
 
+        let cloudExisting = null;
+        if (fbDb && fbAuth?.currentUser) {
+            try {
+                let uSnap;
+                try { uSnap = await fbDb.collection('users').doc(origUsername).get({ source: 'server' }); }
+                catch (sErr) { uSnap = await fbDb.collection('users').doc(origUsername).get(); }
+                if (uSnap.exists) cloudExisting = uSnap.data();
+            } catch (e) { }
+        }
+
         let nextSalt = existing.salt;
         let nextHash = existing.passwordHash;
-        let nextVer = isRename ? 1 : (Number(existing.authVersion) || 1);
+        const baseVer = Math.max(Number(existing.authVersion) || 1, Number(cloudExisting?.authVersion) || 1);
+        let nextVer = isRename ? 1 : baseVer;
         let nextAuthEmail = existing.authEmail || buildAuthEmail(newUsername, nextVer);
         let assignedUid = existing.authUid || '';
+        const pwdChanged = Boolean(password && password.length >= 4);
 
-        if (password && password.length >= 4) {
-            nextVer = isRename ? 1 : ((Number(existing.authVersion) || 1) + 1);
+        if (pwdChanged) {
+            nextVer = isRename ? 1 : (baseVer + 1);
             nextSalt = generateSalt(newUsername);
             nextHash = hashPasswordWithSalt(password, nextSalt);
             nextAuthEmail = buildAuthEmail(newUsername, nextVer);
             try {
                 const secAuth = getSecondaryAuth();
                 if (secAuth) {
-                    const cred = await secAuth.createUserWithEmailAndPassword(nextAuthEmail, deriveFirebaseAuthSecret(newUsername, password));
-                    assignedUid = cred.user.uid;
-                    await secAuth.signOut();
+                    const derivedPwd = deriveFirebaseAuthSecret(newUsername, password);
+                    for (let attempt = 0; attempt < 10; attempt++) {
+                        nextAuthEmail = buildAuthEmail(newUsername, nextVer);
+                        try {
+                            const cred = await secAuth.createUserWithEmailAndPassword(nextAuthEmail, derivedPwd);
+                            assignedUid = cred.user.uid;
+                            await secAuth.signOut();
+                            break;
+                        } catch (createErr) {
+                            if (createErr?.code === 'auth/email-already-in-use' && attempt < 9) {
+                                nextVer++;
+                                continue;
+                            }
+                            console.info('Secondary Firebase Auth update note:', createErr.code || createErr.message);
+                            break;
+                        }
+                    }
                 }
             } catch (e) {
                 console.info('Secondary Firebase Auth update note:', e.code || e.message);
@@ -4411,6 +5578,7 @@
             active: existing.active !== false,
             createdAt: existing.createdAt || nowIso,
             updatedAt: nowIso,
+            passwordChangedByUserAt: pwdChanged ? nowIso : (existing.passwordChangedByUserAt || nowIso),
             createdBy: existing.createdBy || session.username
         };
 
@@ -4449,15 +5617,28 @@
                             const oldChunks = await oldFRef.collection('chunks').where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get();
                             for (const cDoc of oldChunks.docs) {
                                 await newFRef.collection('chunks').doc(cDoc.id).set(cDoc.data());
+                                try { await cDoc.ref.delete(); } catch (e) { }
                             }
                             await oldFRef.delete();
                         }
                     } else {
-                        await fbDb.collection('factories').doc(newUsername).set({
-                            factoryName: effectiveDisplay,
-                            updatedAt: nowIso,
-                            updatedBy: session.username
-                        }, { merge: true });
+                        const curRef = fbDb.collection('factories').doc(newUsername);
+                        const curSnap = await curRef.get();
+                        if (curSnap.exists) {
+                            await curRef.set({
+                                factoryName: effectiveDisplay,
+                                updatedAt: nowIso,
+                                updatedBy: session.username
+                            }, { merge: true });
+                        } else {
+                            await curRef.set({
+                                username: newUsername,
+                                factoryName: effectiveDisplay,
+                                initialized: false,
+                                updatedAt: nowIso,
+                                updatedBy: session.username
+                            });
+                        }
                     }
                 }
                 if (isRename) {
@@ -4472,7 +5653,7 @@
         // If currently viewing the renamed factory, switch session factory pointer cleanly
         if (isRename && getActiveFactoryId() === origUsername) {
             session.activeFactory = newUsername;
-            localStorage.setItem('stockms_admin_last_factory', newUsername);
+            localStorage.setItem(ADMIN_LAST_FACTORY_KEY, newUsername);
             saveSession(session, !!localStorage.getItem(SESSION_STORAGE_KEY));
             await activateWorkspace(newUsername);
         }
@@ -4483,8 +5664,28 @@
             summaryText: `แก้ไขบัญชี ${isRename ? `${origUsername} -> ${newUsername}` : newUsername} (${effectiveDisplay}, Role: ${effectiveRole}${password ? ', อัปเดตรหัสผ่าน' : ''})`,
             canRollback: false
         });
+        if (pwdChanged || isRename) {
+            broadcastPasswordChangedKick(origUsername, {
+                changedBy: session.username,
+                authVersion: nextVer,
+                passwordHashFingerprint: getPasswordFingerprint(nextHash),
+                passwordChangedAt: nowIso
+            });
+            if (isRename) {
+                broadcastPasswordChangedKick(newUsername, {
+                    changedBy: session.username,
+                    authVersion: nextVer,
+                    passwordHashFingerprint: getPasswordFingerprint(nextHash),
+                    passwordChangedAt: nowIso
+                });
+            }
+        }
         await renderAuthHeaderControls();
-        return updatedDoc;
+        return {
+            ...updatedDoc,
+            __passwordChanged: pwdChanged,
+            __kickedSelf: Boolean(pwdChanged && newUsername === session.username)
+        };
     }
 
     async function loadAllUsersList() {
@@ -4574,7 +5775,7 @@
                     analytics.factoryName = u.displayName || analytics.factoryName;
                 }
             } else {
-                const localPayload = readTenantLocalPayload(u.username);
+                const localPayload = IS_STAGING ? await readOfflineFallbackPayload(u.username) : readTenantLocalPayload(u.username);
                 analytics = computeFactoryAnalytics(localPayload);
                 analytics.factoryName = u.displayName || analytics.factoryName;
             }
@@ -4659,6 +5860,11 @@
     window.StockMSAuth = {
         getSession,
         getActiveFactoryId,
+        getTabId: () => STOCKMS_TAB_ID,
+        getEnvMode: () => STOCKMS_ENV_MODE,
+        isStaging: () => IS_STAGING,
+        getUsersRegistry: () => getLocalUsersRegistry(),
+        loadAllUsersList,
         login: performLogin,
         logout: performLogout,
         changeOwnPassword,
@@ -4668,24 +5874,38 @@
         switchAdminFactory: async function (targetFactoryId) {
             const s = getSession();
             if (!s || s.role !== 'admin') return;
-            const currentId = getActiveFactoryId();
-            await flushPendingWorkspaceDiff(currentId);
+            const currentId = tabActiveFactoryId;
+            let ownerMatches = false;
+            try { ownerMatches = !!(currentId && localStorage.getItem(WORKING_OWNER_KEY) === currentId); } catch (e) { }
+            const hasPendingChanges = Boolean(cloudSyncTimer || (currentId && pendingDiffBeforeMap[currentId]));
+            if (currentId && currentId !== targetFactoryId && ownerMatches) {
+                await flushPendingWorkspaceDiff(currentId);
+            }
             if (cloudSyncTimer) {
                 clearTimeout(cloudSyncTimer);
                 cloudSyncTimer = null;
             }
-            if (currentId) {
+            if (currentId && currentId !== targetFactoryId && ownerMatches && hasPendingChanges) {
                 const curSnap = readWorkingPayload(currentId);
                 if (curSnap.initialized) await saveFactoryToCloudNow(currentId, curSnap);
             }
+            tabActiveFactoryId = null;
             sessionStorage.removeItem('qc_power_user');
             if (typeof window.lockQCPowerUser === 'function') {
                 try { window.lockQCPowerUser(true); } catch (e) { }
             }
             s.activeFactory = targetFactoryId;
-            localStorage.setItem('stockms_admin_last_factory', targetFactoryId);
+            localStorage.setItem(ADMIN_LAST_FACTORY_KEY, targetFactoryId);
             saveSession(s, !!localStorage.getItem(SESSION_STORAGE_KEY));
             await activateWorkspace(targetFactoryId);
+            try {
+                globalBcChannel?.postMessage({
+                    type: 'FACTORY_SWITCHED',
+                    factoryId: targetFactoryId,
+                    envMode: STOCKMS_ENV_MODE,
+                    senderId: STOCKMS_TAB_ID
+                });
+            } catch (e) { }
             if (typeof Swal !== 'undefined') {
                 Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `สลับมุมมองเป็นโรงงาน ${targetFactoryId}`, showConfirmButton: false, timer: 2000 });
             }
@@ -4699,6 +5919,71 @@
         loadAllFactoriesComparison,
         getAuditLogs: () => readLocalAuditLogs(),
         getWorkingMemoryPayload: (factoryId) => memoryTenantPayloads[factoryId || getActiveFactoryId()] || null,
+        readActivePayload: () => {
+            const fId = getActiveFactoryId();
+            return fId ? readWorkingPayload(fId) : null;
+        },
+        commitActivePayload: async (explicitPayload, opts = {}) => {
+            const fId = opts.factoryId || getActiveFactoryId();
+            if (!fId || !explicitPayload) return false;
+            const beforeSnap = clonePayloadSnapshot(readTenantLocalPayload(fId));
+            const nextPayload = clonePayloadSnapshot({
+                ...explicitPayload,
+                username: fId,
+                factoryName: explicitPayload.factoryName || getLocalUsersRegistry()[fId]?.displayName || fId,
+                initialized: true,
+                updatedAt: new Date().toISOString()
+            });
+            writeTenantLocalPayload(fId, nextPayload);
+            applyPayloadToWorkingLocalStorage(nextPayload, fId);
+            const ok = await saveFactoryToCloudNow(fId, nextPayload);
+            if (!opts.skipAudit && beforeSnap) {
+                recordWorkspaceChangeLog(fId, beforeSnap, nextPayload).catch(() => { });
+            }
+            refreshMobileShellData();
+            refreshQcPendingReminders();
+            return ok;
+        },
+        resetStagingFactory: async (explicitFactoryId) => {
+            if (!IS_STAGING) return false;
+            const fId = explicitFactoryId || tabActiveFactoryId || getActiveFactoryId();
+            if (!fId) return false;
+            const seeded = getStagingSeedFactoryPayload(fId);
+            if (!seeded) return false;
+            if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+            delete pendingDiffBeforeMap[fId];
+            await idbDelete('tenants', fId).catch(() => { });
+            writeTenantLocalPayload(fId, seeded);
+            if (fId === (tabActiveFactoryId || getActiveFactoryId())) {
+                applyPayloadToWorkingLocalStorage(seeded, fId);
+                tabActiveFactoryId = fId;
+                triggerHostPageReload();
+                refreshMobileShellData();
+            }
+            broadcastCrossTabSync(fId, seeded.updatedAt);
+            return true;
+        },
+        resetAllStagingFactories: async () => {
+            if (!IS_STAGING) return false;
+            const seedFactories = window.__STOCKMS_STAGING_SEED__?.factories || {};
+            const activeId = tabActiveFactoryId || getActiveFactoryId();
+            for (const fId of Object.keys(seedFactories)) {
+                const seeded = getStagingSeedFactoryPayload(fId);
+                if (!seeded) continue;
+                await idbDelete('tenants', fId).catch(() => { });
+                writeTenantLocalPayload(fId, seeded);
+                if (fId === activeId) {
+                    applyPayloadToWorkingLocalStorage(seeded, fId);
+                }
+                broadcastCrossTabSync(fId, seeded.updatedAt);
+            }
+            if (activeId) {
+                tabActiveFactoryId = activeId;
+                triggerHostPageReload();
+                refreshMobileShellData();
+            }
+            return true;
+        },
         saveMemoryAndIDB: (explicitPayload, explicitFactoryId) => {
             const fId = explicitFactoryId || getActiveFactoryId();
             if (!fId || !explicitPayload) return false;
@@ -4709,11 +5994,269 @@
                 updatedAt: new Date().toISOString(),
                 ...explicitPayload
             });
-            if (snap) writeTenantLocalPayload(fId, snap);
+            if (snap) {
+                writeTenantLocalPayload(fId, snap).then(() => {
+                    broadcastCrossTabSync(fId, snap.updatedAt);
+                });
+            }
             return !!snap;
         },
         getLastCloudError: () => lastCloudSaveError,
         splitTransactionsIntoSafeChunks
+    };
+
+    // =========================================================================
+    // 9B. UNIFIED FULL-FACTORY BACKUP & IMPORT (index.html + Frontend.html in 1 file)
+    // =========================================================================
+    function buildUnifiedBackupPayload(opts = {}) {
+        const session = getSession();
+        const fId = opts.factoryId || tabActiveFactoryId || getActiveFactoryId() || 'stockms';
+        const payload = opts.explicitPayload ? clonePayloadSnapshot(opts.explicitPayload) : readWorkingPayload(fId);
+        const reg = getLocalUsersRegistry();
+        const factoryName = payload.factoryName || reg[fId]?.displayName || fId;
+        const cleanPlan = (payload.planning_data && typeof payload.planning_data === 'object')
+            ? JSON.parse(JSON.stringify(payload.planning_data))
+            : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
+        delete cleanPlan.filterPaper;
+        delete cleanPlan.degreeGroups;
+
+        const feMeta = (opts.frontendMeta && typeof opts.frontendMeta === 'object')
+            ? JSON.parse(JSON.stringify(opts.frontendMeta))
+            : (cleanPlan.frontendMeta && typeof cleanPlan.frontendMeta === 'object' ? JSON.parse(JSON.stringify(cleanPlan.frontendMeta)) : {});
+        cleanPlan.frontendMeta = feMeta;
+
+        const normalizedFp = normalizeFilterPaperData(payload.filter_paper_data);
+        const normalizedDeg = normalizeDegreeGroups(payload.custom_degree_groups);
+        const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
+        const tanks = ensureReferencedTanksInList(
+            Array.isArray(payload.custom_tanks) && payload.custom_tanks.length ? payload.custom_tanks : UNIFIED_DEFAULT_TANKS,
+            txs
+        );
+        const buildings = (payload.custom_buildings && typeof payload.custom_buildings === 'object')
+            ? payload.custom_buildings
+            : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS));
+
+        return {
+            schemaVersion: 'stockms-unified-v2',
+            app: 'StockMS Unified Factory Backup (index.html + Frontend.html)',
+            envMode: STOCKMS_ENV_MODE,
+            factoryId: fId,
+            factoryName,
+            exportedAt: new Date().toISOString(),
+            exportedBy: session ? `${session.displayName || session.username} (${session.username})` : fId,
+            exportedFrom: opts.sourceApp || (isFrontendPage() ? 'Frontend.html' : 'index.html'),
+            // Full index.html + shared StockMS schema (backward-compatible with index.html)
+            transactions: txs,
+            liquor_transactions: txs,
+            tankConfig: payload.tank_config || {},
+            tank_config: payload.tank_config || {},
+            activeTanks: payload.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
+            active_tanks: payload.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
+            planningData: cleanPlan,
+            planning_data: cleanPlan,
+            customTanks: tanks,
+            custom_tanks: tanks,
+            customBuildings: buildings,
+            custom_buildings: buildings,
+            customDegreeGroups: normalizedDeg,
+            custom_degree_groups: normalizedDeg,
+            globalSettings: payload.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+            global_settings: payload.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+            tankSettingsHistory: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
+            tank_settings_history: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
+            customQCLimits: payload.custom_qc_limits || {},
+            custom_qc_limits: payload.custom_qc_limits || {},
+            filterPaperData: normalizedFp,
+            filter_paper_data: normalizedFp,
+            // Explicit Frontend.html state snapshot
+            frontendState: {
+                activeDate: opts.frontendState?.activeDate || feMeta.activeDate || null,
+                frontendMeta: feMeta,
+                daysCount: Object.keys(feMeta.days || feMeta.daysMeta || {}).length
+            }
+        };
+    }
+
+    function exportUnifiedBackup(opts = {}) {
+        if (!getSession()) return null;
+        const backupObj = buildUnifiedBackupPayload(opts);
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+        const fileName = `StockMS_FullBackup_${backupObj.factoryId}_${stamp}.json`;
+        const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return { fileName, backupObj };
+    }
+
+    async function importUnifiedBackup(rawParsed, opts = {}) {
+        if (!getSession()) throw new Error('กรุณาเข้าสู่ระบบก่อนนำเข้าไฟล์สำรอง');
+        const activeFactory = tabActiveFactoryId || getActiveFactoryId();
+        if (!activeFactory) throw new Error('ไม่พบรหัสโรงงานที่กำลังใช้งาน');
+        if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+            throw new Error('ไฟล์ไม่ใช่รูปแบบ JSON ที่ถูกต้อง');
+        }
+
+        const isUnified = rawParsed.schemaVersion === 'stockms-unified-v2';
+        const indexDomainKeys = ['transactions', 'liquor_transactions', 'customTanks', 'custom_tanks', 'customBuildings', 'custom_buildings', 'tankConfig', 'tank_config', 'planningData', 'planning_data', 'filterPaperData', 'filter_paper_data', 'customDegreeGroups', 'custom_degree_groups', 'customQCLimits', 'custom_qc_limits'];
+        const hasIndexPayload = indexDomainKeys.some(k => Object.prototype.hasOwnProperty.call(rawParsed, k));
+        const legacyFeState = rawParsed?.data?.state || rawParsed?.state || (rawParsed?.days && rawParsed?.openingBalances ? rawParsed : null);
+        const isLegacyFrontendOnly = !hasIndexPayload && Boolean(legacyFeState && typeof legacyFeState === 'object' && legacyFeState.days && typeof legacyFeState.days === 'object');
+
+        if (!hasIndexPayload && !isLegacyFrontendOnly) {
+            throw new Error('ไม่พบโครงสร้างข้อมูล StockMS (index.html หรือ Frontend.html) ในไฟล์สำรองนี้');
+        }
+
+        const currentPayload = readWorkingPayload(activeFactory);
+        let nextPayload = null;
+        let summaryInfo = {};
+
+        if (hasIndexPayload) {
+            const rawPlan = rawParsed.planningData || rawParsed.planning_data || {};
+            const cleanPlan = (rawPlan && typeof rawPlan === 'object') ? JSON.parse(JSON.stringify(rawPlan)) : {};
+            const importedDeg = rawParsed.customDegreeGroups || rawParsed.custom_degree_groups || cleanPlan.degreeGroups;
+            const importedFp = rawParsed.filterPaperData || rawParsed.filter_paper_data || cleanPlan.filterPaper;
+            delete cleanPlan.degreeGroups;
+            delete cleanPlan.filterPaper;
+
+            const explicitFeMeta = rawParsed.frontendState?.frontendMeta || rawParsed.frontendMeta || cleanPlan.frontendMeta || null;
+            if (explicitFeMeta && typeof explicitFeMeta === 'object') {
+                cleanPlan.frontendMeta = JSON.parse(JSON.stringify(explicitFeMeta));
+                if (rawParsed.frontendState?.activeDate && !cleanPlan.frontendMeta.activeDate) {
+                    cleanPlan.frontendMeta.activeDate = rawParsed.frontendState.activeDate;
+                }
+            }
+
+            const rawBuildings = rawParsed.customBuildings || rawParsed.custom_buildings;
+            const buildings = (rawBuildings && typeof rawBuildings === 'object' && !Array.isArray(rawBuildings))
+                ? JSON.parse(JSON.stringify(rawBuildings))
+                : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS));
+
+            const rawTx = rawParsed.transactions || rawParsed.liquor_transactions;
+            const txs = Array.isArray(rawTx) ? JSON.parse(JSON.stringify(rawTx)) : [];
+
+            let tanks = Array.isArray(rawParsed.customTanks || rawParsed.custom_tanks)
+                ? JSON.parse(JSON.stringify(rawParsed.customTanks || rawParsed.custom_tanks))
+                : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS));
+            const legacyMap = { B_70_Large: 'Building_High', B_70: 'Building_110', B_40: 'Building_111' };
+            const firstBldg = Object.keys(buildings)[0] || 'Building_High';
+            tanks.forEach(tank => {
+                const tIdStr = String(tank.id || '');
+                if (legacyMap[tank.b] && buildings[legacyMap[tank.b]]) tank.b = legacyMap[tank.b];
+                else if (!buildings[tank.b]) {
+                    if (tIdStr.includes('111') && buildings.Building_111) tank.b = 'Building_111';
+                    else if (tIdStr.includes('110') && buildings.Building_110) tank.b = 'Building_110';
+                    else tank.b = buildings.Building_High ? 'Building_High' : firstBldg;
+                }
+            });
+            tanks = ensureReferencedTanksInList(tanks, txs);
+
+            const degGroups = (Array.isArray(importedDeg) && importedDeg.length > 0)
+                ? normalizeDegreeGroups(importedDeg)
+                : normalizeDegreeGroups(DEFAULT_DEGREE_GROUPS);
+            const fpData = (importedFp && typeof importedFp === 'object')
+                ? normalizeFilterPaperData(importedFp)
+                : getDefaultFilterPaperData();
+
+            nextPayload = {
+                username: activeFactory,
+                factoryName: currentPayload.factoryName || getLocalUsersRegistry()[activeFactory]?.displayName || activeFactory,
+                initialized: true,
+                updatedAt: new Date().toISOString(),
+                liquor_transactions: txs,
+                tank_config: (rawParsed.tankConfig || rawParsed.tank_config) && typeof (rawParsed.tankConfig || rawParsed.tank_config) === 'object'
+                    ? JSON.parse(JSON.stringify(rawParsed.tankConfig || rawParsed.tank_config))
+                    : {},
+                active_tanks: (rawParsed.activeTanks || rawParsed.active_tanks) && typeof (rawParsed.activeTanks || rawParsed.active_tanks) === 'object'
+                    ? { high: null, deg40: null, nextHigh: null, next40: null, ...(rawParsed.activeTanks || rawParsed.active_tanks) }
+                    : { high: null, deg40: null, nextHigh: null, next40: null },
+                planning_data: {
+                    highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, usageByDegree: {}, supplyByDegree: {},
+                    ...cleanPlan
+                },
+                custom_tanks: tanks,
+                custom_buildings: buildings,
+                custom_degree_groups: degGroups,
+                global_settings: (rawParsed.globalSettings || rawParsed.global_settings) && typeof (rawParsed.globalSettings || rawParsed.global_settings) === 'object'
+                    ? JSON.parse(JSON.stringify(rawParsed.globalSettings || rawParsed.global_settings))
+                    : { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+                tank_settings_history: Array.isArray(rawParsed.tankSettingsHistory || rawParsed.tank_settings_history)
+                    ? JSON.parse(JSON.stringify(rawParsed.tankSettingsHistory || rawParsed.tank_settings_history))
+                    : [],
+                custom_qc_limits: (rawParsed.customQCLimits || rawParsed.custom_qc_limits) && typeof (rawParsed.customQCLimits || rawParsed.custom_qc_limits) === 'object'
+                    ? JSON.parse(JSON.stringify(rawParsed.customQCLimits || rawParsed.custom_qc_limits))
+                    : {},
+                filter_paper_data: fpData
+            };
+            summaryInfo = {
+                formatLabel: isUnified ? 'Unified Full Backup (index.html + Frontend.html)' : 'StockMS Backup (index.html)',
+                sourceFactoryId: rawParsed.factoryId || '-',
+                txCount: txs.length,
+                tankCount: tanks.length,
+                buildingCount: Object.keys(buildings).length,
+                degreeCount: degGroups.length,
+                fpItemCount: fpData.items.length,
+                feDaysCount: Object.keys(cleanPlan.frontendMeta?.days || cleanPlan.frontendMeta?.daysMeta || {}).length
+            };
+        } else {
+            // Legacy Frontend.html-only backup: convert via StockMSBridge if available, or preserve frontendMeta
+            if (typeof window.StockMSBridge?.convertLegacyFrontendBackupToPayload === 'function') {
+                nextPayload = window.StockMSBridge.convertLegacyFrontendBackupToPayload(legacyFeState, currentPayload);
+            } else {
+                throw new Error('ไฟล์นี้เป็น Backup รูปแบบเก่าของ Frontend.html กรุณานำเข้าจากหน้า Frontend.html');
+            }
+            summaryInfo = {
+                formatLabel: 'Legacy Frontend.html Backup (แปลงเชื่อมโยงครบ 2 ระบบ)',
+                sourceFactoryId: rawParsed.factoryId || activeFactory,
+                txCount: (nextPayload.liquor_transactions || []).length,
+                tankCount: (nextPayload.custom_tanks || []).length,
+                buildingCount: Object.keys(nextPayload.custom_buildings || {}).length,
+                degreeCount: (nextPayload.custom_degree_groups || []).length,
+                fpItemCount: (nextPayload.filter_paper_data?.items || []).length,
+                feDaysCount: Object.keys(legacyFeState.days || {}).length
+            };
+        }
+
+        if (!opts.skipConfirm && typeof Swal !== 'undefined') {
+            const factoryMismatch = rawParsed.factoryId && rawParsed.factoryId !== activeFactory;
+            const confirmRes = await Swal.fire({
+                title: `ยืนยันนำเข้าไฟล์ Backup เข้าโรงงาน ${activeFactory}?`,
+                icon: factoryMismatch ? 'warning' : 'question',
+                html: `
+                    <div class="text-left text-xs space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                        <div><b>ไฟล์:</b> ${escapeHtml(opts.fileName || '-')}</div>
+                        <div><b>รูปแบบ:</b> ${escapeHtml(summaryInfo.formatLabel)}</div>
+                        <div><b>วันที่สำรอง:</b> ${escapeHtml(rawParsed.exportedAt ? new Date(rawParsed.exportedAt).toLocaleString('th-TH') : '-')} ${rawParsed.exportedBy ? `(${escapeHtml(rawParsed.exportedBy)})` : ''}</div>
+                        <div><b>รายการรับ-จ่าย (index.html):</b> <b>${summaryInfo.txCount.toLocaleString()}</b> รายการ · <b>ถัง:</b> ${summaryInfo.tankCount} ถัง · <b>อาคาร:</b> ${summaryInfo.buildingCount} · <b>กลุ่มดีกรี:</b> ${summaryInfo.degreeCount}</div>
+                        <div><b>กระดาษกรอง:</b> ${summaryInfo.fpItemCount} รุ่น · <b>ข้อมูลเสริมหน้างาน (Frontend):</b> ${summaryInfo.feDaysCount} วัน</div>
+                        ${factoryMismatch ? `<div class="p-2 rounded-lg bg-amber-100 text-amber-900 font-bold">⚠️ ไฟล์นี้สำรองมาจากโรงงาน "${escapeHtml(rawParsed.factoryId)}" แต่คุณกำลังจะนำเข้าทับโรงงาน "${escapeHtml(activeFactory)}"</div>` : ''}
+                        <div class="text-rose-700 font-bold pt-1">ข้อมูลทั้ง index.html, Frontend.html และ Dashboard ของโรงงาน ${escapeHtml(activeFactory)} จะถูกแทนที่และซิงค์ทันที</div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: 'ยืนยัน Import ทั้งระบบ',
+                cancelButtonText: 'ยกเลิก',
+                confirmButtonColor: '#4f46e5'
+            });
+            if (!confirmRes.isConfirmed) return { cancelled: true };
+        }
+
+        const ok = await window.StockMSStorage.commitActivePayload(nextPayload, { factoryId: activeFactory });
+        triggerHostPageReload();
+        refreshFilterPaperBadges();
+        return { ok, cancelled: false, summaryInfo, payload: nextPayload };
+    }
+
+    window.StockMSBackup = {
+        buildUnifiedBackupPayload,
+        exportUnifiedBackup,
+        importUnifiedBackup
     };
 
     // =========================================================================
@@ -5678,6 +7221,16 @@
         `;
         document.body.appendChild(root);
 
+        if (isFrontendPage()) {
+            // Keep Frontend.html's native 3-color login screen, sidebar, and mobile dock untouched;
+            // retain only the shared Admin/Password/Logs/Compare modals on demand.
+            ['authLoginOverlay', 'firstTimeSetupModal', 'kosmateMobileShell'].forEach(id => {
+                document.getElementById(id)?.remove();
+            });
+            wireModalAndFormListeners();
+            return;
+        }
+
         // Inject Categorized User / Admin / Presence / Sync / Fullscreen Bar inside existing desktop navbar
         const navContainer = document.querySelector('body > nav > div.container');
         if (navContainer && !document.getElementById('stockmsNavControlBar')) {
@@ -5983,6 +7536,7 @@
                     submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> กำลังบันทึก...';
                 }
                 try {
+                    const sessionBefore = getSession();
                     await changeOwnPassword(
                         document.getElementById('cpCurrent').value,
                         document.getElementById('cpNew').value,
@@ -5990,7 +7544,14 @@
                     );
                     closeModal('changePasswordModal');
                     cpForm.reset();
-                    if (typeof Swal !== 'undefined') Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ!', 'รหัสผ่านใหม่ถูกบันทึกเข้าระบบและซิงค์ข้ามเครื่องแล้ว', 'success');
+                    if (sessionBefore?.username) {
+                        await forceLogoutDueToPasswordChange(sessionBefore.username, {
+                            changedBy: sessionBefore.username,
+                            isSelf: true
+                        });
+                    } else if (typeof Swal !== 'undefined') {
+                        Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ!', 'รหัสผ่านใหม่ถูกบันทึกเข้าระบบและซิงค์ข้ามเครื่องแล้ว', 'success');
+                    }
                 } catch (err) {
                     errBox.textContent = err.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
                     errBox.classList.remove('hidden');
@@ -6015,7 +7576,7 @@
                     const password = document.getElementById('adminNewPassword').value;
                     const role = document.getElementById('adminNewRole').value;
                     if (origUsername) {
-                        await adminUpdateExistingUser({
+                        const editRes = await adminUpdateExistingUser({
                             originalUsernameRaw: origUsername,
                             usernameRaw,
                             displayName,
@@ -6023,8 +7584,21 @@
                             role
                         });
                         cancelAdminEditUser();
-                        await renderAdminUsersTable();
-                        if (typeof Swal !== 'undefined') Swal.fire('อัปเดตสำเร็จ!', `แก้ไขข้อมูลบัญชี ${parseUsername(usernameRaw)} เรียบร้อยแล้ว`, 'success');
+                        if (editRes?.__kickedSelf) {
+                            closeModal('adminUserManagerModal');
+                            await forceLogoutDueToPasswordChange(editRes.username, {
+                                changedBy: editRes.username,
+                                isSelf: true
+                            });
+                        } else {
+                            await renderAdminUsersTable();
+                            if (typeof Swal !== 'undefined') {
+                                const targetU = parseUsername(usernameRaw);
+                                Swal.fire('อัปเดตสำเร็จ!', editRes?.__passwordChanged
+                                    ? `อัปเดตข้อมูลและรหัสผ่านใหม่ของ ${targetU} แล้ว (ระบบออกจากระบบทุกหน้าจอที่ล็อกอินด้วย ${targetU} อัตโนมัติ)`
+                                    : `แก้ไขข้อมูลบัญชี ${targetU} เรียบร้อยแล้ว`, 'success');
+                            }
+                        }
                     } else {
                         await adminCreateOrResetUser({ usernameRaw, displayName, password, role, isEdit: false });
                         addUserForm.reset();
@@ -6225,9 +7799,17 @@
         });
         if (res.isConfirmed && res.value) {
             try {
-                await adminCreateOrResetUser({ usernameRaw: username, password: res.value, isEdit: true });
-                await renderAdminUsersTable();
-                Swal.fire('สำเร็จ!', `อัปเดตรหัสผ่านใหม่ของ ${username} เรียบร้อยแล้ว`, 'success');
+                const resetRes = await adminCreateOrResetUser({ usernameRaw: username, password: res.value, isEdit: true });
+                if (resetRes?.kickedSelf) {
+                    closeModal('adminUserManagerModal');
+                    await forceLogoutDueToPasswordChange(username, {
+                        changedBy: username,
+                        isSelf: true
+                    });
+                } else {
+                    await renderAdminUsersTable();
+                    Swal.fire('สำเร็จ!', `อัปเดตรหัสผ่านใหม่ของ ${username} เรียบร้อยแล้ว และระบบได้ออกจากระบบทุกหน้าจอที่ล็อกอินด้วยบัญชีนี้โดยอัตโนมัติ`, 'success');
+                }
             } catch (err) {
                 Swal.fire('ผิดพลาด', err.message, 'error');
             }
@@ -6337,7 +7919,7 @@
                     const labels = chart.data.labels || [];
                     const yScale = chart.scales.y;
                     if (!yScale) { ctx.restore(); return; }
-                    const step = labels.length > 28 ? 2 : 1;
+                    const step = opts.noSkip ? 1 : (labels.length > 28 ? 2 : 1);
                     labels.forEach((_, idx) => {
                         if (idx % step !== 0) return;
                         let sumVol = 0;
@@ -6396,7 +7978,7 @@
                             }
                         } else if (mode === 'trend-mixed') {
                             const totalPts = (ds.data || []).length;
-                            const stride = totalPts > 18 ? Math.ceil(totalPts / 8) : (totalPts > 10 ? 2 : 1);
+                            const stride = opts.noSkip ? 1 : (totalPts > 18 ? Math.ceil(totalPts / 8) : (totalPts > 10 ? 2 : 1));
                             if (idx !== totalPts - 1 && idx % stride !== 0) return;
                             const txt = formatCompactLitersAxis(rawVal);
                             const candidates = ds.type === 'line'
@@ -6807,8 +8389,18 @@
             mainBadge.textContent = totalAlerts > 0 ? String(totalAlerts) : '';
             mainBadge.classList.toggle('hidden', totalAlerts <= 0);
         }
+        const feSideBadge = document.getElementById('feSidebarFilterPaperBadge');
+        if (feSideBadge) {
+            feSideBadge.textContent = totalAlerts > 0 ? (totalAlerts > 99 ? '99+' : String(totalAlerts)) : '';
+            feSideBadge.classList.toggle('hidden', totalAlerts <= 0);
+            feSideBadge.classList.toggle('bg-rose-600', hasCritical);
+            feSideBadge.classList.toggle('bg-amber-500', !hasCritical);
+        }
         if (typeof window.renderFilterPaperPlanningCard === 'function') {
             try { window.renderFilterPaperPlanningCard(); } catch (e) { }
+        }
+        if (typeof window.refreshFrontendFilterPaperUI === 'function') {
+            try { window.refreshFrontendFilterPaperUI(); } catch (e) { }
         }
     }
 
@@ -8225,7 +9817,7 @@
         if (grid) {
             const items = onDash ? [
                 { label: 'ผังคลัง & ถัง', icon: 'fa-th', bg: '#dcfce7', color: '#15803d', fn: "window.StockMSUI.switchMobileTab('tanks')" },
-                { label: 'เฝ้าระวัง QC', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
+                { label: 'QC Dashboard', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
                 { label: 'บันทึกรับ-จ่าย', icon: 'fa-plus-circle', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
                 { label: 'จัดการคลัง', icon: 'fa-tasks', bg: '#ede9fe', color: '#6d28d9', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
                 { label: 'กราฟครบกำหนด', icon: 'fa-chart-bar', bg: '#ffe4e6', color: '#be123c', fn: "window.StockMSUI.switchMobileTab('reports')" },
@@ -8234,7 +9826,7 @@
                 { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'บัญชี/สำรอง', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-user-shield', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
             ] : [
                 { label: 'ผังถังสุรา', icon: 'fa-th', bg: '#dcfce7', color: '#15803d', fn: "if(typeof openStockLayout==='function') openStockLayout();" },
-                { label: 'เฝ้าระวัง QC', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
+                { label: 'QC Dashboard', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
                 { label: 'บันทึกรับ-จ่าย', icon: 'fa-exchange-alt', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.openTransactionEntry()" },
                 { label: 'กระดาษกรอง', icon: 'fa-filter', bg: '#cffafe', color: '#0e7490', fn: "window.StockMSUI.openFilterPaperModal()" },
                 { label: 'รายงานประจำวัน', icon: 'fa-file-alt', bg: '#ffe4e6', color: '#be123c', fn: "if(typeof openDailyReport==='function') openDailyReport();" },
@@ -8439,7 +10031,7 @@
                 if (typeof window.openStockLayout === 'function' && !isDashboardPage()) {
                     window.openStockLayout();
                 } else {
-                    const target = document.querySelector('#tankHeatmapContainer, #dashboardGrid, main');
+                    const target = document.querySelector('#heatmapContainer, #tankHeatmapContainer, #dashboardGrid, main');
                     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             } else if (tabName === 'reports') {
@@ -8708,10 +10300,10 @@
             openTransactionEntry();
         },
         triggerQCAction: function () {
-            if (typeof window.openQCAnomalyModal === 'function') {
+            if (isDashboardPage() && typeof window.openQCAnomalyModal === 'function') {
                 window.openQCAnomalyModal('trend');
             } else {
-                navigateSeamlessly('dashboard.html?qc=open#qc-modal');
+                navigateSeamlessly('dashboard.html');
             }
         },
         triggerBackupAction: function () {
@@ -8766,6 +10358,14 @@
                     reader.onload = async (rev) => {
                         try {
                             const imported = JSON.parse(rev.target.result);
+                            if (window.StockMSBackup && typeof window.StockMSBackup.importUnifiedBackup === 'function') {
+                                const res = await window.StockMSBackup.importUnifiedBackup(imported, { fileName: file.name });
+                                if (res && !res.cancelled && typeof Swal !== 'undefined') {
+                                    await Swal.fire(res.ok ? 'นำเข้าข้อมูลสำเร็จ!' : 'นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', res.ok ? `โหลดข้อมูลและซิงค์เข้าสู่ฐานข้อมูลกลางเรียบร้อย (${res.summaryInfo.txCount.toLocaleString()} รายการ)` : 'บันทึกในเครื่องแล้วแต่ยังส่งขึ้นฐานข้อมูลไม่สำเร็จ', res.ok ? 'success' : 'warning');
+                                }
+                                globalImp.value = '';
+                                return;
+                            }
                             if (!imported || typeof imported !== 'object' || Array.isArray(imported)) {
                                 throw new Error('โครงสร้างไฟล์ JSON ไม่ถูกต้อง');
                             }
@@ -8873,25 +10473,55 @@
             localStorage.removeItem('app_sound_muted');
         } catch (e) { }
 
-        document.body.classList.add('stockms-locked');
+        const onFrontend = isFrontendPage();
+        if (!onFrontend) document.body.classList.add('stockms-locked');
         initFirebaseInstances();
         injectGlobalUI();
         installDynamicModalStackObserver();
-        restorePersistentFullscreen();
-        installSeamlessLinkInterceptor();
+        if (!onFrontend) {
+            restorePersistentFullscreen();
+            installSeamlessLinkInterceptor();
+        }
         patchHostStorageHooks();
 
         // Default mobile tab class cleanly
-        if (window.innerWidth <= 900) {
+        if (!onFrontend && window.innerWidth <= 900) {
             document.body.classList.add('kosmate-tab-active');
         }
 
         const session = getSession();
         if (!session) {
             clearWorkingLocalStorage();
-            showLoginOverlay();
+            if (onFrontend) {
+                if (typeof window.onStockMSAuthReady === 'function') window.onStockMSAuthReady(null);
+            } else {
+                showLoginOverlay();
+            }
             updateCloudBadgeUI();
             return;
+        }
+
+        // Validate saved session against latest local user registry (catches password change while tab was closed)
+        const regCheck = getLocalUsersRegistry();
+        const storedRec = regCheck[session.username];
+        if (!storedRec || storedRec.active === false) {
+            await forceLogoutDueToPasswordChange(session.username, { changedBy: 'ผู้ดูแลระบบ' });
+            updateCloudBadgeUI();
+            return;
+        }
+        const curFp = getPasswordFingerprint(storedRec.passwordHash);
+        const curVer = Number(storedRec.authVersion) || 1;
+        if ((session.passwordHashFingerprint && curFp && curFp !== session.passwordHashFingerprint)
+            || (session.authVersion && curVer > Number(session.authVersion))) {
+            await forceLogoutDueToPasswordChange(session.username, { changedBy: 'ผู้ดูแลระบบหรือผู้ใช้งานอื่น' });
+            updateCloudBadgeUI();
+            return;
+        }
+        if (!session.passwordHashFingerprint || !session.authVersion) {
+            session.passwordHashFingerprint = curFp;
+            session.authVersion = curVer;
+            session.passwordChangedAt = storedRec.passwordChangedByUserAt || storedRec.updatedAt || '';
+            saveSession(session, !!localStorage.getItem(SESSION_STORAGE_KEY));
         }
 
         // Wait briefly for Firebase Auth persistence restore on page reload; sign out legacy anonymous tokens
@@ -8900,7 +10530,11 @@
             try { await fbAuth.signOut(); } catch (e) { }
             clearSession();
             clearWorkingLocalStorage();
-            showLoginOverlay();
+            if (onFrontend) {
+                if (typeof window.onStockMSAuthReady === 'function') window.onStockMSAuthReady(null);
+            } else {
+                showLoginOverlay();
+            }
             updateCloudBadgeUI();
             return;
         }
@@ -8909,6 +10543,12 @@
         document.body.classList.remove('stockms-locked');
         document.getElementById('authLoginOverlay')?.classList.add('hidden');
         await activateWorkspace(getActiveFactoryId());
+        if (typeof window.handleQCUrlRouting === 'function') {
+            try { window.handleQCUrlRouting(); } catch (e) { }
+        }
+        if (onFrontend && typeof window.onStockMSAuthReady === 'function') {
+            window.onStockMSAuthReady(session);
+        }
 
         // Periodically refresh 24h QC pending badge every 60s
         if (!window.__stockmsQcReminderInterval) {
@@ -8917,7 +10557,7 @@
             }, 60000);
         }
 
-        if (!isDashboardPage()) {
+        if (!onFrontend && !isDashboardPage()) {
             const h = window.location.hash;
             if (h === '#new-tx') setTimeout(() => window.StockMSUI.openTransactionEntry(), 250);
             else if (h === '#daily-report') setTimeout(() => window.StockMSUI.triggerDailyReportAction(), 250);

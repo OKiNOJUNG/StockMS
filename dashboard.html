@@ -39,8 +39,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
-    <link rel="stylesheet" href="mobile-kosmate.css">
-    <script src="firebase-sync.js"></script>
+    <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
+    <script src="firebase-sync.js?v=20261216"></script>
+    <script src="stockms-bridge.js?v=20261216"></script>
 
     <!-- Google Fonts & Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -302,6 +303,10 @@
                         <span id="navQcIssueBadge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-sm shadow-rose-500/30 tabular-nums">0</span>
                     </button>
 
+                    <a href="Frontend.html" target="_blank" rel="noopener" class="btn-glass px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500/50 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fas fa-clipboard-list"></i> กรอกข้อมูลหน้างาน
+                    </a>
+
                     <a href="index.html" class="btn-glass px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
                         <i class="fas fa-tasks"></i> ระบบจัดการ (Stock Control)
                     </a>
@@ -346,6 +351,7 @@
                     <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
                         <input type="month" id="dashChartFilterMonth" onchange="renderDashCombinedTrendChart()" class="glass-input rounded-xl px-2.5 py-1.5 text-xs font-semibold cursor-pointer">
                         <div id="dashMonthlyNetSummary" class="flex flex-wrap gap-2"></div>
+                        <button type="button" onclick="openDashVizExpand('trend')" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                     </div>
                 </div>
                 <div class="relative h-72 sm:h-80 w-full">
@@ -368,7 +374,7 @@
         </div>
 
         <!-- Operations Flow Section (Mass Balance 6-Stage Diagram) -->
-        <div class="glass-card rounded-3xl p-6 relative border border-white/60 dark:border-slate-800/80 shadow-sm">
+        <div id="dashOperationsFlowCard" class="glass-card rounded-3xl p-6 relative border border-white/60 dark:border-slate-800/80 shadow-sm">
             <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/60 gap-4">
                 <div>
                     <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -381,6 +387,7 @@
 
                 <!-- Period Filter Inputs -->
                 <div class="flex items-center gap-2 glass-panel px-3.5 py-2 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 flex-wrap w-full xl:w-auto">
+                    <button type="button" onclick="openDashVizExpand('flow')" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                     <label class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1"><i class="fas fa-filter text-indigo-500"></i> ดูข้อมูลแบบ:</label>
                     <select id="flowFilterType" onchange="toggleFlowInputs()" class="glass-input text-xs font-bold p-1.5 rounded-xl cursor-pointer">
                         <option value="day">รายวัน (Daily)</option>
@@ -519,7 +526,10 @@
                         <span>Quality vs. Standard (70° High Degree)</span>
                         <i class="fas fa-info-circle text-slate-400 hover:text-emerald-500 cursor-pointer text-xs transition" onclick="showInfo('radar')"></i>
                     </h3>
-                    <span class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">10 Batch ล่าสุด</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">10 Batch ล่าสุด</span>
+                        <button type="button" onclick="openDashVizExpand('radar70')" class="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
+                    </div>
                 </div>
                 <div class="chart-container-standard flex-1">
                     <canvas id="qcRadarChart70"></canvas>
@@ -540,6 +550,7 @@
                             <option value="30">30° สุราขาว</option>
                             <option value="28">28° สุราขาว</option>
                         </select>
+                        <button type="button" onclick="openDashVizExpand('radar40')" class="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                     </div>
                 </div>
                 <div class="chart-container-standard flex-1">
@@ -562,6 +573,7 @@
                     <button type="button" id="btnQcCompAddParam" onclick="openCustomQcParamModal()" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer"><i class="fas fa-plus-circle"></i><span>เพิ่มพารามิเตอร์วิเคราะห์</span></button>
                     <button type="button" id="btnQcCompSelectAll" onclick="selectAllQcCompDegrees()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition cursor-pointer">เลือกทุกดีกรี</button>
                     <button type="button" id="btnQcCompClear" onclick="clearQcCompChart()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition cursor-pointer"><i class="fas fa-eraser mr-1"></i>ล้างกราฟว่าง</button>
+                    <button type="button" onclick="openDashVizExpand('qcComp')" class="px-3 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                 </div>
             </div>
 
@@ -619,100 +631,6 @@
             <div id="qcCompSummaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-3"></div>
         </div>
 
-        <!-- Modal: Add Custom QC Analysis Parameter & Log Custom Readings -->
-        <div id="customQcParamModal" class="hidden fixed inset-0 z-[8600] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-            <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
-                <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 to-teal-600 text-white flex items-center justify-between">
-                    <div class="flex items-center gap-2.5">
-                        <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center"><i class="fas fa-vials"></i></span>
-                        <div>
-                            <h4 class="text-sm sm:text-base font-extrabold">จัดการและเพิ่มพารามิเตอร์ผลวิเคราะห์ (Custom QC Parameters)</h4>
-                            <p class="text-[11px] text-emerald-100">สร้างหัวข้อตรวจวัดเพิ่มเติมและบันทึกผล Lab รายวันเพื่อนำมาเทียบในกราฟ Comparator</p>
-                        </div>
-                    </div>
-                    <button type="button" onclick="closeCustomQcParamModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer"><i class="fas fa-times"></i></button>
-                </div>
-
-                <div class="p-5 space-y-5 max-h-[80vh] overflow-y-auto text-xs">
-                    <!-- Section 1: Define New Parameter -->
-                    <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
-                        <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
-                            <i class="fas fa-plus-circle text-emerald-600"></i>
-                            <span>1. เพิ่มพารามิเตอร์ผลวิเคราะห์ใหม่</span>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">ชื่อพารามิเตอร์ *</label>
-                                <input type="text" id="newQcParamName" placeholder="เช่น เมทานอล (Methanol)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">หน่วยวัด (Unit)</label>
-                                <input type="text" id="newQcParamUnit" placeholder="เช่น mg/L, ppm, Abs" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">ค่าเป้าหมาย (Target)</label>
-                                <input type="number" step="any" id="newQcParamTarget" placeholder="เช่น 50 (ไม่บังคับ)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
-                            </div>
-                        </div>
-                        <div class="flex justify-end">
-                            <button type="button" onclick="addCustomQcParameter()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition shadow-sm cursor-pointer">
-                                <i class="fas fa-check mr-1"></i>สร้างและเพิ่มลงตัวเลือกกราฟ
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Section 2: Log Measurement Value -->
-                    <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
-                        <div class="font-extrabold text-indigo-900 flex items-center gap-1.5">
-                            <i class="fas fa-edit text-indigo-600"></i>
-                            <span>2. บันทึกผลวิเคราะห์เพิ่มเติมเพื่อพล็อตลงกราฟ</span>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                            <div class="sm:col-span-2">
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">พารามิเตอร์</label>
-                                <select id="customQcReadingParam" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none"></select>
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">ดีกรีสุรา</label>
-                                <select id="customQcReadingDegree" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
-                                    <option value="70">70° ดีกรีสูง</option>
-                                    <option value="40">40°</option>
-                                    <option value="35">35°</option>
-                                    <option value="30">30°</option>
-                                    <option value="28">28°</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">วันที่ตรวจ</label>
-                                <input type="date" id="customQcReadingDate" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">ค่าผลวิเคราะห์ที่ตรวจได้ *</label>
-                                <input type="number" step="any" id="customQcReadingValue" placeholder="ระบุตัวเลขผลตรวจ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-slate-600 mb-1">ถัง / Batch อ้างอิง</label>
-                                <input type="text" id="customQcReadingNote" placeholder="เช่น T101 / Batch B25" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
-                            </div>
-                            <div>
-                                <button type="button" onclick="saveCustomQcReading()" class="w-full px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold transition shadow-sm cursor-pointer">
-                                    <i class="fas fa-save mr-1"></i>บันทึกผลตรวจ
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Section 3: Recent Custom Readings List -->
-                    <div>
-                        <div class="text-[11px] font-extrabold text-slate-700 mb-2">รายการผลตรวจที่บันทึกเพิ่มเติม</div>
-                        <div id="customQcReadingsList" class="max-h-44 overflow-y-auto space-y-1.5 pr-1"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Row: Zone Capacity & Age Analysis -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             <div class="glass-card rounded-3xl p-6 flex flex-col border border-white/60 dark:border-slate-800/80">
@@ -722,6 +640,7 @@
                         <span>Zone Capacity Analysis (วิเคราะห์พื้นที่รายอาคาร)</span>
                         <i class="fas fa-info-circle text-slate-400 hover:text-blue-500 cursor-pointer text-xs transition" onclick="showInfo('zone')"></i>
                     </h3>
+                    <button type="button" onclick="openDashVizExpand('zone')" class="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                 </div>
                 <div class="chart-container-standard flex-1">
                     <canvas id="barChart"></canvas>
@@ -729,13 +648,16 @@
             </div>
 
             <div class="glass-card rounded-3xl p-6 flex flex-col border border-white/60 dark:border-slate-800/80">
-                <div class="mb-5 pb-3 border-b border-slate-100 dark:border-slate-800/60">
-                    <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                        <div class="w-7 h-7 rounded-lg bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 flex items-center justify-center"><i class="fas fa-clock"></i></div>
-                        <span>อายุเก็บบ่ม (Maturation Age by Building)</span>
-                        <i class="fas fa-info-circle text-slate-400 hover:text-fuchsia-500 cursor-pointer text-xs transition" onclick="showInfo('age')"></i>
-                    </h3>
-                    <p class="text-[11px] text-slate-400 font-medium mt-0.5">ประสิทธิภาพการหมุนเวียนสต็อกรายอาคาร (Min / Avg / Max)</p>
+                <div class="mb-5 pb-3 border-b border-slate-100 dark:border-slate-800/60 flex justify-between items-start gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-lg bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 flex items-center justify-center"><i class="fas fa-clock"></i></div>
+                            <span>อายุเก็บบ่ม (Maturation Age by Building)</span>
+                            <i class="fas fa-info-circle text-slate-400 hover:text-fuchsia-500 cursor-pointer text-xs transition" onclick="showInfo('age')"></i>
+                        </h3>
+                        <p class="text-[11px] text-slate-400 font-medium mt-0.5">ประสิทธิภาพการหมุนเวียนสต็อกรายอาคาร (Min / Avg / Max)</p>
+                    </div>
+                    <button type="button" onclick="openDashVizExpand('age')" class="px-2.5 py-1 rounded-xl bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-700 border border-fuchsia-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                 </div>
                 <div class="chart-container-tall flex-1">
                     <canvas id="ageChart"></canvas>
@@ -746,13 +668,16 @@
         <!-- Row: Maturation Forecast & Heatmap -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             <div class="glass-card rounded-3xl p-6 flex flex-col justify-start border border-white/60 dark:border-slate-800/80">
-                <div class="mb-5 pb-3 border-b border-slate-100 dark:border-slate-800/60">
-                    <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                        <div class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i class="fas fa-calendar-check"></i></div>
-                        <span>Maturation Forecast (พยากรณ์การบ่ม 7 วัน)</span>
-                        <i class="fas fa-info-circle text-slate-400 hover:text-indigo-500 cursor-pointer text-xs transition" onclick="showInfo('forecast')"></i>
-                    </h3>
-                    <p class="text-[11px] text-slate-400 font-medium mt-0.5">พยากรณ์ปริมาณสุราพร้อมใช้รายวัน</p>
+                <div class="mb-5 pb-3 border-b border-slate-100 dark:border-slate-800/60 flex justify-between items-start gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i class="fas fa-calendar-check"></i></div>
+                            <span>Maturation Forecast (พยากรณ์การบ่ม 7 วัน)</span>
+                            <i class="fas fa-info-circle text-slate-400 hover:text-indigo-500 cursor-pointer text-xs transition" onclick="showInfo('forecast')"></i>
+                        </h3>
+                        <p class="text-[11px] text-slate-400 font-medium mt-0.5">พยากรณ์ปริมาณสุราพร้อมใช้รายวัน</p>
+                    </div>
+                    <button type="button" onclick="openDashVizExpand('forecast')" class="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                 </div>
                 <div class="chart-container-half-match w-full">
                     <canvas id="forecastChart"></canvas>
@@ -760,17 +685,20 @@
             </div>
 
             <div class="glass-card rounded-3xl p-6 flex flex-col border border-white/60 dark:border-slate-800/80">
-                <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60 gap-2 flex-wrap">
                     <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                         <div class="w-7 h-7 rounded-lg bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 flex items-center justify-center"><i class="fas fa-layer-group"></i></div>
                         <span>Stock Maturation Heatmap</span>
                         <i class="fas fa-info-circle text-slate-400 hover:text-fuchsia-500 cursor-pointer text-xs transition" onclick="showInfo('heatmap')"></i>
                     </h3>
-                    <select id="heatmapSort" onchange="updateAllData()" class="glass-input text-xs font-bold px-2.5 py-1 rounded-xl cursor-pointer">
-                        <option value="daysDesc">อายุบ่ม (มาก-น้อย)</option>
-                        <option value="daysAsc">อายุบ่ม (น้อย-มาก)</option>
-                        <option value="tankId">เลขถัง (A-Z)</option>
-                    </select>
+                    <div class="flex items-center gap-2">
+                        <select id="heatmapSort" onchange="updateAllData()" class="glass-input text-xs font-bold px-2.5 py-1 rounded-xl cursor-pointer">
+                            <option value="daysDesc">อายุบ่ม (มาก-น้อย)</option>
+                            <option value="daysAsc">อายุบ่ม (น้อย-มาก)</option>
+                            <option value="tankId">เลขถัง (A-Z)</option>
+                        </select>
+                        <button type="button" onclick="openDashVizExpand('heatmap')" class="px-2.5 py-1 rounded-xl bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-700 border border-fuchsia-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
+                    </div>
                 </div>
                 <div class="flex gap-4 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800/60 text-xs">
                     <div class="flex items-center gap-1.5">
@@ -786,7 +714,144 @@
                 <div id="heatmapContainer" class="flex-1 overflow-y-auto max-h-[600px] pr-1"></div>
             </div>
         </div>
+
+        <!-- Section: Retrospective Bottling Aging & High-Degree 70° Provenance Registry -->
+        <div id="dashDispatchedAgingSection" class="glass-card rounded-3xl p-6 border border-white/60 dark:border-slate-800/80 shadow-sm">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-4 pb-4 border-b border-slate-100 dark:border-slate-800/60">
+                <div>
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center"><i class="fas fa-hourglass-end"></i></span>
+                        <span>ทะเบียนสอบกลับอายุเก็บบ่มถังสำเร็จรูปที่จ่ายบรรจุ &amp; ตัวแทนวันบ่ม 70° ต้นทาง</span>
+                    </h3>
+                    <p class="text-[11px] text-slate-500 mt-1">แสดงวันที่เริ่มบ่มและตัวแทนอายุเก็บบ่มของถังสุราสำเร็จรูปที่จ่ายบรรจุไปแล้ว พร้อมเลขตัวแทนวันที่บ่มของถังดีกรีสูง 70° ต้นทางที่ใช้ปรุง</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    <input type="text" id="dashDispatchedAgingSearch" oninput="renderDashDispatchedAgingTable()" placeholder="ค้นหา ถัง, Batch, วันที่..." class="glass-input text-xs font-bold px-3 py-1.5 rounded-xl w-full sm:w-52">
+                    <button type="button" onclick="openDashVizExpand('dispatchedAging')" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"><i class="fas fa-expand-arrows-alt"></i><span>ขยายเต็มจอ</span></button>
+                </div>
+            </div>
+            <div class="overflow-x-auto max-h-[380px] rounded-2xl border border-slate-200/80 dark:border-slate-800/80">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="sticky top-0 bg-slate-100/95 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 font-extrabold border-b border-slate-200 z-10">
+                        <tr>
+                            <th class="p-2.5 whitespace-nowrap">วันที่จ่ายบรรจุ</th>
+                            <th class="p-2.5 whitespace-nowrap">ถังสำเร็จรูป / ดีกรี</th>
+                            <th class="p-2.5 whitespace-nowrap">Batch</th>
+                            <th class="p-2.5 whitespace-nowrap text-right">ปริมาณจ่าย (L)</th>
+                            <th class="p-2.5 whitespace-nowrap">วันที่เริ่มบ่ม &amp; ตัวแทนอายุถังสำเร็จรูป</th>
+                            <th class="p-2.5 whitespace-nowrap">ตัวแทนวันบ่ม 70° ต้นทางที่ใช้ปรุง</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dashDispatchedAgingBody" class="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300"></tbody>
+                </table>
+            </div>
+        </div>
     </main>
+
+    <!-- Modal: Add Custom QC Analysis Parameter & Log Custom Readings (Outside main stacking context) -->
+    <div id="customQcParamModal" class="hidden fixed inset-0 z-[9950] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 to-teal-600 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center"><i class="fas fa-vials"></i></span>
+                    <div>
+                        <h4 class="text-sm sm:text-base font-extrabold">จัดการและเพิ่มพารามิเตอร์ผลวิเคราะห์ (Custom QC Parameters)</h4>
+                        <p class="text-[11px] text-emerald-100">สร้างหัวข้อตรวจวัดเพิ่มเติมและบันทึกผล Lab รายวันเพื่อนำมาเทียบในกราฟ Comparator</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeCustomQcParamModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-5 space-y-5 max-h-[80vh] overflow-y-auto text-xs">
+                <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                    <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
+                        <i class="fas fa-plus-circle text-emerald-600"></i>
+                        <span>1. เพิ่มพารามิเตอร์ผลวิเคราะห์ใหม่</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">ชื่อพารามิเตอร์ *</label>
+                            <input type="text" id="newQcParamName" placeholder="เช่น เมทานอล (Methanol)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">หน่วยวัด (Unit)</label>
+                            <input type="text" id="newQcParamUnit" placeholder="เช่น mg/L, ppm, Abs" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">ค่าเป้าหมาย (Target)</label>
+                            <input type="number" step="any" id="newQcParamTarget" placeholder="เช่น 50 (ไม่บังคับ)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="button" onclick="addCustomQcParameter()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition shadow-sm cursor-pointer">
+                            <i class="fas fa-check mr-1"></i>สร้างและเพิ่มลงตัวเลือกกราฟ
+                        </button>
+                    </div>
+                </div>
+                <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+                    <div class="font-extrabold text-indigo-900 flex items-center gap-1.5">
+                        <i class="fas fa-edit text-indigo-600"></i>
+                        <span>2. บันทึกผลวิเคราะห์เพิ่มเติมเพื่อพล็อตลงกราฟ</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">พารามิเตอร์</label>
+                            <select id="customQcReadingParam" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">ดีกรีสุรา</label>
+                            <select id="customQcReadingDegree" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                                <option value="70">70° ดีกรีสูง</option>
+                                <option value="40">40°</option>
+                                <option value="35">35°</option>
+                                <option value="30">30°</option>
+                                <option value="28">28°</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">วันที่ตรวจ</label>
+                            <input type="date" id="customQcReadingDate" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">ค่าผลวิเคราะห์ที่ตรวจได้ *</label>
+                            <input type="number" step="any" id="customQcReadingValue" placeholder="ระบุตัวเลขผลตรวจ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-1">ถัง / Batch อ้างอิง</label>
+                            <input type="text" id="customQcReadingNote" placeholder="เช่น T101 / Batch B25" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                        </div>
+                        <div>
+                            <button type="button" onclick="saveCustomQcReading()" class="w-full px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold transition shadow-sm cursor-pointer">
+                                <i class="fas fa-save mr-1"></i>บันทึกผลตรวจ
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[11px] font-extrabold text-slate-700 mb-2">รายการผลตรวจที่บันทึกเพิ่มเติม</div>
+                    <div id="customQcReadingsList" class="max-h-44 overflow-y-auto space-y-1.5 pr-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Fullscreen Visualization Expand for Dashboard -->
+    <div id="dashVizExpandModal" class="hidden fixed inset-0 z-[10050] bg-slate-900/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
+        <div class="relative w-[96vw] max-w-[1600px] h-[92vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-700 to-purple-700 text-white flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0"><i class="fas fa-expand-arrows-alt"></i></span>
+                    <div class="min-w-0">
+                        <h4 id="dashVizExpandTitle" class="text-sm sm:text-base font-extrabold truncate">ขยายดูกราฟและข้อมูลทั้งหมด</h4>
+                        <p id="dashVizExpandSub" class="text-[11px] text-indigo-100 truncate">แสดงข้อมูลเต็มรูปแบบโดยไม่ซ่อนจุดข้อมูล</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeDashVizExpand()" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer transition" title="ปิด (ESC)"><i class="fas fa-times text-base"></i></button>
+            </div>
+            <div id="dashVizExpandBody" class="flex-1 overflow-auto p-4 sm:p-6 bg-slate-50/70 dark:bg-slate-950/60"></div>
+        </div>
+    </div>
 
     <!-- ========================================================================= -->
     <!-- QC Quality Anomaly & Trend Monitoring Modal (40° & 70°) -->
@@ -1025,6 +1090,7 @@
                                 <div class="flex items-center gap-3 text-[10px] font-bold flex-wrap">
                                     <span class="flex items-center gap-1 text-rose-500"><span class="w-2.5 h-0.5 bg-rose-500 inline-block border-t border-dashed"></span> เกณฑ์มาตรฐาน (USL/LSL)</span>
                                     <span class="flex items-center gap-1 text-emerald-500"><span class="w-2.5 h-0.5 bg-emerald-500 inline-block border-t border-dashed"></span> ค่าเป้าหมาย (Target)</span>
+                                    <button type="button" onclick="openDashVizExpand('qcTrend')" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                                 </div>
                             </div>
                             <div class="h-[340px] relative w-full flex items-center justify-center overflow-hidden" id="qcTrendChartContainer">
@@ -1045,11 +1111,14 @@
 
                         <!-- Anomaly Breakdown Doughnut/Bar Chart (Span 1) -->
                         <div class="glass-panel p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 flex flex-col justify-between">
-                            <div class="mb-3 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                                <h4 class="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                                    <i class="fas fa-chart-pie text-purple-500"></i> สัดส่วนความผิดปกติแยกรายพารามิเตอร์
-                                </h4>
-                                <p class="text-[11px] text-slate-400">จำแนกประเภทข้อบกพร่องที่ตรวจพบ</p>
+                            <div class="mb-3 pb-2 border-b border-slate-100 dark:border-slate-800/60 flex justify-between items-start gap-2">
+                                <div>
+                                    <h4 class="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                        <i class="fas fa-chart-pie text-purple-500"></i> สัดส่วนความผิดปกติแยกรายพารามิเตอร์
+                                    </h4>
+                                    <p class="text-[11px] text-slate-400">จำแนกประเภทข้อบกพร่องที่ตรวจพบ</p>
+                                </div>
+                                <button type="button" onclick="openDashVizExpand('qcDist')" class="px-2 py-0.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
                             </div>
                             <div class="h-[340px] relative w-full flex items-center justify-center">
                                 <canvas id="qcDistChartCanvas"></canvas>
@@ -1373,6 +1442,228 @@
         }
 
         let forecastChartInstance, barChartInstance, radarChart70Instance, radarChart40Instance, ageChartInstance;
+        let dashCombinedTrendChartInstance = null;
+        let dashVizExpandChartInstance = null;
+        let _dashModalScrollStack = 0;
+        let _dashSavedOverflow = '';
+
+        function dashLocalDateStr(dt) {
+            const d = dt instanceof Date ? dt : new Date();
+            if (isNaN(d.getTime())) return '';
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function dashNormDate(raw) {
+            const s = String(raw || '').trim();
+            if (!s) return '';
+            if (typeof window.normalizeDateBE === 'function') {
+                return window.normalizeDateBE(s);
+            }
+            const m = s.match(/^(\d{4})([-\/]\d{1,2}[-\/]\d{1,2})(.*)$/);
+            if (m) {
+                let y = parseInt(m[1], 10);
+                if (y > 2400) y -= 543;
+                return `${y}${m[2]}${m[3]}`;
+            }
+            return s;
+        }
+
+        function dashParseLocalDate(raw) {
+            const norm = dashNormDate(raw);
+            if (!norm) return new Date(NaN);
+            const ymd = norm.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+            if (ymd) {
+                return new Date(parseInt(ymd[1], 10), parseInt(ymd[2], 10) - 1, parseInt(ymd[3], 10));
+            }
+            return new Date(norm);
+        }
+
+        function lockDashBodyScroll() {
+            if (_dashModalScrollStack === 0) {
+                _dashSavedOverflow = document.body.style.overflow || '';
+                document.body.style.overflow = 'hidden';
+            }
+            _dashModalScrollStack++;
+        }
+
+        function unlockDashBodyScroll() {
+            if (_dashModalScrollStack > 0) _dashModalScrollStack--;
+            if (_dashModalScrollStack === 0) {
+                document.body.style.overflow = _dashSavedOverflow;
+            }
+        }
+
+        function cloneChartConfigForExpand(chartInst) {
+            if (!chartInst || !chartInst.config) return null;
+            const cfg = chartInst.config?._config || chartInst.config;
+            const datasets = (cfg.data?.datasets || []).map(ds => ({ ...ds, data: Array.isArray(ds.data) ? [...ds.data] : ds.data }));
+            const origDatalabels = cfg.options?.plugins?.datalabels;
+            const expandedDatalabels = (origDatalabels && origDatalabels.display !== false)
+                ? { ...origDatalabels, display: (ctx) => {
+                    if (typeof origDatalabels.display === 'function') {
+                        const r = origDatalabels.display(ctx);
+                        return r === 'auto' ? true : r;
+                    }
+                    return origDatalabels.display;
+                } }
+                : (origDatalabels || { display: false });
+            return {
+                type: cfg.type,
+                data: {
+                    labels: Array.isArray(cfg.data?.labels) ? [...cfg.data.labels] : [],
+                    datasets
+                },
+                options: {
+                    ...(cfg.options || {}),
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        ...(cfg.options?.plugins || {}),
+                        datalabels: expandedDatalabels
+                    }
+                }
+            };
+        }
+
+        function buildDispatchedAgingRows(txs, customTanks) {
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const agingEngine = window.StockMSAging;
+            if (!agingEngine || typeof agingEngine.computeAgingAndLineage !== 'function') {
+                return { list: [], html: `<tr><td colspan="6" class="p-6 text-center text-slate-400">กำลังเตรียมข้อมูลอายุเก็บบ่ม...</td></tr>` };
+            }
+            const degGroups = typeof getDegreeGroups === 'function' ? getDegreeGroups() : null;
+            const lineage = agingEngine.computeAgingAndLineage(txs || [], customTanks || [], BUILDINGS || {}, degGroups);
+            const search = (document.getElementById('dashDispatchedAgingSearch')?.value || '').trim().toLowerCase();
+            const list = (lineage.dispatchedBottlingHistory || []).filter(item => {
+                if (!search) return true;
+                const hay = [
+                    item.date, item.tankId, item.destTankId, item.degree,
+                    ...(item.batches || []),
+                    item.finishedRepShortTH, item.finishedRepCode, item.finishedOldestShortTH,
+                    item.highDegRepShortTH, item.highDegRepCode,
+                    ...(item.highDegSources || []).map(p => `${p.sourceTankId || p.tankId || ''} ${p.sourceRepShortTH || p.repShortTH || ''} ${p.sourceRepCode || p.repCode || ''}`)
+                ].join(' ').toLowerCase();
+                return hay.includes(search);
+            });
+            if (list.length === 0) {
+                return {
+                    list,
+                    html: `<tr><td colspan="6" class="p-6 text-center text-slate-400 font-medium">ยังไม่มีประวัติการจ่ายบรรจุจากถังสำเร็จรูปที่ตรงกับเงื่อนไข</td></tr>`
+                };
+            }
+            const html = list.map(item => {
+                const dateTH = agingEngine.formatDateTH?.(item.date)?.shortTH || item.date || '-';
+                const finMain = item.finishedRepDate
+                    ? `<span class="font-bold text-amber-700">${esc(item.finishedRepShortTH || '-')}</span> <span class="text-[10px] text-slate-500">(${item.finishedAgedDays ?? '-'} วัน${item.finishedRepCode ? ` · ${esc(item.finishedRepCode)}` : ''})</span>`
+                    : `<span class="text-slate-400">-</span>`;
+                const finOldest = item.finishedOldestShortTH && item.finishedOldestShortTH !== item.finishedRepShortTH
+                    ? `<div class="text-[10px] text-slate-500">เก่าสุด: ${esc(item.finishedOldestShortTH)} (${item.finishedOldestAgedDays ?? '-'} วัน)</div>`
+                    : '';
+                const highHeader = item.highDegRepDate
+                    ? `<div class="mb-1 text-[11px] font-extrabold text-amber-800">ตัวแทนรวม: ${esc(item.highDegRepShortTH || '-')} <span class="px-1.5 py-0.5 rounded bg-amber-100 text-[10px]">${esc(item.highDegRepCode || '-')}</span></div>`
+                    : '';
+                const src70Html = (item.highDegSources && item.highDegSources.length > 0)
+                    ? `${highHeader}` + item.highDegSources.map(sp => {
+                        const tName = sp.sourceTankId || sp.tankId || '-';
+                        const sShort = sp.sourceRepShortTH || sp.repShortTH || '-';
+                        const sCode = sp.sourceRepCode || sp.repCode || '';
+                        return `<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold mr-1 mb-1"><span>ถัง ${esc(tName)}:</span><span>${esc(sShort)}${sCode ? ` (${esc(sCode)})` : ''}</span></div>`;
+                    }).join('')
+                    : (highHeader || `<span class="text-[10px] text-slate-400">ไม่พบประวัติปรุงจากถัง 70°</span>`);
+                const batchText = (item.batches && item.batches.length > 0) ? item.batches.join(', ') : '-';
+                return `
+                    <tr class="hover:bg-slate-50/90 dark:hover:bg-slate-800/40">
+                        <td class="p-2.5 whitespace-nowrap font-semibold tabular-nums">${esc(dateTH)}</td>
+                        <td class="p-2.5 whitespace-nowrap"><span class="font-extrabold text-indigo-700 dark:text-indigo-400">${esc(item.tankId)}</span> <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">${esc(item.degree || '')}°</span></td>
+                        <td class="p-2.5 whitespace-nowrap font-mono text-[11px] font-bold">${esc(batchText)}</td>
+                        <td class="p-2.5 whitespace-nowrap text-right font-extrabold tabular-nums text-rose-600">${Math.round(item.volume || 0).toLocaleString()} L</td>
+                        <td class="p-2.5 whitespace-nowrap">${finMain}${finOldest}</td>
+                        <td class="p-2.5">${src70Html}</td>
+                    </tr>
+                `;
+            }).join('');
+            return { list, html };
+        }
+
+        function renderDashDispatchedAgingTable(explicitTxs, explicitTanks) {
+            const tbody = document.getElementById('dashDispatchedAgingBody');
+            if (!tbody) return;
+            const d = (explicitTxs && explicitTanks) ? { txs: explicitTxs, customTanks: explicitTanks } : loadData();
+            const res = buildDispatchedAgingRows(d.txs, d.customTanks);
+            tbody.innerHTML = res.html;
+        }
+
+        function openDashVizExpand(kind) {
+            const modal = document.getElementById('dashVizExpandModal');
+            const titleEl = document.getElementById('dashVizExpandTitle');
+            const subEl = document.getElementById('dashVizExpandSub');
+            const body = document.getElementById('dashVizExpandBody');
+            if (!modal || !body) return;
+            if (dashVizExpandChartInstance) {
+                dashVizExpandChartInstance.destroy();
+                dashVizExpandChartInstance = null;
+            }
+            const chartMap = {
+                trend: { inst: dashCombinedTrendChartInstance, title: 'Stock Trend & Daily Net Analytics (มุมมองเต็มจอ)', sub: 'แสดงทุกวันและทุกกลุ่มดีกรีในขนาดขยาย' },
+                radar70: { inst: radarChart70Instance, title: 'Quality vs. Standard 70° High Degree', sub: 'ค่าเฉลี่ยคุณภาพ 10 Batch ล่าสุดเทียบ Golden Standard' },
+                radar40: { inst: radarChart40Instance, title: 'Quality vs. Standard (สุราปรุง)', sub: 'ค่าเฉลี่ยคุณภาพสุราปรุงเทียบ Golden Standard' },
+                qcComp: { inst: customQcCompareChartInstance, title: 'Custom Multi-Degree QC Comparator (เต็มจอ)', sub: 'แสดงทุกจุดตรวจวัดและ Label ค่าผลตรวจครบถ้วน' },
+                zone: { inst: barChartInstance, title: 'Zone Capacity Analysis (วิเคราะห์พื้นที่รายอาคาร)', sub: 'แสดงปริมาณที่มีและพื้นที่ว่างครบทุกอาคาร' },
+                age: { inst: ageChartInstance, title: 'อายุเก็บบ่มรายอาคาร (Min / Avg / Max)', sub: 'แสดงอายุบ่มครบทุกอาคารและทุกจุดข้อมูล' },
+                forecast: { inst: forecastChartInstance, title: 'Maturation Forecast (พยากรณ์การบ่ม 7 วัน)', sub: 'แสดงยอดสุราพร้อมใช้และพยากรณ์รายวันครบทุกแท่ง' },
+                qcTrend: { inst: qcTrendChartInstance, title: 'Time-Series QC Trend (เต็มจอ)', sub: 'แสดงทุกจุดข้อมูลผลตรวจเทียบเส้นเกณฑ์ USL / LSL / Target' },
+                qcDist: { inst: qcDistChartInstance, title: 'สัดส่วนความผิดปกติแยกรายพารามิเตอร์', sub: 'จำแนกจำนวนรายการหลุดมาตรฐานรายพารามิเตอร์' }
+            };
+
+            if (kind === 'heatmap') {
+                titleEl.textContent = 'Stock Maturation Heatmap (มุมมองเต็มจอ)';
+                subEl.textContent = 'แสดงเลเยอร์อายุเก็บบ่มของทุกถังในทุกอาคารครบถ้วนโดยไม่จำกัดความสูง';
+                const hm = document.getElementById('heatmapContainer');
+                body.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-700">${hm ? hm.innerHTML : '<div class="text-center p-6 text-slate-400">ไม่มีข้อมูล</div>'}</div>`;
+            } else if (kind === 'flow') {
+                titleEl.textContent = 'Operations Flow & Mass Balance (มุมมองเต็มจอ)';
+                subEl.textContent = 'แสดงทุกขั้นตอนตั้งแต่รับเข้ากลั่น 70° จนถึงจ่ายบรรจุแบบครบทั้งหมด';
+                const fc = document.getElementById('dashOperationsFlowCard');
+                const grid = fc ? fc.querySelector('.grid') : null;
+                body.innerHTML = grid ? `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${grid.innerHTML.replace(/max-h-\[140px\]/g, 'max-h-none')}</div>` : '<div class="text-center p-6 text-slate-400">ไม่มีข้อมูล</div>';
+            } else if (kind === 'dispatchedAging') {
+                titleEl.textContent = 'ทะเบียนสอบกลับอายุเก็บบ่มถังสำเร็จรูปที่จ่ายบรรจุ & ตัวแทนวันบ่ม 70° ต้นทาง (เต็มจอ)';
+                subEl.textContent = 'แสดงครบทุกรายการจ่ายบรรจุพร้อมวันที่เริ่มบ่มและตัวแทนอายุเก็บบ่ม 70° ต้นทาง';
+                const { txs, customTanks } = loadData();
+                const res = buildDispatchedAgingRows(txs, customTanks);
+                body.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 overflow-x-auto"><table class="w-full text-left border-collapse text-xs"><thead class="bg-slate-100 text-slate-700 font-extrabold border-b border-slate-200"><tr><th class="p-3 whitespace-nowrap">วันที่จ่ายบรรจุ</th><th class="p-3 whitespace-nowrap">ถังสำเร็จรูป / ดีกรี</th><th class="p-3 whitespace-nowrap">Batch</th><th class="p-3 whitespace-nowrap text-right">ปริมาณจ่าย (L)</th><th class="p-3 whitespace-nowrap">วันที่เริ่มบ่ม &amp; ตัวแทนอายุถังสำเร็จรูป</th><th class="p-3 whitespace-nowrap">ตัวแทนวันบ่ม 70° ต้นทางที่ใช้ปรุง</th></tr></thead><tbody class="divide-y divide-slate-100 text-slate-700">${res.html}</tbody></table></div>`;
+            } else if (chartMap[kind]) {
+                const entry = chartMap[kind];
+                titleEl.textContent = entry.title;
+                subEl.textContent = entry.sub;
+                if (!entry.inst) {
+                    body.innerHTML = `<div class="h-full flex items-center justify-center text-sm font-bold text-slate-400">ยังไม่มีข้อมูลกราฟสำหรับขยาย (กรุณาเลือกข้อมูลก่อน)</div>`;
+                } else {
+                    body.innerHTML = `<div class="w-full h-full min-h-[520px] bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-700"><canvas id="dashVizExpandCanvas"></canvas></div>`;
+                    const cfg = cloneChartConfigForExpand(entry.inst);
+                    const c = document.getElementById('dashVizExpandCanvas');
+                    if (c && cfg && typeof Chart !== 'undefined') {
+                        dashVizExpandChartInstance = new Chart(c.getContext('2d'), cfg);
+                    }
+                }
+            }
+            modal.classList.remove('hidden');
+            lockDashBodyScroll();
+        }
+
+        function closeDashVizExpand() {
+            const modal = document.getElementById('dashVizExpandModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            modal.classList.add('hidden');
+            if (dashVizExpandChartInstance) {
+                dashVizExpandChartInstance.destroy();
+                dashVizExpandChartInstance = null;
+            }
+            unlockDashBodyScroll();
+        }
 
         try {
             if (typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
@@ -1442,14 +1733,15 @@
             document.getElementById('flowFiscalYearFilter').classList.toggle('hidden', type !== 'fiscal_year');
 
             const now = new Date();
+            const todayLocal = dashLocalDateStr(now);
             if (!document.getElementById('flowDateFilter').value) {
-                document.getElementById('flowDateFilter').value = now.toISOString().split('T')[0];
+                document.getElementById('flowDateFilter').value = todayLocal;
             }
             if (!document.getElementById('flowWeekFilter').value) {
                 document.getElementById('flowWeekFilter').value = getISOWeekString(now);
             }
             if (!document.getElementById('flowMonthFilter').value) {
-                document.getElementById('flowMonthFilter').value = now.toISOString().slice(0, 7);
+                document.getElementById('flowMonthFilter').value = todayLocal.slice(0, 7);
             }
             if (!document.getElementById('flowYearSelect').value) {
                 document.getElementById('flowYearSelect').value = now.getFullYear();
@@ -1526,8 +1818,6 @@
                 return fallback;
             }
         }
-
-        let dashCombinedTrendChartInstance = null;
 
         function syncDashboardDegreeControls() {
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
@@ -1610,7 +1900,6 @@
             const canvas = document.getElementById('dashCombinedTrendChart');
             if (!canvas || typeof Chart === 'undefined') return;
             const ctx = canvas.getContext('2d');
-            const normDate = window.normalizeDateBE || (s => String(s || '').trim());
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
             const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
 
@@ -1624,32 +1913,31 @@
                 : []);
 
             const filterInput = document.getElementById('dashChartFilterMonth');
-            const filterVal = filterInput && filterInput.value ? normDate(filterInput.value) : null;
-            const fmtDate = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const filterVal = filterInput && filterInput.value ? dashNormDate(filterInput.value) : null;
             const dates = [];
             if (filterVal) {
                 let [yr, mo] = filterVal.split('-');
                 let yNum = parseInt(yr, 10);
                 if (yNum > 2400) yNum -= 543;
                 const daysInMonth = new Date(yNum, parseInt(mo, 10), 0).getDate();
-                for (let i = 1; i <= daysInMonth; i++) dates.push(fmtDate(new Date(yNum, parseInt(mo, 10) - 1, i)));
+                for (let i = 1; i <= daysInMonth; i++) dates.push(dashLocalDateStr(new Date(yNum, parseInt(mo, 10) - 1, i)));
             } else {
                 const today = new Date();
                 for (let i = 29; i >= 0; i--) {
                     const d = new Date(today);
                     d.setDate(today.getDate() - i);
-                    dates.push(fmtDate(d));
+                    dates.push(dashLocalDateStr(d));
                 }
             }
 
             const nets = {};
             groups.forEach(g => { nets[g.degreeKey] = { in: 0, out: 0 }; });
-            const todayStr = fmtDate(new Date());
+            const todayStr = dashLocalDateStr(new Date());
             const allNeededDates = [];
-            let iterDate = new Date(dates[0]);
-            const endIter = new Date(todayStr);
+            let iterDate = dashParseLocalDate(dates[0]);
+            const endIter = dashParseLocalDate(todayStr);
             while (iterDate <= endIter) {
-                allNeededDates.push(fmtDate(iterDate));
+                allNeededDates.push(dashLocalDateStr(iterDate));
                 iterDate.setDate(iterDate.getDate() + 1);
             }
             const dailyNetByDeg = {}; dates.forEach(d => { dailyNetByDeg[d] = {}; });
@@ -1662,7 +1950,7 @@
                 const deg = window.StockMSDegreeGroups?.resolveTxDegreeKey
                     ? window.StockMSDegreeGroups.resolveTxDegreeKey(tx, customTanks, BUILDINGS, groups)
                     : String(tx.targetDegree || '40');
-                const txDateStr = normDate(tx.date);
+                const txDateStr = dashNormDate(tx.date);
                 const vol = parseFloat(tx.volume) || 0;
                 const isTypeIn = typeUpper === 'IN' || typeUpper === 'BLEND_IN' || typeUpper === 'INITIAL_IN' || typeUpper === 'RECEIVE' || (typeUpper.includes('IN') && !typeUpper.includes('OUT')) || (typeUpper.includes('BLEND') && !typeUpper.includes('OUT'));
                 const isTypeOut = typeUpper === 'OUT' || typeUpper === 'BLEND_OUT' || typeUpper === 'PAY' || typeUpper === 'PACK' || (typeUpper.includes('OUT') && !typeUpper.includes('IN'));
@@ -1756,7 +2044,7 @@
                 tankStates[t.id] = { id: t.id, vol: 0, cap: t.cap, b: t.b, type: isBlendingTank(t.id) ? '40Deg' : (t.type || (BUILDINGS[t.b] ? BUILDINGS[t.b].type : 'High')), agingDays: grpT?.agingDays || (grpT?.category === 'raw' ? 14 : 7), category: grpT?.category || 'raw', degreeKey: grpT?.degreeKey || '70', layers: [] };
             });
 
-            [...txs].sort((a, b) => new Date(a.date) - new Date(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
+            [...txs].sort((a, b) => dashParseLocalDate(a.date) - dashParseLocalDate(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
                 const t = tankStates[tx.tankId];
                 if (!t) return;
 
@@ -1811,7 +2099,7 @@
 
             const days = Array.from({ length: 8 }, (_, i) => {
                 const d = new Date(); d.setDate(d.getDate() + i);
-                return d.toISOString().split('T')[0];
+                return dashLocalDateStr(d);
             });
 
             const forecastData = {
@@ -1826,7 +2114,7 @@
                 const isRaw = t.category === 'raw' || isRawGroup(t.type);
                 const threshold = t.agingDays || (isRaw ? 14 : 7);
                 t.layers.forEach(l => {
-                    const matureDate = new Date(l.date);
+                    const matureDate = dashParseLocalDate(l.date);
                     matureDate.setDate(matureDate.getDate() + threshold);
                     const diffDays = Math.max(0, Math.ceil((matureDate - now) / (1000 * 60 * 60 * 24)));
                     const dataset = isRaw ? forecastData.high : forecastData.deg40;
@@ -1981,6 +2269,7 @@
             }
 
             renderDashCombinedTrendChart({ txs, customTanks, tankConfig, visibilityList, compatStates });
+            renderDashDispatchedAgingTable(txs, customTanks);
 
             document.getElementById('lastTime').innerText = now.toLocaleTimeString('th-TH');
             updateQCAlertBadges();
@@ -2087,26 +2376,26 @@
 
             if (filterType === 'day') {
                 const dateVal = document.getElementById('flowDateFilter').value;
-                filteredTxs = txs.filter(t => t.date && String(t.date).trim().startsWith(dateVal));
+                filteredTxs = txs.filter(t => t.date && dashNormDate(t.date).startsWith(dateVal));
             } else if (filterType === 'week') {
                 const weekVal = document.getElementById('flowWeekFilter').value;
-                filteredTxs = txs.filter(t => t.date && getISOWeekString(new Date(t.date)) === weekVal);
+                filteredTxs = txs.filter(t => t.date && getISOWeekString(dashParseLocalDate(t.date)) === weekVal);
             } else if (filterType === 'month') {
                 const monthVal = document.getElementById('flowMonthFilter').value;
-                filteredTxs = txs.filter(t => t.date && String(t.date).trim().startsWith(monthVal));
+                filteredTxs = txs.filter(t => t.date && dashNormDate(t.date).startsWith(monthVal));
             } else if (filterType === 'quarter') {
                 const qVal = parseInt(document.getElementById('flowQSelect').value);
                 const yearVal = parseInt(document.getElementById('flowYearSelect').value);
                 filteredTxs = txs.filter(t => {
                     if (!t.date) return false;
-                    const d = new Date(t.date);
+                    const d = dashParseLocalDate(t.date);
                     return d.getFullYear() === yearVal && (Math.floor(d.getMonth() / 3) + 1) === qVal;
                 });
             } else if (filterType === 'fiscal_year') {
                 const fyVal = parseInt(document.getElementById('flowFiscalYearInput').value);
                 filteredTxs = txs.filter(t => {
                     if (!t.date) return false;
-                    const d = new Date(t.date);
+                    const d = dashParseLocalDate(t.date);
                     const txFY = d.getFullYear() + (d.getMonth() >= 9 ? 1 : 0);
                     return txFY === fyVal;
                 });
@@ -2453,7 +2742,7 @@
                 data: {
                     labels: ['Degree', 'pH', 'Acid', 'Aldehyde', 'Fusel', 'Turbidity'],
                     datasets: [
-                        { label: 'Avg 70° Profile', data: [avg70.deg, avg70.ph * 10, avg70.acid * 10, avg70.ald, avg70.fus, avg70.tur], backgroundColor: 'rgba(16, 185, 129, 0.25)', borderColor: '#10b981', borderWidth: 2 },
+                        { label: 'Avg 70° Profile', data: [avg70.deg, avg70.ph * 10, avg70.acid, avg70.ald, avg70.fus, avg70.tur], backgroundColor: 'rgba(16, 185, 129, 0.25)', borderColor: '#10b981', borderWidth: 2 },
                         { label: 'Golden Standard (70°)', data: golden70, fill: false, borderColor: 'rgba(148, 163, 184, 0.6)', borderDash: [5, 5] }
                     ]
                 }, options: commonOptions
@@ -2479,7 +2768,7 @@
                 data: {
                     labels: ['Degree', 'pH', 'Acid', 'Aldehyde', 'Fusel', 'Turbidity'],
                     datasets: [
-                        { label: `Avg ${selectedDegree}° Profile`, data: [avgSelected.deg, avgSelected.ph * 10, avgSelected.acid * 10, avgSelected.ald, avgSelected.fus, avgSelected.tur], backgroundColor: hexRgba(selColor, 0.25), borderColor: selColor, borderWidth: 2 },
+                        { label: `Avg ${selectedDegree}° Profile`, data: [avgSelected.deg, avgSelected.ph * 10, avgSelected.acid, avgSelected.ald, avgSelected.fus, avgSelected.tur], backgroundColor: hexRgba(selColor, 0.25), borderColor: selColor, borderWidth: 2 },
                         { label: `Golden Standard (${selectedDegree}°)`, data: goldenSelected, fill: false, borderColor: 'rgba(148, 163, 184, 0.6)', borderDash: [5, 5] }
                     ]
                 }, options: commonOptions
@@ -2495,7 +2784,7 @@
             Object.values(states).forEach(t => {
                 if (isBlendingTank(t.id)) return;
                 t.layers.forEach(l => {
-                    const days = Math.max(0, Math.floor((now - new Date(l.date)) / (1000 * 60 * 60 * 24)));
+                    const days = Math.max(0, Math.floor((now - dashParseLocalDate(l.date)) / (1000 * 60 * 60 * 24)));
                     if (bldgs[t.b]) {
                         bldgs[t.b].totalDays += days;
                         bldgs[t.b].count += 1;
@@ -2682,7 +2971,7 @@
                 if (tanksInZone.length === 0) return;
 
                 let allLayers = [];
-                tanksInZone.forEach(tank => tank.layers.forEach(l => allLayers.push({ tankId: tank.id, type: tank.type, agingDays: tank.agingDays, batch: l.batch, vol: l.vol, days: Math.max(0, Math.floor((now - new Date(l.date)) / (1000 * 60 * 60 * 24))) })));
+                tanksInZone.forEach(tank => tank.layers.forEach(l => allLayers.push({ tankId: tank.id, type: tank.type, agingDays: tank.agingDays, batch: l.batch, vol: l.vol, days: Math.max(0, Math.floor((now - dashParseLocalDate(l.date)) / (1000 * 60 * 60 * 24))) })));
 
                 if (sortMethod === 'daysDesc') allLayers.sort((a, b) => b.days - a.days);
                 else if (sortMethod === 'daysAsc') allLayers.sort((a, b) => a.days - b.days);
@@ -2850,9 +3139,9 @@ Batch: ${l.batch || '-'}
         function isValidRealQCNumeric(val) {
             if (val === null || val === undefined) return false;
             const s = String(val).trim();
-            if (s === '' || s === '-' || s === 'null' || s === 'undefined' || s === '0' || s === '0.0' || s === '0.00') return false;
-            const num = parseFloat(val);
-            return !isNaN(num) && num > 0;
+            if (s === '' || s === '-' || s === 'null' || s === 'undefined') return false;
+            const num = parseFloat(s);
+            return Number.isFinite(num) && num >= 0;
         }
 
         function hasAnyRealQCData(qcData) {
@@ -2883,7 +3172,9 @@ Batch: ${l.batch || '-'}
                     const bc = new BroadcastChannel('blending_stock_sync');
                     bc.postMessage({
                         type: 'QC_LIMITS_UPDATED',
-                        factoryId: window.StockMSAuth?.getActiveFactoryId?.() || null
+                        factoryId: window.StockMSAuth?.getActiveFactoryId?.() || null,
+                        senderId: window.StockMSAuth?.getTabId?.() || null,
+                        envMode: window.StockMSAuth?.getEnvMode?.() || null
                     });
                     bc.close();
                 }
@@ -3354,8 +3645,9 @@ Batch: ${l.batch || '-'}
                 }
 
                 // Check sourceLayers:
-                // NEVER extract for BLEND_IN / BLEND (raw materials consumed into receiving tank)
-                if (Array.isArray(tx.sourceLayers) && tx.type !== 'BLEND_IN' && tx.type !== 'BLEND') {
+                // NEVER extract for BLEND_IN / BLEND / TRANSFER_IN / TRANSFER (internal transfer / raw consumption)
+                const txTypeUp = String(tx.type || '').toUpperCase();
+                if (Array.isArray(tx.sourceLayers) && txTypeUp !== 'BLEND_IN' && txTypeUp !== 'BLEND' && txTypeUp !== 'TRANSFER_IN' && txTypeUp !== 'TRANSFER') {
                     tx.sourceLayers.forEach((sl, idx) => {
                         if (sl.qcData && hasAnyRealQCData(sl.qcData)) {
                             const slInfo = resolveTankInfo(tx, sl, txs);
@@ -3364,10 +3656,8 @@ Batch: ${l.batch || '-'}
                             const slKey = `srclayer-${tx.id || ''}-${idx}-${sl.batch || ''}`;
                             if (!seenKeys.has(slKey)) {
                                 seenKeys.add(slKey);
-                                const rawSrcDate = sl.date || tx.date || new Date().toISOString();
-                                const normSrcDate = (window.normalizeDateBE && /^\d{4}-\d{2}-\d{2}/.test(String(rawSrcDate)))
-                                    ? (window.normalizeDateBE(String(rawSrcDate).slice(0, 10)) + String(rawSrcDate).slice(10))
-                                    : String(rawSrcDate);
+                                const rawSrcDate = sl.date || tx.date || dashLocalDateStr(new Date());
+                                const normSrcDate = dashNormDate(rawSrcDate);
                                 extracted.push({
                                     id: slKey,
                                     date: normSrcDate,
@@ -3387,7 +3677,7 @@ Batch: ${l.batch || '-'}
             });
 
             // Sort descending by date (strictly real data only) with secondary sort by id
-            extracted.sort((a, b) => new Date(b.date) - new Date(a.date) || ((Number(b.id) || 0) - (Number(a.id) || 0)));
+            extracted.sort((a, b) => dashParseLocalDate(b.date) - dashParseLocalDate(a.date) || ((Number(b.id) || 0) - (Number(a.id) || 0)));
             allExtractedQCRecords = extracted;
             return extracted;
         }
@@ -3415,13 +3705,13 @@ Batch: ${l.batch || '-'}
             if (sumBadge) {
                 if (records.length === 0) {
                     sumBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30 flex items-center gap-1';
-                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> <span>ไม่มีข้อมูลผลตรวจ QC</span>`;
+                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> <span id="qcSummaryIssueCount">ไม่มีข้อมูลค้างในระบบ (0 รายการ)</span>`;
                 } else if (count === 0) {
                     sumBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1';
-                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> <span>คุณภาพอยู่ในเกณฑ์มาตรฐานทั้งหมด</span>`;
+                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> <span id="qcSummaryIssueCount">ตรวจทั้งหมด ${records.length.toLocaleString()} รายการ - คุณภาพผ่านเกณฑ์ 100%</span>`;
                 } else {
                     sumBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 flex items-center gap-1';
-                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> <span>พบรายการหลุดมาตรฐาน ${count.toLocaleString()} รายการ</span>`;
+                    sumBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> <span id="qcSummaryIssueCount">พบรายการหลุดมาตรฐาน ${count.toLocaleString()} รายการ (จาก ${records.length.toLocaleString()} รายการ)</span>`;
                 }
             }
 
@@ -3433,7 +3723,7 @@ Batch: ${l.batch || '-'}
             const picker = document.getElementById('qcMonthPicker');
             if (val === 'month') {
                 picker.classList.remove('hidden');
-                if (!picker.value) picker.value = new Date().toISOString().slice(0, 7);
+                if (!picker.value) picker.value = dashLocalDateStr(new Date()).slice(0, 7);
             } else {
                 picker.classList.add('hidden');
             }
@@ -3469,15 +3759,15 @@ Batch: ${l.batch || '-'}
 
                 // Period
                 if (periodVal === 'month') {
-                    if (monthVal && !r.date.startsWith(monthVal)) return false;
+                    if (monthVal && !dashNormDate(r.date).startsWith(monthVal)) return false;
                 } else if (periodVal === 'last30') {
-                    const d = new Date(r.date);
+                    const d = dashParseLocalDate(r.date);
                     if ((now - d) / (1000 * 60 * 60 * 24) > 30) return false;
                 } else if (periodVal === 'last90') {
-                    const d = new Date(r.date);
+                    const d = dashParseLocalDate(r.date);
                     if ((now - d) / (1000 * 60 * 60 * 24) > 90) return false;
                 } else if (periodVal === 'currentYear') {
-                    const d = new Date(r.date);
+                    const d = dashParseLocalDate(r.date);
                     if (d.getFullYear() !== now.getFullYear()) return false;
                 }
 
@@ -3854,7 +4144,7 @@ Batch: ${l.batch || '-'}
             const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
 
             // Sort chronologically for time-series trend line with secondary sort by id
-            const timeSeries = [...records].sort((a, b) => new Date(a.date) - new Date(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0)));
+            const timeSeries = [...records].sort((a, b) => dashParseLocalDate(a.date) - dashParseLocalDate(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0)));
 
             // Filter strictly for records with real, entered numeric lab data for activeParam
             const validPoints = timeSeries.filter(r => r.qcData && isValidRealQCNumeric(r.qcData[activeParam]));
@@ -3898,7 +4188,7 @@ Batch: ${l.batch || '-'}
             if (subEl) subEl.innerHTML = `มาตรฐานควบคุม: ${std.min !== null ? `LSL Min ≥ <b>${std.min}</b>` : ''} ${std.max !== null ? `| USL Max ≤ <b>${std.max}</b> ${std.unit}` : ''} | ค่าเป้าหมาย: <b>${std.target}</b> ${std.unit}`;
 
             const labels = validPoints.map(r => {
-                const d = new Date(r.date);
+                const d = dashParseLocalDate(r.date);
                 return `${d.getDate()}/${d.getMonth()+1} (${r.batch})`;
             });
 
@@ -3995,7 +4285,7 @@ Batch: ${l.batch || '-'}
                             borderRadius: 4,
                             padding: { top: 1, bottom: 1, left: 3, right: 3 },
                             font: { family: 'Sarabun', size: 8.5, weight: 'bold' },
-                            formatter: (v) => (v !== null && v !== undefined && !isNaN(v)) ? Number(v).toFixed(2).replace(/\.?0+$/, '') : ''
+                            formatter: (v) => (v !== null && v !== undefined && !isNaN(v)) ? Number(v).toFixed(4).replace(/\.?0+$/, '') : ''
                         },
                         tooltip: {
                             backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
@@ -4119,6 +4409,7 @@ Batch: ${l.batch || '-'}
             const aldFails = issuesOnly.filter(r => r.eval.failures.some(f => f.param === 'aldehyde'));
             const fuselFails = issuesOnly.filter(r => r.eval.failures.some(f => f.param === 'fusel'));
             const degFails = issuesOnly.filter(r => r.eval.failures.some(f => f.param === 'degree'));
+            const phFails = issuesOnly.filter(r => r.eval.failures.some(f => f.param === 'ph'));
 
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s || ''));
             let html = '';
@@ -4151,6 +4442,14 @@ Batch: ${l.batch || '-'}
                 html += `
                     <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-800 dark:text-indigo-300">
                         <strong><i class="fas fa-balance-scale text-indigo-500 mr-1"></i> การปรับแก้ดีกรี (Degree Balancing):</strong> พบดีกรีเบี่ยงเบน ${degFails.length} รายการ สามารถใช้สูตรการเติมนวดน้ำ Demineral (น้ำ Demin) หรือหัวสุรา 70° เพื่อปรับให้เข้าเกณฑ์มาตรฐาน
+                    </div>
+                `;
+            }
+
+            if (phFails.length > 0) {
+                html += `
+                    <div class="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/20 text-teal-800 dark:text-teal-300">
+                        <strong><i class="fas fa-tint text-teal-500 mr-1"></i> เฝ้าระวังค่า pH (pH Balance):</strong> พบค่า pH หลุดเกณฑ์ ${phFails.length} รายการ (ล่าสุด Batch ${esc(phFails[0].batch)} ถัง ${esc(phFails[0].tankId)}) แนะนำตรวจสอบคุณภาพน้ำ Demineral และเบลนด์เฉลี่ยกับถังที่ pH กึ่งกลาง ~4.50
                     </div>
                 `;
             }
@@ -4290,8 +4589,9 @@ Batch: ${l.batch || '-'}
             } catch(e) {}
             const modal = document.getElementById('qcAnomalyModal');
             if (modal) {
+                const wasHidden = modal.classList.contains('hidden');
                 modal.classList.remove('hidden');
-                document.body.style.overflow = 'hidden';
+                if (wasHidden) lockDashBodyScroll();
                 try { updateQCPowerUserUI(); } catch(e) { console.error('updateQCPowerUserUI error:', e); }
                 try { updateQCDemoUI(); } catch(e) { console.error('updateQCDemoUI error:', e); }
                 try { filterQCRecords(); } catch(e) { console.error('filterQCRecords error:', e); }
@@ -4306,9 +4606,9 @@ Batch: ${l.batch || '-'}
                 if (typeof SoundFX !== 'undefined' && SoundFX.playClick) SoundFX.playClick();
             } catch(e) {}
             const modal = document.getElementById('qcAnomalyModal');
-            if (modal) {
+            if (modal && !modal.classList.contains('hidden')) {
                 modal.classList.add('hidden');
-                document.body.style.overflow = 'auto';
+                unlockDashBodyScroll();
             }
         }
 
@@ -4464,14 +4764,19 @@ Batch: ${l.batch || '-'}
             const modal = document.getElementById('customQcParamModal');
             if (!modal) return;
             const dateEl = document.getElementById('customQcReadingDate');
-            if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().split('T')[0];
+            if (dateEl && !dateEl.value) dateEl.value = dashLocalDateStr(new Date());
             updateModalReadingParamOptions();
             renderCustomQcReadingsList();
+            if (modal.classList.contains('hidden')) lockDashBodyScroll();
             modal.classList.remove('hidden');
         }
 
         function closeCustomQcParamModal() {
-            document.getElementById('customQcParamModal')?.classList.add('hidden');
+            const modal = document.getElementById('customQcParamModal');
+            if (modal && !modal.classList.contains('hidden')) {
+                modal.classList.add('hidden');
+                unlockDashBodyScroll();
+            }
         }
 
         function addCustomQcParameter() {
@@ -4635,8 +4940,8 @@ Batch: ${l.batch || '-'}
                 const end = new Date();
                 const start = new Date();
                 start.setDate(end.getDate() - daysBack);
-                if (s) s.value = start.toISOString().split('T')[0];
-                if (e) e.value = end.toISOString().split('T')[0];
+                if (s) s.value = dashLocalDateStr(start);
+                if (e) e.value = dashLocalDateStr(end);
             }
             renderCustomQcCompareChart();
         }
@@ -4719,6 +5024,7 @@ Batch: ${l.batch || '-'}
             const labels = Array.from(allDatesSet).sort();
             const datasets = [];
             const summaryHtml = [];
+            let addedNormTarget = false;
             const isMultiParam = paramKeys.length > 1;
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s || ''));
 
@@ -4764,7 +5070,8 @@ Batch: ${l.batch || '-'}
 
                     if (showStd && labels.length > 0 && targetVal !== null && targetVal !== undefined) {
                         const refLineVal = (normalizePct && targetVal > 0) ? 100 : targetVal;
-                        if (!normalizePct || pIdx === 0) {
+                        if (!normalizePct || !addedNormTarget) {
+                            if (normalizePct) addedNormTarget = true;
                             datasets.push({
                                 label: normalizePct ? `Target (100%)` : `Target ${deg}°${isMultiParam ? ' • ' + pDef.label : ''} (${targetVal})`,
                                 data: labels.map(() => refLineVal),
@@ -4830,7 +5137,7 @@ Batch: ${l.batch || '-'}
                             borderRadius: 4,
                             padding: { top: 1, bottom: 1, left: 3, right: 3 },
                             font: { family: 'Sarabun', size: 8.5, weight: 'bold' },
-                            formatter: (v) => (v !== null && v !== undefined && !isNaN(v)) ? (normalizePct ? `${Number(v).toFixed(1)}%` : Number(v).toFixed(2).replace(/\.?0+$/, '')) : ''
+                            formatter: (v) => (v !== null && v !== undefined && !isNaN(v)) ? (normalizePct ? `${Number(v).toFixed(1)}%` : Number(v).toFixed(4).replace(/\.?0+$/, '')) : ''
                         }
                     },
                     scales: {
@@ -4850,6 +5157,10 @@ Batch: ${l.batch || '-'}
         // Global exports for inline HTML onclick & external calls
         window.openQCAnomalyModal = openQCAnomalyModal;
         window.closeQCAnomalyModal = closeQCAnomalyModal;
+        window.openDashVizExpand = openDashVizExpand;
+        window.closeDashVizExpand = closeDashVizExpand;
+        window.renderDashDispatchedAgingTable = renderDashDispatchedAgingTable;
+        window.renderDashCombinedTrendChart = renderDashCombinedTrendChart;
         window.switchQCTab = switchQCTab;
         window.handleQCUrlRouting = handleQCUrlRouting;
         window.toggleQcCompDegree = toggleQcCompDegree;
@@ -4865,6 +5176,17 @@ Batch: ${l.batch || '-'}
         window.setQcCompPresetRange = setQcCompPresetRange;
         window.renderCustomQcCompareChart = renderCustomQcCompareChart;
 
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const exp = document.getElementById('dashVizExpandModal');
+                if (exp && !exp.classList.contains('hidden')) { closeDashVizExpand(); return; }
+                const cqm = document.getElementById('customQcParamModal');
+                if (cqm && !cqm.classList.contains('hidden')) { closeCustomQcParamModal(); return; }
+                const qcm = document.getElementById('qcAnomalyModal');
+                if (qcm && !qcm.classList.contains('hidden')) { closeQCAnomalyModal(); }
+            }
+        });
+
         window.onload = function() {
             initTheme();
             updateAllData();
@@ -4875,23 +5197,41 @@ Batch: ${l.batch || '-'}
         window.addEventListener('hashchange', handleQCUrlRouting);
 
         // Real-time Cross-tab Sync (Multi-Tenant Isolated)
+        let _dashSyncRefreshTimer = null;
+        function scheduleDashSyncRefresh() {
+            clearTimeout(_dashSyncRefreshTimer);
+            _dashSyncRefreshTimer = setTimeout(() => {
+                updateAllData();
+                updateQCAlertBadges();
+            }, 80);
+        }
+
         if (typeof BroadcastChannel !== 'undefined') {
             const syncChannel = new BroadcastChannel('blending_stock_sync');
+            const myTabId = window.StockMSAuth?.getTabId?.() || null;
+            const myEnvMode = window.StockMSAuth?.getEnvMode?.() || null;
             syncChannel.onmessage = (event) => {
+                const msg = event.data;
+                if (!msg) return;
+                if (msg.senderId && myTabId && msg.senderId === myTabId) return;
+                if (msg.envMode && myEnvMode && msg.envMode !== myEnvMode) return;
                 const activeId = window.StockMSAuth?.getActiveFactoryId?.();
-                if (event.data && event.data.factoryId && activeId && event.data.factoryId !== activeId) return;
-                if (event.data && (event.data.type === 'DATA_UPDATED' || event.data.type === 'QC_LIMITS_UPDATED')) {
-                    updateAllData();
-                    updateQCAlertBadges();
+                if (msg.factoryId && activeId && msg.factoryId !== activeId) return;
+                if (msg.type === 'DATA_UPDATED' || msg.type === 'QC_LIMITS_UPDATED') {
+                    scheduleDashSyncRefresh();
                 }
             };
         }
 
+        const DASH_SYNC_KEYS = ['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'custom_buildings', 'custom_degree_groups', 'global_settings', 'tank_config', 'planning_data', 'filter_paper_data'];
         window.addEventListener('storage', (e) => {
             if (!window.StockMSAuth?.getSession?.()) return;
-            if (['liquor_transactions', 'custom_qc_limits', 'custom_tanks', 'custom_buildings', 'custom_degree_groups', 'global_settings', 'tank_config', 'planning_data', 'filter_paper_data'].includes(e.key)) {
-                updateAllData();
-                updateQCAlertBadges();
+            const key = String(e.key || '');
+            const activeId = window.StockMSAuth?.getActiveFactoryId?.();
+            if (activeId && key.includes('::') && !key.startsWith(`${activeId}::`)) return;
+            const baseKey = key.includes('::') ? key.split('::').pop() : key;
+            if (DASH_SYNC_KEYS.includes(baseKey)) {
+                scheduleDashSyncRefresh();
             }
         });
     </script>

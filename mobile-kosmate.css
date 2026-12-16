@@ -1128,6 +1128,12 @@ body.kosmate-force-mobile .kosmate-bottom-nav {
 }
 
 .thaibev-gold-text {
+    background: linear-gradient(90deg, #92400e 0%, #b45309 55%, #78350f 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.dark .thaibev-gold-text {
     background: linear-gradient(90deg, #fde68a 0%, #f59e0b 55%, #fef3c7 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -1232,9 +1238,18 @@ body.kosmate-force-mobile .kosmate-bottom-nav {
     border-top: 1px solid rgba(226, 232, 240, 0.95) !important;
 }
 
+.dark .kosmate-bottom-nav {
+    background: rgba(15, 23, 42, 0.94) !important;
+    border-top: 1px solid rgba(51, 65, 85, 0.9) !important;
+}
+
 .kosmate-nav-item.active {
     color: #0f172a !important;
     font-weight: 800;
+}
+
+.dark .kosmate-nav-item.active {
+    color: #f8fafc !important;
 }
 
 .kosmate-fab-btn {
@@ -1375,8 +1390,15 @@ body.kosmate-force-mobile .kosmate-bottom-nav {
 #qcAnomalyModal,
 #customQcParamModal,
 #filterPaperModal,
-#buildingDegreeManagerModal {
+#buildingDegreeManagerModal,
+#vizExpandModal,
+#dispatchedAgingModal,
+#fe-viz-expand-modal {
     z-index: 8600;
+}
+
+#dashVizExpandModal {
+    z-index: 10050;
 }
 
 /* Guarantee SweetAlert2 dialogs & secondary overlays ALWAYS render above any active modal */
@@ -1470,5 +1492,36 @@ body.stockms-immersive-fs {
     #adminUserManagerModal .stockms-modal-card {
         padding: 0.85rem !important;
         border-radius: 20px;
+    }
+}
+
+@media print {
+    #kosmateMobileShell,
+    .kosmate-bottom-nav,
+    .kosmate-fab-btn,
+    .kosmate-backdrop,
+    #authLoginOverlay {
+        display: none !important;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        overflow: visible !important;
+        height: auto !important;
+        padding-bottom: 0 !important;
+    }
+
+    body > main {
+        display: block !important;
+        overflow: visible !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .overflow-x-auto,
+    .stockms-compare-table-scroll {
+        overflow: visible !important;
     }
 }
