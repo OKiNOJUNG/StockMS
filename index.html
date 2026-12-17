@@ -2675,13 +2675,81 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             }
         }
 
+        function getChecklistCapSumForGroup(degKey) {
+            const groups = getDegreeGroups();
+            const grp = groups.find(g => String(g.degreeKey) === String(degKey));
+            if (!grp) return 0;
+            let sum = 0;
+            document.querySelectorAll(`input[data-cap-check-deg="${CSS.escape(String(degKey))}"]`).forEach(cb => {
+                if (!cb.checked || cb.disabled) return;
+                sum += Number(cb.getAttribute('data-cap-val')) || 0;
+            });
+            return sum;
+        }
+
+        function refreshCapChecklistSummaryUI(degKey) {
+            const cbs = Array.from(document.querySelectorAll(`input[data-cap-check-deg="${CSS.escape(String(degKey))}"]`));
+            const activeCbs = cbs.filter(cb => !cb.disabled);
+            const checkedCbs = activeCbs.filter(cb => cb.checked);
+            const sum = checkedCbs.reduce((acc, cb) => acc + (Number(cb.getAttribute('data-cap-val')) || 0), 0);
+            const sumEl = document.querySelector(`[data-cap-sum-deg="${CSS.escape(String(degKey))}"]`);
+            if (sumEl) {
+                sumEl.innerHTML = `เลือก <b>${checkedCbs.length}/${activeCbs.length}</b> ถัง · ความจุรวม <b>${sum.toLocaleString()} L</b>`;
+            }
+            const gsInp = document.querySelector(`input[data-gs-deg="${CSS.escape(String(degKey))}"]`);
+            if (gsInp && document.getElementById('msUseCapChecklist')?.checked) {
+                gsInp.value = sum;
+            }
+        }
+
+        function toggleCapChecklistGroup(degKey, mode) {
+            const cbs = document.querySelectorAll(`input[data-cap-check-deg="${CSS.escape(String(degKey))}"]`);
+            cbs.forEach(cb => {
+                if (cb.disabled) return;
+                if (mode === 'all') cb.checked = true;
+                else if (mode === 'none') cb.checked = false;
+                else if (mode === 'default') {
+                    const tid = cb.getAttribute('data-cap-tank-id') || '';
+                    cb.checked = !isBlendingTank(tid) && cb.getAttribute('data-cap-autobuf') !== '1';
+                }
+            });
+            const masterToggle = document.getElementById('msUseCapChecklist');
+            if (masterToggle) masterToggle.checked = true;
+            refreshCapChecklistSummaryUI(degKey);
+        }
+
+        function onCapChecklistTankChange(degKey) {
+            const masterToggle = document.getElementById('msUseCapChecklist');
+            if (masterToggle) masterToggle.checked = true;
+            refreshCapChecklistSummaryUI(degKey);
+        }
+
         function saveGlobalSettings() {
             if (!globalSettings || typeof globalSettings !== 'object') globalSettings = {};
             if (!globalSettings.capByDegree || typeof globalSettings.capByDegree !== 'object') globalSettings.capByDegree = {};
+            const useChecklistEl = document.getElementById('msUseCapChecklist');
+            const useChecklist = useChecklistEl ? Boolean(useChecklistEl.checked) : Boolean(globalSettings.useCapacityChecklist);
+            globalSettings.useCapacityChecklist = useChecklist;
+
+            // Persist per-tank capacity inclusion checklist into tankConfig (syncs across index.html, dashboard.html & Frontend.html)
+            const checkInputs = document.querySelectorAll('input[data-cap-tank-id]');
+            if (checkInputs.length > 0) {
+                checkInputs.forEach(cb => {
+                    const tid = cb.getAttribute('data-cap-tank-id');
+                    if (!tid) return;
+                    if (!tankConfig[tid] || typeof tankConfig[tid] !== 'object') {
+                        tankConfig[tid] = { status: 'normal', note: '' };
+                    }
+                    if (!cb.disabled) {
+                        tankConfig[tid].includeInCap = Boolean(cb.checked);
+                    }
+                });
+            }
+
             document.querySelectorAll('input[data-gs-deg]').forEach(inp => {
                 const deg = String(inp.getAttribute('data-gs-deg') || '').trim();
                 if (!deg) return;
-                const val = parseFloat(inp.value) || 0;
+                const val = useChecklist ? 0 : (parseFloat(inp.value) || 0);
                 globalSettings.capByDegree[deg] = val;
                 if (deg === '70') globalSettings.cap70 = val;
                 else if (deg === '40') globalSettings.cap40 = val;
@@ -2690,12 +2758,13 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 else if (deg === '28') globalSettings.cap28 = val;
             });
             saveData();
+            recalculateState();
             updateDashboard();
             const dailyModal = document.getElementById('dailyReportModal');
             if (dailyModal && !dailyModal.classList.contains('hidden') && typeof loadDailyReportData === 'function') {
                 loadDailyReportData();
             }
-            Swal.fire('บันทึกสำเร็จ', 'อัปเดตความจุรวมเรียบร้อยแล้ว', 'success');
+            Swal.fire('บันทึกสำเร็จ', useChecklist ? 'อัปเดต Check List ความจุรวมทั้ง 2 ระบบเรียบร้อยแล้ว' : 'อัปเดตความจุรวมเรียบร้อยแล้ว', 'success');
         }
 
         function exportData() {
@@ -2952,13 +3021,23 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             const title = document.getElementById('msSelectedTankTitle');
 
             if(!msSelectedTank) {
-                title.innerText = "ตั้งค่าความจุรวมของระบบ (Global Settings)";
+                title.innerText = "ตั้งค่าความจุรวมของระบบ & เลือกถังคำนวณความจุ (Global Settings)";
                 actions.classList.remove('hidden');
-                actions.innerHTML = `<button onclick="saveGlobalSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded text-xs font-bold shadow-sm transition"><i class="fas fa-save mr-1"></i> บันทึกความจุ</button>`;
+                actions.innerHTML = `<button onclick="saveGlobalSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded text-xs font-bold shadow-sm transition"><i class="fas fa-save mr-1"></i> บันทึกความจุ & รายการถัง</button>`;
                 const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
                 const groups = getDegreeGroups();
+                const useChecklistNow = window.StockMSDegreeGroups?.hasExplicitCapacityChecklist
+                    ? window.StockMSDegreeGroups.hasExplicitCapacityChecklist(TANK_DEFINITIONS, tankConfig, globalSettings)
+                    : Boolean(globalSettings?.useCapacityChecklist);
+                const isTankChecked = (t) => window.StockMSDegreeGroups?.isTankIncludedInCapacity
+                    ? window.StockMSDegreeGroups.isTankIncludedInCapacity(t, tankConfig, globalSettings)
+                    : (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair' && !isBlendingTank(t.id) && tankConfig[t.id]?.includeInCap !== false);
+
                 const capInputsHtml = groups.map(grp => {
                     const deg = grp.degreeKey;
+                    const liveCap = window.StockMSDegreeGroups?.getGroupCapacity
+                        ? window.StockMSDegreeGroups.getGroupCapacity(grp, globalSettings, TANK_DEFINITIONS, tankConfig, BUILDINGS, groups)
+                        : 0;
                     const explicitCap = (globalSettings?.capByDegree && globalSettings.capByDegree[deg] !== undefined)
                         ? Number(globalSettings.capByDegree[deg])
                         : (deg === '70' ? Number(globalSettings?.cap70 || 0)
@@ -2972,18 +3051,106 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                                 <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(grp.color || '#64748b')}"></span>
                                 <span>ความจุ ${esc(grp.name)} (L)</span>
                             </label>
-                            <input type="number" data-gs-deg="${esc(deg)}" class="w-full border border-slate-300 bg-white rounded-lg p-2 text-sm font-sans tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" value="${explicitCap}">
-                            <p class="text-[10px] text-slate-400 mt-1">ใส่ 0 เพื่อคำนวณอัตโนมัติจากความจุถังในกลุ่มนี้</p>
+                            <input type="number" data-gs-deg="${esc(deg)}" class="w-full border border-slate-300 bg-white rounded-lg p-2 text-sm font-sans tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" value="${useChecklistNow ? liveCap : explicitCap}">
+                            <p class="text-[10px] text-slate-400 mt-1">ใส่ 0 หรือใช้ Check List ด้านล่างเพื่อรวมความจุตามถังที่เลือกอัตโนมัติทั้ง 2 ระบบ</p>
                         </div>
                     `;
                 }).join('');
+
+                // Group ALL tanks by their resolved degree group for the Capacity Inclusion Check List
+                const checklistSectionsHtml = groups.map(grp => {
+                    const deg = String(grp.degreeKey);
+                    const grpTanks = TANK_DEFINITIONS.filter(t => {
+                        const tg = resolveTankGroupMeta(t);
+                        return tg && (tg.id === grp.id || String(tg.degreeKey) === deg);
+                    }).sort((a, b) => a.id.localeCompare(b.id, 'th', { numeric: true }));
+                    if (grpTanks.length === 0) return '';
+                    const activeTanks = grpTanks.filter(t => {
+                        const st = tankConfig[t.id]?.status;
+                        return st !== 'bonded' && st !== 'repair';
+                    });
+                    const checkedTanks = activeTanks.filter(t => isTankChecked(t));
+                    const sumCap = checkedTanks.reduce((s, t) => s + (Number(t.cap) || 0), 0);
+                    const cHex = grp.color || '#64748b';
+                    const chipsHtml = grpTanks.map(t => {
+                        const st = tankConfig[t.id]?.status || 'normal';
+                        const isSpecial = st === 'bonded' || st === 'repair';
+                        const isBlend = isBlendingTank(t.id);
+                        const checked = !isSpecial && isTankChecked(t);
+                        const bName = BUILDINGS[t.b]?.name || t.b || '';
+                        const bShort = bName.split('(')[0].trim();
+                        const stBadge = st === 'bonded'
+                            ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-100 text-purple-800 border border-purple-200">🔒 ทัณฑ์บน</span>`
+                            : (st === 'repair'
+                                ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800 border border-rose-200">🔧 ปรับปรุง</span>`
+                                : (isBlend ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">ถังปรุง</span>` : ''));
+                        return `
+                            <label class="flex items-start gap-2 p-2 rounded-xl border text-left transition cursor-pointer ${isSpecial ? 'bg-slate-100/80 border-slate-200 opacity-70 cursor-not-allowed' : (checked ? 'bg-emerald-50/70 border-emerald-300 hover:bg-emerald-50' : 'bg-white border-slate-200 hover:bg-slate-50')}">
+                                <input type="checkbox"
+                                    class="mt-0.5 w-4 h-4 rounded accent-emerald-600 cursor-pointer shrink-0"
+                                    data-cap-tank-id="${esc(t.id)}"
+                                    data-cap-check-deg="${esc(deg)}"
+                                    data-cap-val="${Number(t.cap) || 0}"
+                                    data-cap-autobuf="${t.isAutoBottlingBuffer ? '1' : '0'}"
+                                    ${checked ? 'checked' : ''}
+                                    ${isSpecial ? 'disabled' : ''}
+                                    onchange="onCapChecklistTankChange('${esc(deg)}')">
+                                <div class="min-w-0 flex-1 leading-tight">
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <span class="text-xs font-extrabold text-slate-800">${esc(t.id)}</span>
+                                        ${stBadge}
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 truncate">${esc(bShort)} · <b class="tabular-nums text-slate-700">${(Number(t.cap) || 0).toLocaleString()} L</b></div>
+                                </div>
+                            </label>
+                        `;
+                    }).join('');
+
+                    return `
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 sm:p-4 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="w-3 h-3 rounded-full shrink-0" style="background:${esc(cHex)}"></span>
+                                    <span class="text-xs sm:text-sm font-extrabold text-slate-800">${esc(grp.name)}</span>
+                                    <span data-cap-sum-deg="${esc(deg)}" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 tabular-nums">
+                                        เลือก <b>${checkedTanks.length}/${activeTanks.length}</b> ถัง · ความจุรวม <b>${sumCap.toLocaleString()} L</b>
+                                    </span>
+                                </div>
+                                <div class="flex flex-wrap gap-1">
+                                    <button type="button" onclick="toggleCapChecklistGroup('${esc(deg)}', 'all')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200">เลือกทั้งหมด</button>
+                                    <button type="button" onclick="toggleCapChecklistGroup('${esc(deg)}', 'none')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">ไม่เลือก</button>
+                                    <button type="button" onclick="toggleCapChecklistGroup('${esc(deg)}', 'default')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">ค่าเริ่มต้น</button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">${chipsHtml}</div>
+                        </div>
+                    `;
+                }).join('');
+
                 editor.innerHTML = `
-                    <div class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-sm max-w-3xl mx-auto mt-4">
-                        <div class="flex flex-wrap justify-between items-center gap-2 mb-4 border-b pb-2">
-                            <h4 class="text-base sm:text-lg font-bold text-slate-700"><i class="fas fa-sliders-h text-indigo-500 mr-2"></i> กำหนดความจุรวม (Total Cap.) สำหรับแต่ละดีกรี</h4>
+                    <div class="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-sm max-w-4xl mx-auto mt-2 space-y-5">
+                        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+                            <div>
+                                <h4 class="text-base sm:text-lg font-bold text-slate-800"><i class="fas fa-tasks text-emerald-600 mr-2"></i> Check List เลือกถังที่นำไปรวมความจุใช้งาน (เชื่อมโยงทั้ง 2 ระบบ)</h4>
+                                <p class="text-[11px] text-slate-500 mt-0.5">ติ๊กเลือกถังที่ต้องการนับรวมเข้าความจุรวมของแต่ละประเภทสุรา มีผลทุกการ์ดและกราฟ Visualize ทั้ง index.html, dashboard.html และ Frontend.html (ถังปรับปรุง/ทัณฑ์บนจะถูกหักออกอัตโนมัติ)</p>
+                            </div>
                             <button type="button" onclick="manageBuildings('degrees')" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"><i class="fas fa-tags mr-1"></i> จัดการกลุ่มดีกรี</button>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">${capInputsHtml}</div>
+
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                            <input type="checkbox" id="msUseCapChecklist" class="w-4 h-4 rounded accent-emerald-600 cursor-pointer shrink-0" ${useChecklistNow ? 'checked' : ''}>
+                            <div class="text-xs text-emerald-950">
+                                <b>ใช้ Check List ด้านล่างเป็นฐานคำนวณความจุรวมอัตโนมัติ (แนะนำ)</b>
+                                <div class="text-[11px] text-emerald-800/80">เมื่อเปิดใช้งาน ระบบจะรวมความจุเฉพาะถังที่ติ๊กเลือกในแต่ละประเภทสุรา และซิงค์ตัวเลข % ความจุให้ตรงกันทั้ง 2 ระบบ</div>
+                            </div>
+                        </label>
+
+                        <div class="space-y-3.5">${checklistSectionsHtml}</div>
+
+                        <div class="pt-3 border-t border-slate-200">
+                            <h5 class="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2.5"><i class="fas fa-sliders-h text-indigo-500 mr-1.5"></i> กำหนดความจุรวมแบบกรอกเอง (กรณีไม่ใช้ Check List)</h5>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">${capInputsHtml}</div>
+                        </div>
                     </div>
                 `;
                 return;
@@ -5885,13 +6052,19 @@ function loadDailyReportData() {
             let total40Cap = 0;
             let excludedHighCap = 0;
             let excluded40Cap = 0;
+            const useCapChecklistRpt = window.StockMSDegreeGroups?.hasExplicitCapacityChecklist
+                ? window.StockMSDegreeGroups.hasExplicitCapacityChecklist(TANK_DEFINITIONS, tankConfig, globalSettings)
+                : false;
             TANK_DEFINITIONS.forEach(t => {
-                if (isBlendingTank(t.id)) return;
                 const grpT = resolveTankGroupMeta(t);
-                const st = tankConfig[t.id]?.status;
-                if (st === 'bonded' || st === 'repair') {
-                    if (grpT?.category === 'raw') excludedHighCap += (t.cap || 0);
-                    else excluded40Cap += (t.cap || 0);
+                const included = window.StockMSDegreeGroups?.isTankIncludedInCapacity
+                    ? window.StockMSDegreeGroups.isTankIncludedInCapacity(t, tankConfig, globalSettings)
+                    : (!isBlendingTank(t.id) && tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair');
+                if (!included) {
+                    if (!isBlendingTank(t.id) && !t.isAutoBottlingBuffer) {
+                        if (grpT?.category === 'raw') excludedHighCap += (t.cap || 0);
+                        else excluded40Cap += (t.cap || 0);
+                    }
                     return;
                 }
                 if (grpT?.category === 'raw') totalHighCap += (t.cap || 0);
@@ -5899,8 +6072,8 @@ function loadDailyReportData() {
             });
             const rawGroups = groups.filter(g => g.category === 'raw');
             const finGroups = groups.filter(g => g.category !== 'raw');
-            let dynamicCapHigh = (globalSettings.cap70 && globalSettings.cap70 > 0) ? Math.max(0, globalSettings.cap70 - excludedHighCap) : totalHighCap;
-            let dynamicCap40 = (globalSettings.cap40 && globalSettings.cap40 > 0) ? Math.max(0, globalSettings.cap40 - excluded40Cap) : total40Cap;
+            let dynamicCapHigh = useCapChecklistRpt ? totalHighCap : ((globalSettings.cap70 && globalSettings.cap70 > 0) ? Math.max(0, globalSettings.cap70 - excludedHighCap) : totalHighCap);
+            let dynamicCap40 = useCapChecklistRpt ? total40Cap : ((globalSettings.cap40 && globalSettings.cap40 > 0) ? Math.max(0, globalSettings.cap40 - excluded40Cap) : total40Cap);
             if (finGroups.length === 0) dynamicCap40 = total40Cap;
 
             const visibleGroups = visibilityList.filter(e => e.isVisible);
@@ -6223,7 +6396,7 @@ function renderInfographicLayout(targetDate) {
             
             // คัดกรองโดยเช็กประเภทเจาะจงของถังก่อน (t.type) ไม่รวมถังปรุงสุรา 1/2 และถังทัณฑ์บน/ปรับปรุงในความจุใช้งาน
             let tanks = TANK_DEFINITIONS.filter(t => {
-                if (isBlendingTank(t.id)) return false;
+                if (isBlendingTank(t.id) && tankConfig[t.id]?.includeInCap !== true) return false;
                 if (tankConfig[t.id]?.status === 'bonded') return false;
                 const grpT = resolveTankGroupMeta(t);
                 if (typeFilter === '70') {
@@ -6242,7 +6415,10 @@ function renderInfographicLayout(targetDate) {
                 const bal = getTankVolumeAtDate(t.id, targetDate);
                 const pct = t.cap > 0 ? Math.min(100, (bal / t.cap) * 100) : 0;
                 totalBal += bal;
-                if (tankConfig[t.id]?.status !== 'repair') totalCap += t.cap;
+                const capIncluded = window.StockMSDegreeGroups?.isTankIncludedInCapacity
+                    ? window.StockMSDegreeGroups.isTankIncludedInCapacity(t, tankConfig, globalSettings)
+                    : (tankConfig[t.id]?.status !== 'repair' && tankConfig[t.id]?.status !== 'bonded');
+                if (capIncluded) totalCap += t.cap;
 
                 const is70 = typeFilter === '70';
                 const el = document.createElement('div');

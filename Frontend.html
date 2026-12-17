@@ -2444,6 +2444,8 @@
         batchCount: 0,
         startBatchNo: 1,
         lastTankGaugeTe: 1000,
+        total70UsedLiters: null,
+        total70UsedManual: false,
         calcMode: 'formula',
         volInputUnit: 'L',
         manualAvg70: 17040,
@@ -2452,6 +2454,9 @@
         customVol40_2: null,
         customVol70_2: null,
         rate2BatchIndices: null,
+        customRates: null,
+        batchRateMap: null,
+        receiveDoc521: '',
         totalMatDoc: '',
         totalMatDocManual: false,
         tankMatDocs: {},
@@ -2464,6 +2469,13 @@
         blendingIds: [],
         ...bl
       };
+      if (d.distillation && Array.isArray(d.distillation.targetTanks)) {
+        d.distillation.targetTanks = d.distillation.targetTanks.map((dt) => ({
+          tankId: dt?.tankId || getDefaultAgingTankId(),
+          amount: Number(dt?.amount) || 0,
+          booking521: String(dt?.booking521 || '')
+        }));
+      }
       if (!Array.isArray(d.blending.sourceTanks70)) d.blending.sourceTanks70 = [];
       if (!Array.isArray(d.blending.receivingTanks40)) d.blending.receivingTanks40 = [];
       if (!Array.isArray(d.blending.blendingVessels)) d.blending.blendingVessels = [];
@@ -2731,6 +2743,55 @@
       applyTankConfigsToMaster();
     }
 
+    const _feDirtyState = {
+      dirty: false,
+      metaDirty: false,
+      dirtyDateKey: null,
+      lastChangeAt: 0,
+      lastSavedAt: 0,
+      lastActivityOpts: {}
+    };
+    let _feAutoSaveIntervalId = null;
+
+    function markFrontendDirty(dateKey, opts = {}) {
+      _feDirtyState.dirty = true;
+      _feDirtyState.lastChangeAt = Date.now();
+      if (opts.metaOnly) {
+        _feDirtyState.metaDirty = true;
+      } else {
+        _feDirtyState.dirtyDateKey = dateKey || appState.activeDate;
+      }
+      _feDirtyState.lastActivityOpts = opts || {};
+    }
+
+    function ensureFrontendAutoSaveLoop() {
+      if (_feAutoSaveIntervalId) return;
+      _feAutoSaveIntervalId = setInterval(() => {
+        if (_feIsHydrating || !window.StockMSAuth?.getSession?.()) return;
+        const activePayload = window.StockMSStorage?.readActivePayload?.();
+        const needsOfflineRetry = Boolean(activePayload && activePayload._dirtyOffline);
+        if (!_feDirtyState.dirty && !_feSyncCommitTimer && !needsOfflineRetry) return;
+        if (_feSyncCommitTimer) {
+          clearTimeout(_feSyncCommitTimer);
+          _feSyncCommitTimer = null;
+        }
+        if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
+          flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey, {
+            ..._feDirtyState.lastActivityOpts,
+            actionLabel: _feDirtyState.lastActivityOpts?.actionLabel || `บันทึกอัตโนมัติทุก 1 นาที (${appState.days[_feDirtyState.dirtyDateKey]?.displayDate || _feDirtyState.dirtyDateKey})`
+          }).catch(() => { });
+        } else if (_feDirtyState.metaDirty) {
+          flushFrontendMetaOnlyNow({
+            ..._feDirtyState.lastActivityOpts,
+            actionLabel: _feDirtyState.lastActivityOpts?.actionLabel || 'บันทึกอัตโนมัติทุก 1 นาที (ข้อมูลหน้างาน)'
+          }).catch(() => { });
+        } else if (needsOfflineRetry && typeof window.StockMSStorage?.syncNow === 'function') {
+          window.StockMSStorage.syncNow().catch(() => { });
+        }
+      }, 60000);
+    }
+    ensureFrontendAutoSaveLoop();
+
     async function flushFrontendDayCommitNow(explicitDateKey, activityOpts = {}) {
       if (_feIsHydrating) return false;
       if (!window.StockMSBridge || !window.StockMSStorage || !window.StockMSAuth?.getSession?.()) return false;
@@ -2759,7 +2820,7 @@
       appState._dayOpeningByDate = nextHydrated.dayOpeningByDate;
       appState._finalIndexBalances = nextHydrated.finalIndexBalances;
       _feAgingCacheKey = null;
-      await window.StockMSStorage.commitActivePayload(res.payload, {
+      const ok = await window.StockMSStorage.commitActivePayload(res.payload, {
         sourceApp: 'Frontend',
         action: activityOpts.action || 'FRONTEND_DAY_SAVE',
         category: activityOpts.category || 'tx',
@@ -2767,15 +2828,32 @@
         summaryText: activityOpts.summaryText || `วันที่ ${day.displayDate || dateKey} • ปรุง ${fmtNum(recon.blendingPlan?.total40 || 0)} L · จ่ายบรรจุ ${fmtNum(recon.summary113?.colH || 0)} L · รับกลั่น ${fmtNum(recon.distTotal || 0)} L`,
         forceAudit: Boolean(activityOpts.forceAudit)
       });
-      return true;
+      if (ok) {
+        _feDirtyState.dirty = false;
+        _feDirtyState.metaDirty = false;
+        _feDirtyState.dirtyDateKey = null;
+        _feDirtyState.lastSavedAt = Date.now();
+      }
+      return ok;
     }
 
-    window.addEventListener('pagehide', () => {
+    const flushFrontendOnLeave = () => {
+      if (_feIsHydrating || !window.StockMSAuth?.getSession?.()) return;
       if (_feSyncCommitTimer) {
         clearTimeout(_feSyncCommitTimer);
         _feSyncCommitTimer = null;
-        flushFrontendDayCommitNow(appState.activeDate);
+        flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey || appState.activeDate).catch(() => { });
+      } else if (_feDirtyState.dirty) {
+        if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
+          flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey).catch(() => { });
+        } else if (_feDirtyState.metaDirty) {
+          flushFrontendMetaOnlyNow().catch(() => { });
+        }
       }
+    };
+    window.addEventListener('pagehide', flushFrontendOnLeave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushFrontendOnLeave();
     });
 
     async function flushFrontendMetaOnlyNow(activityOpts = {}) {
@@ -2784,25 +2862,31 @@
       const basePayload = window.StockMSStorage.readActivePayload();
       if (!basePayload) return false;
       const nextPayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(basePayload, appState);
-      await window.StockMSStorage.commitActivePayload(nextPayload, {
+      const ok = await window.StockMSStorage.commitActivePayload(nextPayload, {
         sourceApp: 'Frontend',
         action: activityOpts.action || 'FRONTEND_META_UPDATE',
         category: activityOpts.category || 'settings',
         actionLabel: activityOpts.actionLabel || 'แก้ไขข้อมูล/ตั้งค่าหน้างาน',
         summaryText: activityOpts.summaryText || ''
       });
-      return true;
+      if (ok) {
+        _feDirtyState.metaDirty = false;
+        if (!_feDirtyState.dirtyDateKey) _feDirtyState.dirty = false;
+        _feDirtyState.lastSavedAt = Date.now();
+      }
+      return ok;
     }
 
     function saveAppState(opts = {}) {
       if (_feIsHydrating) return;
       applyTankConfigsToMaster();
       if (!window.StockMSAuth?.getSession?.()) return;
+      const dateKey = opts.dateKey || appState.activeDate;
+      markFrontendDirty(dateKey, opts);
       if (opts.metaOnly) {
         flushFrontendMetaOnlyNow(opts);
         return;
       }
-      const dateKey = opts.dateKey || appState.activeDate;
       if (opts.immediate) {
         clearTimeout(_feSyncCommitTimer);
         _feSyncCommitTimer = null;
@@ -2813,7 +2897,7 @@
       _feSyncCommitTimer = setTimeout(() => {
         _feSyncCommitTimer = null;
         flushFrontendDayCommitNow(dateKey, opts);
-      }, 650);
+      }, 900);
     }
 
     async function refreshFrontendFactoryControls() {
@@ -2935,6 +3019,106 @@
     // =========================================================================
     function getSortedDates() {
       return Object.keys(appState.days).sort();
+    }
+
+    // =========================================================================
+    // 5A. 10-DIGIT SAP DOCUMENT VALIDATOR (311 / 521 / 261) — SOFT ALERT, EMPTY ALLOWED
+    // =========================================================================
+    function validateSapDoc10(rawVal) {
+      const s = String(rawVal ?? '').trim();
+      if (!s) return { valid: true, empty: true, msg: '' };
+      const tokens = s.split(/[,;\s]+/).filter(Boolean);
+      const bad = tokens.filter((tk) => !/^\d{10}$/.test(tk));
+      if (bad.length === 0) return { valid: true, empty: false, msg: '' };
+      const firstBad = bad[0];
+      const digitsOnly = firstBad.replace(/\D/g, '');
+      const reason = /\D/.test(firstBad)
+        ? `ต้องเป็นตัวเลข 10 หลักเท่านั้น (พบอักขระที่ไม่ใช่ตัวเลข)`
+        : (digitsOnly.length < 10
+          ? `เลขเอกสารต้อง 10 หลัก (กรอกแล้ว ${digitsOnly.length} หลัก · ขาด ${10 - digitsOnly.length})`
+          : `เลขเอกสารต้อง 10 หลัก (กรอกเกิน ${digitsOnly.length} หลัก · เกิน ${digitsOnly.length - 10})`);
+      return { valid: false, empty: false, badTokens: bad, msg: reason };
+    }
+
+    function getSapDoc10InputCls(rawVal) {
+      const r = validateSapDoc10(rawVal);
+      if (r.empty) return '';
+      return r.valid ? '!border-emerald-400' : '!border-rose-500 !bg-rose-50/70 !text-rose-900 ring-1 ring-rose-400/60';
+    }
+
+    function renderSapDoc10HintHtml(fk, rawVal) {
+      const r = validateSapDoc10(rawVal);
+      return `<div data-sap-warn="${escHtml(fk)}" class="${r.valid ? 'hidden ' : ''}text-[10px] font-bold text-rose-700 mt-0.5 leading-tight">⚠️ ${escHtml(r.msg)}</div>`;
+    }
+
+    function applySapDoc10Visual(el, val, showAlertToast = false, labelName = 'เลขที่เอกสาร SAP') {
+      const r = validateSapDoc10(val);
+      if (el) {
+        el.classList.toggle('!border-rose-500', !r.valid);
+        el.classList.toggle('!bg-rose-50/70', !r.valid);
+        el.classList.toggle('!text-rose-900', !r.valid);
+        el.classList.toggle('ring-1', !r.valid);
+        el.classList.toggle('ring-rose-400/60', !r.valid);
+        el.classList.toggle('!border-emerald-400', r.valid && !r.empty);
+        const fk = el.getAttribute('data-fk');
+        if (fk) {
+          const escFk = (window.CSS && CSS.escape) ? CSS.escape(fk) : fk;
+          const warnEl = document.querySelector(`[data-sap-warn="${escFk}"]`);
+          if (warnEl) {
+            warnEl.classList.toggle('hidden', r.valid);
+            warnEl.textContent = r.valid ? '' : `⚠️ ${r.msg}`;
+          }
+        }
+      }
+      if (!r.valid && showAlertToast) {
+        showToast(`${labelName} ไม่ครบ 10 หลัก`, `${r.msg} (หากยังไม่มีเลขในระบบสามารถเว้นว่างแล้วบันทึกได้)`, 'warning');
+      }
+      return r;
+    }
+
+    function collectInvalidSapDocsForDay(day) {
+      if (!day) return [];
+      const issues = [];
+      const check = (label, val) => {
+        const r = validateSapDoc10(val);
+        if (!r.valid) issues.push(`${label}: ${r.msg}`);
+      };
+      (day.dispatchesToBottling || []).forEach((dp, i) => {
+        check(`ข้อ 1 แถว ${i + 1} ใบโอน (311) 1`, dp.sapOrder1);
+        check(`ข้อ 1 แถว ${i + 1} ใบโอน (311) 2`, dp.sapOrder2);
+      });
+      check('ข้อ 2 ถังรอบรรจุ 1 (SAP)', day.bottling?.prep1?.sapOrder);
+      check('ข้อ 2 ถังรอบรรจุ 2 (SAP)', day.bottling?.prep2?.sapOrder);
+      const bl = day.blending || {};
+      const nB = parseInt(bl.batchCount, 10) || 0;
+      for (let i = 0; i < nB; i++) {
+        check(`ข้อ 3.7 ถังที่ ${i + 1} ใบโอน (311)`, bl.sapOrders?.[i]);
+        check(`ข้อ 3.7 ถังที่ ${i + 1} ใบตัด (261)`, bl.matDocOrders?.[i]);
+      }
+      check('ข้อ 3.8 ใบรับน้ำสุรา (521)', bl.receiveDoc521);
+      (day.distillation?.targetTanks || []).forEach((dt, i) => {
+        check(`ข้อ 4.1 ถัง ${dt.tankId || (i + 1)} ใบจอง (521)`, dt.booking521);
+      });
+      (day.transfers70 || []).forEach((tr, i) => {
+        check(`ข้อ 4.2 รายการที่ ${i + 1} ใบโอน (311)`, tr.sapOrder);
+      });
+      (day.transfers40 || []).forEach((tr, i) => {
+        check(`ข้อ 4.3 รายการที่ ${i + 1} ใบโอน (311)`, tr.sapOrder);
+      });
+      return issues;
+    }
+
+    const BLEND_RATE_PALETTE = [
+      { bg: 'bg-[#DCF5EB]', text: 'text-[#134E39]', border: 'border-[#1F8A65]/55', cardBorder: 'border-[#1F8A65]/45', hover: 'hover:bg-[#C6EDD9]' },
+      { bg: 'bg-[#FFE3F2]', text: 'text-[#9D115D]', border: 'border-[#FF3EA5]/60', cardBorder: 'border-[#FF3EA5]/60', hover: 'hover:bg-[#FFD0EB]' },
+      { bg: 'bg-indigo-100', text: 'text-indigo-900', border: 'border-indigo-400', cardBorder: 'border-indigo-300', hover: 'hover:bg-indigo-200' },
+      { bg: 'bg-amber-100', text: 'text-amber-900', border: 'border-amber-400', cardBorder: 'border-amber-300', hover: 'hover:bg-amber-200' },
+      { bg: 'bg-cyan-100', text: 'text-cyan-900', border: 'border-cyan-400', cardBorder: 'border-cyan-300', hover: 'hover:bg-cyan-200' },
+      { bg: 'bg-purple-100', text: 'text-purple-900', border: 'border-purple-400', cardBorder: 'border-purple-300', hover: 'hover:bg-purple-200' }
+    ];
+
+    function getBlendRateColor(rateIdx) {
+      return BLEND_RATE_PALETTE[Math.max(0, rateIdx) % BLEND_RATE_PALETTE.length];
     }
 
     function findNearestExactBlendingPair(rawVol40) {
@@ -3087,8 +3271,10 @@
           const matVal = (bl.matDocOrders && bl.matDocOrders[bi]) || '';
           return {
             index: bi,
+            dailySeq: bi + 1,
             batchNo,
             rateGroup: 1,
+            rateIndex: 0,
             vessel,
             pairNo,
             isPairEnd,
@@ -3098,7 +3284,7 @@
             vol40: slot.vol40,
             sapOrder: sapVal,
             matDoc: matVal,
-            blendingId: (bl.blendingIds && bl.blendingIds[bi]) || (sapVal ? sapVal.slice(-5) : (slot.batchCode || `#${batchNo}`)),
+            blendingId: `ถังที่ ${bi + 1}`,
             allocations: [{ tankId: slot.tankId, amount: slot.vol40, isOverflow: false }]
           };
         });
@@ -3110,19 +3296,26 @@
         const agingTankSummaries = recvDetails.map((rd) => ({
           tankId: rd.tankId, tankShort: rd.tankId.split('/')[0],
           batchCount: perTankBatchCounts[rd.tankId] || 1, total40: tankFlow[rd.tankId]?.receiveBlend || 0,
-          matDoc: (bl.tankMatDocs && bl.tankMatDocs[rd.tankId]) || ''
+          matDoc: ''
         }));
+        const exRates = [{
+          index: 0, rateNo: 1, vol70: avg70, vol40: avg40,
+          batchIndices: batches.map((_, i) => i), batchNos: batches.map((b) => b.batchNo), count: effN
+        }];
         return {
           N: effN, startBatchNo: startNo, batches, total70: ex.total70, total40: ex.total40,
           recvDetails, tankFlow, source70Out: { ...ex.source70Out },
           sumEarlierNeed: 0, baseLast: lastTank ? lastTank.baseAfterOut : 0,
           lastBaseTe: lastTank ? lastTank.baseAfterOut / 20 : 1000,
           gaugeTe: Number((exactEndingLast / 20).toFixed(2)), estimatedGaugeTe: Number((exactEndingLast / 20).toFixed(2)),
-          isGaugeAuto: false, learnedAvg40, approxNetLast: lastTank ? tankFlow[lastTank.tankId].netReceive : 0,
+          isGaugeAuto: false, isTotal70Auto: false,
+          estimatedTotal70Liters: ex.total70, activeTotal70InputLiters: ex.total70,
+          learnedAvg40, approxNetLast: lastTank ? tankFlow[lastTank.tankId].netReceive : 0,
           approxTotal40: ex.total40, avg40Raw: avg40,
           autoVol40: avg40, autoVol70: avg70, autoVol40_1: avg40, autoVol70_1: avg70, autoVol40_2: avg40, autoVol70_2: avg70,
           autoDiff: 0, activeVol40: avg40, activeVol70: avg70,
           activeVol40_1: avg40, activeVol70_1: avg70, activeVol40_2: avg40, activeVol70_2: avg70,
+          rates: exRates, isMultiRate: false,
           rate1BatchIndices: batches.map((_, i) => i), rate2BatchIndices: [],
           rate1BatchNos: batches.map((b) => b.batchNo), rate2BatchNos: [],
           count1: effN, count2: 0, autoCount1: effN, autoCount2: 0, isDualRate: false, isManualOverride: true,
@@ -3130,7 +3323,8 @@
           countBase: effN, countHigh: 0,
           exactNetLast: lastTank ? tankFlow[lastTank.tankId].netReceive : 0,
           exactEndingLast, exactEndingLastTe: exactEndingLast / 20, teDiff: 0,
-          agingTankSummaries, totalMatDoc: bl.totalMatDoc || '', isFromIndexLedger: true
+          agingTankSummaries, receiveDoc521: String(bl.receiveDoc521 || '').trim(),
+          totalMatDoc: String(bl.receiveDoc521 || bl.totalMatDoc || '').trim(), isFromIndexLedger: true
         };
       }
 
@@ -3139,16 +3333,19 @@
           N: 0, startBatchNo: startNo, batches: [], total70: 0, total40: 0, recvDetails: [], tankFlow: {}, source70Out: {},
           sumEarlierNeed: 0, baseLast: 0, lastBaseTe: 1000,
           gaugeTe: Number(bl.lastTankGaugeTe) || 0, estimatedGaugeTe: Number(bl.lastTankGaugeTe) || 1000,
-          isGaugeAuto: false, learnedAvg40,
+          isGaugeAuto: false, isTotal70Auto: true, estimatedTotal70Liters: 0, activeTotal70InputLiters: Number(bl.total70UsedLiters) || 0,
+          learnedAvg40,
           approxNetLast: 0, approxTotal40: 0, avg40Raw: 0,
           autoVol40: 0, autoVol70: 0, autoVol40_1: 0, autoVol70_1: 0, autoVol40_2: 0, autoVol70_2: 0,
           autoDiff: 0, activeVol40: 0, activeVol70: 0,
           activeVol40_1: 0, activeVol70_1: 0, activeVol40_2: 0, activeVol70_2: 0,
+          rates: [{ index: 0, rateNo: 1, vol70: 0, vol40: 0, batchIndices: [], batchNos: [], count: 0 }],
+          isMultiRate: false,
           rate1BatchIndices: [], rate2BatchIndices: [], rate1BatchNos: [], rate2BatchNos: [],
           count1: 0, count2: 0, autoCount1: 0, autoCount2: 0, isDualRate: false, isManualOverride: false,
           base70Step: 0, base40Step: 0, high70Step: 0, high40Step: 0,
           countBase: 0, countHigh: 0, exactNetLast: 0, exactEndingLast: 0, exactEndingLastTe: 0, teDiff: 0,
-          agingTankSummaries: [], totalMatDoc: bl.totalMatDoc || ''
+          agingTankSummaries: [], receiveDoc521: String(bl.receiveDoc521 || '').trim(), totalMatDoc: String(bl.receiveDoc521 || bl.totalMatDoc || '').trim()
         };
       }
 
@@ -3212,7 +3409,19 @@
 
       const degRatio = getBlendingDegreeRatio(bl.targetDegree || '40', 70);
       const isStandard40 = Math.abs(degRatio - (40 / 70)) < 1e-6;
-      if (recvDetails.length > 0) {
+      const rawTotal70In = bl.total70UsedLiters;
+      const isTotal70Manual = bl.total70UsedManual === true && rawTotal70In !== null && rawTotal70In !== undefined && rawTotal70In !== '' && Number.isFinite(Number(rawTotal70In));
+      const estimatedTotal70Liters = recvDetails.length > 0 && isGaugeManual
+        ? Number((Math.max(0, sumEarlierNeed + Math.max(0, (gaugeTe - lastBaseTe) * 20)) * degRatio).toFixed(2))
+        : Number((N * Math.round((learnedAvg40 || 29900) * degRatio)).toFixed(2));
+      const isTotal70Auto = !isTotal70Manual;
+
+      if (isTotal70Manual) {
+        const used70 = Math.max(0, Number(rawTotal70In));
+        approxTotal40 = degRatio > 0 ? Number((used70 / degRatio).toFixed(4)) : 0;
+        approxNetLast = Math.max(0, approxTotal40 - sumEarlierNeed);
+        avg40Raw = approxTotal40 / N;
+      } else if (recvDetails.length > 0) {
         approxNetLast = Math.max(0, (gaugeTe - lastBaseTe) * 20);
         approxTotal40 = Math.max(0, sumEarlierNeed + approxNetLast);
         avg40Raw = approxTotal40 / N;
@@ -3262,7 +3471,9 @@
       const hasCustom70_2 = bl.customVol70_2 !== null && bl.customVol70_2 !== undefined && bl.customVol70_2 !== '' && Number.isFinite(Number(bl.customVol70_2));
       const hasLegacyManual70 = !hasCustom40 && !hasCustom70 && bl.calcMode === 'manual' && Number(bl.manualAvg70) > 0;
       const hasCustomAssign = Array.isArray(bl.rate2BatchIndices);
-      const isManualOverride = hasCustom40 || hasCustom70 || hasCustom40_2 || hasCustom70_2 || hasLegacyManual70 || hasCustomAssign;
+      const hasCustomRatesArr = Array.isArray(bl.customRates) && bl.customRates.length > 0;
+      const hasCustomBatchMap = Array.isArray(bl.batchRateMap);
+      const isManualOverride = hasCustomRatesArr || hasCustomBatchMap || hasCustom40 || hasCustom70 || hasCustom40_2 || hasCustom70_2 || hasLegacyManual70 || hasCustomAssign;
 
       let activeVol40_1 = autoVol40_1;
       let activeVol70_1 = autoVol70_1;
@@ -3297,15 +3508,54 @@
         ? [...new Set(bl.rate2BatchIndices.map((i) => parseInt(i, 10)).filter((i) => Number.isInteger(i) && i >= 0 && i < N))].sort((a, b) => a - b)
         : (hasLegacyManual70 ? [] : [...autoRate2Indices]);
       const rate2Set = new Set(rate2BatchIndices);
-      const rate1BatchIndices = [];
-      for (let i = 0; i < N; i++) {
-        if (!rate2Set.has(i)) rate1BatchIndices.push(i);
+
+      // Build unified Multi-Rate list (supports 1, 2, 3, 4+ blending rates seamlessly)
+      let rates = [];
+      if (hasCustomRatesArr) {
+        rates = bl.customRates.map((cr, rIdx) => {
+          const v70 = Math.max(0, Number(cr?.vol70) || 0);
+          const v40 = Math.max(0, Number(cr?.vol40) || 0);
+          return { index: rIdx, rateNo: rIdx + 1, vol70: v70, vol40: v40, batchIndices: [], batchNos: [], count: 0 };
+        });
+      } else {
+        rates.push({ index: 0, rateNo: 1, vol70: activeVol70_1, vol40: activeVol40_1, batchIndices: [], batchNos: [], count: 0 });
+        if (hasCustom40_2 || hasCustom70_2 || rate2BatchIndices.length > 0 || autoRate2Indices.length > 0) {
+          rates.push({ index: 1, rateNo: 2, vol70: activeVol70_2, vol40: activeVol40_2, batchIndices: [], batchNos: [], count: 0 });
+        }
       }
-      const rate1BatchNos = rate1BatchIndices.map((i) => startNo + i);
-      const rate2BatchNos = rate2BatchIndices.map((i) => startNo + i);
-      const count1 = rate1BatchIndices.length;
-      const count2 = rate2BatchIndices.length;
-      const isDualRate = count2 > 0;
+      if (rates.length === 0) {
+        rates.push({ index: 0, rateNo: 1, vol70: autoVol70_1, vol40: autoVol40_1, batchIndices: [], batchNos: [], count: 0 });
+      }
+      const batchRateMap = Array.from({ length: N }, (_, i) => {
+        if (hasCustomBatchMap && Number.isInteger(Number(bl.batchRateMap[i]))) {
+          const idx = Math.max(0, Math.min(rates.length - 1, parseInt(bl.batchRateMap[i], 10) || 0));
+          return idx;
+        }
+        return (rate2Set.has(i) && rates.length > 1) ? 1 : 0;
+      });
+      batchRateMap.forEach((rIdx, batchIdx) => {
+        if (rates[rIdx]) {
+          rates[rIdx].batchIndices.push(batchIdx);
+          rates[rIdx].batchNos.push(startNo + batchIdx);
+          rates[rIdx].count += 1;
+        }
+      });
+
+      activeVol70_1 = rates[0].vol70;
+      activeVol40_1 = rates[0].vol40;
+      if (rates[1]) {
+        activeVol70_2 = rates[1].vol70;
+        activeVol40_2 = rates[1].vol40;
+      }
+      const rate1BatchIndices = rates[0].batchIndices;
+      const rate1BatchNos = rates[0].batchNos;
+      const effRate2Indices = rates[1] ? rates[1].batchIndices : [];
+      const rate2BatchNos = rates[1] ? rates[1].batchNos : [];
+      const count1 = rates[0].count;
+      const count2 = rates[1] ? rates[1].count : 0;
+      const usedRatesCount = rates.filter((r) => r.count > 0).length;
+      const isMultiRate = rates.length > 1;
+      const isDualRate = usedRatesCount > 1;
 
       const activeVol40 = activeVol40_1;
       const activeVol70 = activeVol70_1;
@@ -3323,12 +3573,13 @@
       });
 
       for (let i = 0; i < N; i++) {
-        const isRate2 = rate2Set.has(i);
-        const vol70 = isRate2 ? activeVol70_2 : activeVol70_1;
-        const vol40 = isRate2 ? activeVol40_2 : activeVol40_1;
+        const rIdx = batchRateMap[i] || 0;
+        const rObj = rates[rIdx] || rates[0];
+        const vol70 = rObj.vol70;
+        const vol40 = rObj.vol40;
         total70 = Number((total70 + vol70).toFixed(4));
         total40 = Number((total40 + vol40).toFixed(4));
-        const defaultVessel = (N % 2 === 1 && i === N - 1) ? 'H02' : (i % 2 === 0 ? 'H01' : 'H02');
+        const defaultVessel = (i % 2 === 0 ? 'H01' : 'H02');
         const vessel = (bl.blendingVessels && bl.blendingVessels[i]) || defaultVessel;
         const isPairSecond = (i % 2 === 1);
         const isOddLast = (N % 2 === 1) && (i === N - 1);
@@ -3344,8 +3595,10 @@
           : '';
         batches.push({
           index: i,
+          dailySeq: i + 1,
           batchNo: startNo + i,
-          rateGroup: isRate2 ? 2 : 1,
+          rateGroup: rIdx + 1,
+          rateIndex: rIdx,
           vessel,
           pairNo,
           isPairEnd,
@@ -3355,7 +3608,7 @@
           vol40,
           sapOrder: defaultSapOrder,
           matDoc: defaultMatDoc,
-          blendingId: (bl.blendingIds && bl.blendingIds[i]) || (defaultSapOrder ? defaultSapOrder.slice(-5) : `B${startNo + i}`),
+          blendingId: `ถังที่ ${i + 1}`,
           allocations: []
         });
       }
@@ -3480,38 +3733,19 @@
         }
       });
 
-      const autoTank261Map = {};
-      const all261Set = [];
-      batches.forEach((b) => {
-        const md = String(b.matDoc || '').trim();
-        if (!md) return;
-        if (!all261Set.includes(md)) all261Set.push(md);
-        (b.allocations || []).forEach((a) => {
-          if (!a || !a.tankId || !(a.amount > 0)) return;
-          if (!autoTank261Map[a.tankId]) autoTank261Map[a.tankId] = [];
-          if (!autoTank261Map[a.tankId].includes(md)) autoTank261Map[a.tankId].push(md);
-        });
-      });
-      const tankMatManual = (bl.tankMatDocsManual && typeof bl.tankMatDocsManual === 'object') ? bl.tankMatDocsManual : {};
       const agingTankSummaries = recvDetails.map((rd) => {
         const tf = tankFlow[rd.tankId];
-        const autoStr = (autoTank261Map[rd.tankId] || []).join(', ');
-        const isManual = Boolean(tankMatManual[rd.tankId]);
-        const storedStr = (bl.tankMatDocs && bl.tankMatDocs[rd.tankId] !== undefined) ? String(bl.tankMatDocs[rd.tankId] || '') : '';
-        const effectiveMatDoc = isManual ? storedStr : (autoStr || storedStr);
         return {
           tankId: rd.tankId,
           tankShort: rd.tankId.split('/')[0],
           batchCount: tf ? tf.directBatchCount : 0,
           total40: tf ? tf.receiveBlend : 0,
-          matDoc: effectiveMatDoc,
-          autoMatDoc: autoStr,
-          isManualMatDoc: isManual && Boolean(storedStr) && storedStr !== autoStr
+          matDoc: ''
         };
       });
-      const autoTotal261 = all261Set.join(', ');
-      const isTotalManual = Boolean(bl.totalMatDocManual);
-      const effectiveTotalMatDoc = isTotalManual ? String(bl.totalMatDoc || '') : (autoTotal261 || String(bl.totalMatDoc || ''));
+      const receiveDoc521 = String(bl.receiveDoc521 || '').trim();
+      const effectiveTotalMatDoc = receiveDoc521 || String(bl.totalMatDoc || '').trim();
+      const activeTotal70InputLiters = isTotal70Manual ? Math.max(0, Number(rawTotal70In)) : total70;
 
       const exactNetLast = lastTank ? tankFlow[lastTank.tankId].netReceive : 0;
       const exactEndingLast = lastTank ? tankFlow[lastTank.tankId].ending : 0;
@@ -3520,18 +3754,20 @@
 
       return {
         N, startBatchNo: startNo, batches, total70, total40, recvDetails, tankFlow, source70Out,
-        sumEarlierNeed, baseLast, lastBaseTe, gaugeTe, estimatedGaugeTe, isGaugeAuto, learnedAvg40,
-        approxNetLast, approxTotal40, avg40Raw,
+        sumEarlierNeed, baseLast, lastBaseTe, gaugeTe, estimatedGaugeTe, isGaugeAuto,
+        isTotal70Auto, estimatedTotal70Liters, activeTotal70InputLiters,
+        learnedAvg40, approxNetLast, approxTotal40, avg40Raw,
         autoVol40, autoVol70, autoVol40_1, autoVol70_1, autoVol40_2, autoVol70_2,
         autoDiff: autoPair.diff, activeVol40, activeVol70,
         activeVol40_1, activeVol70_1, activeVol40_2, activeVol70_2,
-        rate1BatchIndices, rate2BatchIndices, rate1BatchNos, rate2BatchNos,
+        rates, isMultiRate,
+        rate1BatchIndices, rate2BatchIndices: effRate2Indices, rate1BatchNos, rate2BatchNos,
         count1, count2, autoCount1: N - autoRate2Indices.length, autoCount2: autoRate2Indices.length,
         isDualRate, isManualOverride,
         base70Step, base40Step, high70Step, high40Step, countBase, countHigh,
         exactNetLast, exactEndingLast, exactEndingLastTe, teDiff,
-        agingTankSummaries, totalMatDoc: effectiveTotalMatDoc, autoTotal261,
-        isTotalMatDocManual: isTotalManual && Boolean(bl.totalMatDoc) && bl.totalMatDoc !== autoTotal261
+        agingTankSummaries, receiveDoc521, totalMatDoc: effectiveTotalMatDoc, autoTotal261: '',
+        isTotalMatDocManual: Boolean(receiveDoc521)
       };
     }
 
@@ -3577,6 +3813,7 @@
           tankRows[t.id] = {
             ...t,
             opening: Number(currentOpening[t.id]) || 0,
+            distIn: 0,
             colE: 0,
             colF: 0,
             colG: 0,
@@ -3594,15 +3831,23 @@
           };
         });
 
-        // 1) Multi-Tank Distillation receivers (D1..D4 -> Aging tanks)
+        // 1) Multi-Tank Distillation receivers (D1..D4 -> Aging tanks or Building 110)
+        // If received directly into Building 110 (อ.110), record under colE (รับ กลั่น/ปรุง) for OSP & Excel
         const dist = day.distillation || {};
         const distTotal = (Number(dist.d1) || 0) + (Number(dist.d2) || 0) + (Number(dist.d3) || 0) + (Number(dist.d4) || 0);
         const distTargets = normalizeDistillationTargets(dist);
         let distAllocatedTotal = 0;
+        let distToB110Total = 0;
         distTargets.forEach((dt) => {
           const amt = Number(dt.amount) || 0;
           if (dt.tankId && tankRows[dt.tankId] && amt > 0) {
-            tankRows[dt.tankId].colF += amt;
+            tankRows[dt.tankId].distIn = (Number(tankRows[dt.tankId].distIn) || 0) + amt;
+            if (tankRows[dt.tankId].building === 'b110') {
+              tankRows[dt.tankId].colE += amt;
+              distToB110Total += amt;
+            } else {
+              tankRows[dt.tankId].colF += amt;
+            }
             tankRows[dt.tankId].badges.push('รับกลั่น 70°');
             distAllocatedTotal += amt;
           }
@@ -3813,6 +4058,9 @@
             entry.repairCount += 1;
             entry.excludedCap += cap;
             entry.ending += vol;
+          } else if (r.includeInCap === false) {
+            entry.excludedCap += cap;
+            entry.ending += vol;
           } else {
             entry.usableTankCount += 1;
             entry.ending += vol;
@@ -3843,7 +4091,8 @@
 
         const summary70 = {
           opening: sumField(b70List, 'opening'),
-          colE: sumField(b70List, 'colE') + distTotal,
+          colE: Math.max(0, sumField(b70List, 'colE') - distToB110Total) + distTotal,
+          ospColE: sumField(b70List, 'colE') + distTotal,
           colF: sumField(b70List, 'colF'),
           colG: sumField(b70List, 'colG'),
           colH: sumField(b70List, 'colH'),
@@ -4632,22 +4881,39 @@
       if (!targetDay) return;
       const hasData = hasDayTransactions(targetDay);
       const disp = targetDay.displayDate || formatThaiBeDate(beDateKey, false);
+      const baseNow = window.StockMSStorage?.readActivePayload?.();
+      const ceTarget = window.StockMSBridge?.beToCe ? window.StockMSBridge.beToCe(beDateKey) : beDateKey;
+      const normD = window.normalizeDateBE || ((s) => String(s || '').slice(0, 10));
+      const hasInitialOnDate = Boolean((baseNow?.liquor_transactions || []).some((tx) => {
+        const txCe = window.StockMSBridge?.beToCe ? window.StockMSBridge.beToCe(normD(tx.date)) : normD(tx.date);
+        return txCe === ceTarget && String(tx.type || '').toUpperCase() === 'INITIAL_IN';
+      }));
 
       Swal.fire({
         title: `ลบวันที่ ${disp} ออกจากระบบ?`,
-        text: hasData
-          ? 'วันที่นี้มีข้อมูลรับ-จ่ายที่บันทึกไว้แล้ว หากลบ ระบบจะคำนวณยกยอดวันถัดไปใหม่ทั้งหมด'
-          : 'วันที่นี้ยังไม่มีข้อมูลรับ-จ่าย สามารถลบออกได้ทันทีโดยไม่กระทบยอดวันอื่น',
+        text: hasInitialOnDate
+          ? 'วันที่นี้มีรายการตั้งต้น (INITIAL_IN) ร่วมด้วย หากลบ ระบบจะลบรายการทั้งหมดของวันนี้และคำนวณยอดวันถัดไปใหม่ทั้งหมด'
+          : (hasData
+            ? 'วันที่นี้มีข้อมูลรับ-จ่ายที่บันทึกไว้แล้ว หากลบ ระบบจะลบและซิงค์ขึ้นฐานข้อมูลทันทีพร้อมคำนวณยกยอดใหม่'
+            : 'วันที่นี้ยังไม่มีข้อมูลรับ-จ่าย สามารถลบออกได้ทันทีโดยไม่กระทบยอดวันอื่น'),
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: 'ลบวันที่นี้',
         cancelButtonText: 'ยกเลิก',
         confirmButtonColor: '#E11D48'
-      }).then((res) => {
+      }).then(async (res) => {
         if (!res.isConfirmed) {
           if (reopenCalendar) openDateExplorerModal(calYear, calMonth);
           return;
         }
+        // Cancel any pending debounced edit so it cannot resurrect the deleted day!
+        if (_feSyncCommitTimer) {
+          clearTimeout(_feSyncCommitTimer);
+          _feSyncCommitTimer = null;
+        }
+        _feDirtyState.dirty = false;
+        _feDirtyState.dirtyDateKey = null;
+
         const idx = sortedDates.indexOf(beDateKey);
         const fallbackDate = sortedDates[idx - 1] || sortedDates[idx + 1];
         delete appState.days[beDateKey];
@@ -4655,27 +4921,47 @@
           appState.activeDate = fallbackDate;
           if (appState.traceFilter) appState.traceFilter.date = fallbackDate;
         }
+        populateDateSelectors();
+        renderCurrentView();
+
+        let cloudOk = true;
         if (window.StockMSBridge && window.StockMSStorage?.readActivePayload) {
           const basePayload = window.StockMSStorage.readActivePayload();
           if (basePayload) {
-            const nextPayload = window.StockMSBridge.commitDeleteDayToPayload(basePayload, beDateKey);
-            window.StockMSStorage.commitActivePayload(nextPayload, {
-              sourceApp: 'Frontend',
-              action: 'FRONTEND_DAY_DELETE',
-              category: 'tx',
-              actionLabel: `ลบข้อมูลรายวัน (${disp})`,
-              summaryText: `ลบรายการรับ-จ่ายทั้งหมดของวันที่ ${disp} (${beDateKey})`,
-              forceAudit: true
-            }).then(() => {
-              hydrateFromStockMSPayload(window.StockMSAuth.getActiveFactoryId(), nextPayload);
+            showToast('กำลังลบและซิงค์ฐานข้อมูล...', `กำลังอัปเดตการลบวันที่ ${disp} ขึ้น Cloud DB`, 'info');
+            const nextPayload = window.StockMSBridge.commitDeleteDayToPayload(basePayload, beDateKey, { deleteInitialIn: true });
+            try {
+              cloudOk = await window.StockMSStorage.commitActivePayload(nextPayload, {
+                sourceApp: 'Frontend',
+                action: 'FRONTEND_DAY_DELETE',
+                category: 'tx',
+                actionLabel: `ลบข้อมูลรายวัน (${disp})`,
+                summaryText: `ลบรายการรับ-จ่ายทั้งหมดของวันที่ ${disp} (${beDateKey})`,
+                forceAudit: true
+              });
+              const fId = window.StockMSAuth?.getActiveFactoryId?.();
+              if (fId) {
+                hydrateFromStockMSPayload(fId, nextPayload);
+                if (fallbackDate && appState.days[fallbackDate]) {
+                  appState.activeDate = fallbackDate;
+                  if (appState.traceFilter) appState.traceFilter.date = fallbackDate;
+                }
+              }
+              _feDirtyState.dirty = false;
+              _feDirtyState.lastSavedAt = Date.now();
               populateDateSelectors();
               renderCurrentView();
-            });
+            } catch (delErr) {
+              cloudOk = false;
+              console.warn('Delete working date cloud sync error:', delErr);
+            }
           }
         }
-        populateDateSelectors();
-        renderCurrentView();
-        showToast('ลบวันที่เรียบร้อย', `ลบข้อมูลวันที่ ${disp} และซิงค์ไปยัง Stock Control แล้ว`, 'success');
+        if (cloudOk) {
+          showToast('ลบวันที่และซิงค์ฐานข้อมูลสำเร็จ', `ลบข้อมูลวันที่ ${disp} ออกจากทั้ง 2 ระบบและ Cloud DB เรียบร้อย`, 'success');
+        } else {
+          showToast('ลบในเครื่องแล้ว (รอซิงค์ Cloud)', `ลบวันที่ ${disp} ในแคชแล้ว ระบบจะซิงค์อัตโนมัติในรอบถัดไป`, 'warning');
+        }
         if (reopenCalendar) openDateExplorerModal(calYear, calMonth);
       });
     }
@@ -4709,6 +4995,8 @@
           startBatchNoManual: false,
           lastTankGaugeTe: 1000,
           lastTankGaugeTeManual: false,
+          total70UsedLiters: null,
+          total70UsedManual: false,
           calcMode: 'formula',
           volInputUnit: 'L',
           targetDegree: '40',
@@ -4718,6 +5006,9 @@
           customVol40_2: null,
           customVol70_2: null,
           rate2BatchIndices: null,
+          customRates: null,
+          batchRateMap: null,
+          receiveDoc521: '',
           totalMatDoc: '',
           tankMatDocs: {},
           sourceTanks70: [],
@@ -5197,37 +5488,86 @@
       }
     };
 
-    async function exportSystemBackupJson() {
-      if (window.StockMSBackup && typeof window.StockMSBackup.exportUnifiedBackup === 'function') {
-        if (_feSyncCommitTimer) {
-          clearTimeout(_feSyncCommitTimer);
-          _feSyncCommitTimer = null;
-          await flushFrontendDayCommitNow(appState.activeDate).catch(() => { });
-        } else {
-          await flushFrontendMetaOnlyNow().catch(() => { });
+    function exportSystemBackupJson() {
+      try {
+        const legacyWrapper = buildSystemBackupPayload();
+        const legacyState = legacyWrapper?.data?.state || {};
+        if (window.StockMSBackup && typeof window.StockMSBackup.exportUnifiedBackup === 'function') {
+          // Build merged dual-system payload SYNCHRONOUSLY inside user click gesture so browser NEVER blocks download!
+          let livePayload = window.StockMSStorage?.readActivePayload?.() || null;
+          if (livePayload && window.StockMSBridge && factoryProfile) {
+            const curDay = appState.days[appState.activeDate];
+            if (curDay) {
+              try {
+                const recon = computeDayReconciliation(appState.activeDate);
+                if (recon) {
+                  const committed = window.StockMSBridge.commitFrontendDayToPayload(
+                    livePayload,
+                    appState.activeDate,
+                    curDay,
+                    recon.blendingPlan,
+                    recon.distTargets,
+                    appState,
+                    factoryProfile
+                  );
+                  if (committed?.payload) livePayload = committed.payload;
+                }
+              } catch (mergeErr) {
+                livePayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(livePayload, appState);
+              }
+            } else {
+              livePayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(livePayload, appState);
+            }
+          }
+          const fullFeMeta = {
+            ...(livePayload?.planning_data?.frontendMeta || {}),
+            version: 1,
+            activeDate: appState.activeDate,
+            days: legacyState.days || {},
+            tankConfigs: legacyState.tankConfigs || {},
+            holdTanks: legacyState.holdTanks || {},
+            tankLotHistory: legacyState.tankLotHistory || {},
+            molassesSuppliers: legacyState.molassesSuppliers || null,
+            pctLiquorConfig: legacyState.pctLiquorConfig || null
+          };
+          const res = window.StockMSBackup.exportUnifiedBackup({
+            sourceApp: 'Frontend.html',
+            explicitPayload: livePayload,
+            frontendMeta: fullFeMeta,
+            frontendState: { activeDate: appState.activeDate },
+            legacyState
+          });
+          if (res) {
+            showToast('Backup ครบทั้ง 2 ระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${res.fileName} (รวมข้อมูล Stock Control + Frontend ครบทุกวัน)`, 'success');
+            // Background cloud sync after download has already started
+            if (_feSyncCommitTimer) {
+              clearTimeout(_feSyncCommitTimer);
+              _feSyncCommitTimer = null;
+              flushFrontendDayCommitNow(appState.activeDate).catch(() => { });
+            }
+            return;
+          }
         }
-        const res = window.StockMSBackup.exportUnifiedBackup({
-          sourceApp: 'Frontend.html',
-          frontendState: { activeDate: appState.activeDate }
-        });
-        if (res) {
-          showToast('Backup ครบทั้ง 2 ระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${res.fileName} (รวมข้อมูล index.html + Frontend.html)`, 'success');
-        }
-        return;
+        // Fallback direct download (still includes full legacyState)
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+        const blob = new Blob([JSON.stringify(legacyWrapper, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `StockMS_FullBackup_${appState.activeDate}_${stamp}.json`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          try { document.body.removeChild(a); } catch (e) { }
+          try { URL.revokeObjectURL(url); } catch (e) { }
+        }, 10000);
+        showToast('Backup ข้อมูลระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${a.download} แล้ว`, 'success');
+      } catch (err) {
+        console.error('Export backup error:', err);
+        showToast('ไม่สามารถสร้างไฟล์ Backup ได้', err?.message || 'กรุณาลองใหม่อีกครั้ง', 'error');
       }
-      const now = new Date();
-      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-      const payload = buildSystemBackupPayload();
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `SS_LiquorStock_Backup_${appState.activeDate}_${stamp}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Backup ข้อมูลระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${a.download} แล้ว`, 'success');
     }
 
     function triggerSystemImportJson() {
@@ -5395,9 +5735,10 @@
       const colorSpec = getSpiritColorSpec(selectedType, deg);
 
       const matchingTanks = MASTER_TANKS.filter((t) => t.spiritType === selectedType);
+      const capMatchingTanks = matchingTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair' && t.includeInCap !== false);
       const tankCount = matchingTanks.length;
-      const heelTankCount = matchingTanks.filter((t) => t.building !== 'b113').length;
-      const upperVol = matchingTanks.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
+      const heelTankCount = capMatchingTanks.filter((t) => t.building !== 'b113').length;
+      const upperVol = capMatchingTanks.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const lowerVol = heelTankCount * 20000;
 
       const allDateKeys = factoryProfile
@@ -6176,9 +6517,10 @@
         return s.startsWith('ถังปรุงสุรา') || s.startsWith('ถังปรุง') || s.includes('ปรุงสุรา');
       };
       const storageTanks = tanks.filter((t) => !isBlendVessel(t.id));
+      const isIncludedCapTank = (t) => t.status !== 'bonded' && t.status !== 'repair' && t.includeInCap !== false;
       const bStats = BUILDINGS.map((b) => {
         const list = storageTanks.filter((t) => t.building === b.id);
-        const usableList = list.filter((t) => t.status !== 'bonded' && t.status !== 'repair');
+        const usableList = list.filter(isIncludedCapTank);
         const totalVol = list.filter((t) => t.status !== 'bonded').reduce((s, t) => s + t.ending, 0);
         const totalCap = usableList.reduce((s, t) => s + t.workingVol, 0);
         const pct = totalCap > 0 ? (totalVol / totalCap) * 100 : 0;
@@ -6192,11 +6534,12 @@
         .join(', ') || '-';
       const bondedTanks = storageTanks.filter((t) => t.status === 'bonded');
       const repairTanks = storageTanks.filter((t) => t.status === 'repair');
+      const uncheckedCapTanks = storageTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair' && t.includeInCap === false);
       const specialTanks = [...bondedTanks, ...repairTanks];
-      const activeTanksForCap = storageTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair');
+      const activeTanksForCap = storageTanks.filter(isIncludedCapTank);
       const grandEnding = storageTanks.filter((t) => t.status !== 'bonded').reduce((s, t) => s + (Number(t.ending) || 0), 0);
       const grandCap = activeTanksForCap.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
-      const excludedSpecialCap = specialTanks.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
+      const excludedSpecialCap = [...specialTanks, ...uncheckedCapTanks].reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const overallPct = grandCap > 0 ? Math.min(100, (grandEnding / grandCap) * 100) : 0;
       const grandFreeSpace = Math.max(0, grandCap - grandEnding);
       const bondedCount = bondedTanks.length;
@@ -6251,7 +6594,7 @@
                   <div class="h-full rounded-full bg-gradient-to-r from-[#54D9AB] via-[#1F8A65] to-[#FF3EA5]" style="width:${overallPct.toFixed(2)}%"></div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#E4EFE8]/95">
-                  <span>ความจุใช้งานสุทธิ: <b class="text-white tabular-nums">${fmtNum(grandCap, 0)} L</b> (${fmtInt(activeTanksForCap.length)}/${fmtInt(storageTanks.length)} ถัง · ไม่รวมถังปรุง 1-2${excludedSpecialCap > 0 ? ` และหักปรับปรุง/ทัณฑ์บน ${fmtNum(excludedSpecialCap, 0)} L` : ''})</span>
+                  <span>ความจุใช้งานสุทธิ: <b class="text-white tabular-nums">${fmtNum(grandCap, 0)} L</b> (${fmtInt(activeTanksForCap.length)}/${fmtInt(storageTanks.length)} ถัง · ไม่รวมถังปรุง 1-2${excludedSpecialCap > 0 ? ` และหัก${uncheckedCapTanks.length > 0 ? 'ไม่นับความจุ/' : ''}ปรับปรุง/ทัณฑ์บน ${fmtNum(excludedSpecialCap, 0)} L` : ''})</span>
                   <span>ว่างรับได้: <b class="text-[#54D9AB] tabular-nums">${fmtNum(grandFreeSpace, 0)} L</b></span>
                 </div>
               </div>
@@ -6284,6 +6627,8 @@
               ${degCards.map((dg) => {
                 const dgPct = dg.workingVol > 0 ? Math.min(100, (dg.ending / dg.workingVol) * 100) : 0;
                 const spRemoved = (dg.bondedCount || 0) + (dg.repairCount || 0);
+                const totalRemoved = Math.max(spRemoved, (dg.tankCount || 0) - (dg.usableTankCount ?? dg.tankCount ?? 0));
+                const exclLabel = totalRemoved > spRemoved ? (spRemoved > 0 ? 'หักไม่นับความจุ/ปรับปรุง/ทัณฑ์บน' : 'ไม่นับความจุ') : 'หักปรับปรุง/ทัณฑ์บน';
                 return `
                   <div class="rounded-2xl bg-white/12 border border-white/20 p-3 min-w-0 space-y-1.5">
                     <div class="flex items-center justify-between gap-1.5">
@@ -6300,7 +6645,7 @@
                     <div class="text-[10.5px] text-[#E4EFE8]/85 truncate">
                       ${fmtInt(dg.usableTankCount ?? dg.tankCount)} ถังใช้งาน · ความจุ ${fmtNum(dg.workingVol, 0)} L
                     </div>
-                    ${spRemoved > 0 ? `<div class="text-[10px] font-bold text-amber-200 truncate">หักปรับปรุง/ทัณฑ์บน ${spRemoved} ถัง (-${fmtNum(dg.excludedCap || 0, 0)} L)</div>` : ''}
+                    ${totalRemoved > 0 ? `<div class="text-[10px] font-bold text-amber-200 truncate">${exclLabel} ${totalRemoved} ถัง (-${fmtNum(dg.excludedCap || 0, 0)} L)</div>` : ''}
                   </div>
                 `;
               }).join('')}
@@ -6868,21 +7213,64 @@
       `;
     }
 
+    function renderBlendingRatesGridHtml(bp, unit) {
+      const rates = Array.isArray(bp?.rates) && bp.rates.length > 0
+        ? bp.rates
+        : [{ index: 0, rateNo: 1, vol70: bp?.activeVol70_1 || 0, vol40: bp?.activeVol40_1 || 0, batchNos: bp?.rate1BatchNos || [], count: bp?.count1 || 0 }];
+      const fmtDisp = (liters) => unit === 'te' ? Number(((Number(liters) || 0) / 20).toFixed(4)) : (Number(liters) || 0);
+      return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${rates.map((r, rIdx) => {
+            const pal = getBlendRateColor(rIdx);
+            const d70 = fmtDisp(r.vol70);
+            const d40 = fmtDisp(r.vol40);
+            return `
+              <div class="p-2.5 rounded-xl bg-white/95 border ${r.count > 0 || rIdx === 0 ? pal.cardBorder + ' shadow-sm' : 'border-dashed border-slate-300'} space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] font-extrabold ${pal.text}">ค่าที่ ${rIdx + 1}${rIdx === 0 ? ' (ค่าหลัก)' : ''}</span>
+                    ${rates.length > 1 && rIdx > 0 ? `<button type="button" onclick="removeBlendingRateOption(${rIdx})" title="ลบค่าที่ ${rIdx + 1}" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold">× ลบ</button>` : ''}
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.count > 0 ? `${pal.bg} ${pal.text} border ${pal.border}` : 'bg-slate-100 text-slate-500 border border-slate-200'}">
+                    ${bp.N > 0 ? (r.count > 0 ? `ใช้ ${r.count} ถัง: ${formatBatchNoRanges(r.batchNos)}` : '0 ถัง (คลิกเลือกถังด้านล่าง)') : '-'}
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <span class="block text-[10px] font-bold text-amber-900 mb-0.5">70° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
+                    <input data-fk="bl-rate-${rIdx}-vol70" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-amber-900'}"
+                      value="${d70}"
+                      oninput="updateBlendingRateVol(${rIdx}, 'vol70', this.value)" />
+                    <div data-out="bl-rate-${rIdx}-conv70" class="text-[10px] ${pal.text} font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(r.vol70)} L` : `${fmtNum(r.vol70 / 20)} เท`}</div>
+                  </div>
+                  <div>
+                    <span class="block text-[10px] font-bold text-teal-900 mb-0.5">40° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
+                    <input data-fk="bl-rate-${rIdx}-vol40" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-teal-900'}"
+                      value="${d40}"
+                      oninput="updateBlendingRateVol(${rIdx}, 'vol40', this.value)" />
+                    <div data-out="bl-rate-${rIdx}-conv40" class="text-[10px] ${pal.text} font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(r.vol40)} L` : `${fmtNum(r.vol40 / 20)} เท`}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
     function renderBlendingTablesHtml(recon) {
       const bp = recon.blendingPlan;
+      const receive521 = bp.receiveDoc521 || '';
       return `
-          <!-- Per-Batch Blending Vessel (H01/H02), SAP Order & MatDoc Entry Table -->
+          <!-- Per-Batch Blending Vessel (H01/H02), SAP Order (311) & Issue Doc (261) Entry Table -->
           <div class="rounded-2xl bg-white/95 border border-teal-200 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div class="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <span>3.7 ตารางกรอกเลขที่ใบโอน(ปรุง 311) และเลขที่ใบตัดน้ำสุรา(261) ของถังปรุงแต่ละถัง (ถังผสม H01 และ H02)</span>
-                  <span class="badge-single-line px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300">
-                    ${bp.N % 2 === 0 ? `เลขคู่ (${bp.N} ถัง = ${bp.N / 2} คู่ 261)` : `เลขคี่ (${bp.N} ถัง = ${Math.floor(bp.N / 2)} คู่ + ถังเศษสุดท้าย)`}
-                  </span>
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">
-                  คอลัมน์สีเขียวระบบคำนวณให้อัตโนมัติ · ปกติถังปรุงสลับ <b>H01</b> กับ <b>H02</b> เมื่อกรอก <b>เลขที่ใบตัดน้ำสุรา(261)</b> ในตารางนี้ ระบบจะดึงไปลงในตาราง 3.8 ให้อัตโนมัติ
+                  คอลัมน์สีเขียวระบบคำนวณให้อัตโนมัติ · ปกติถังปรุงสลับ <b>H01</b> กับ <b>H02</b> · เลขที่เอกสาร SAP (311 / 261) ต้องเป็นตัวเลข 10 หลัก (เว้นว่างได้หากยังไม่ได้เลข)
                 </p>
               </div>
               <button type="button" onclick="autoFillBlendingSapMatDoc()" class="btn-pill bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-300 px-3 py-1.5 text-xs">
@@ -6908,12 +7296,14 @@
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-200">
-                    ${bp.batches.map((b, idx) => `
-                      <tr class="${b.isPairEnd ? 'bg-teal-50/40' : 'bg-white'} hover:bg-blue-50/30">
+                    ${bp.batches.map((b, idx) => {
+                      const pal = getBlendRateColor((b.rateGroup || 1) - 1);
+                      return `
+                      <tr class="${idx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'} hover:bg-blue-50/30">
                         <td class="py-2 px-2.5 text-center font-bold text-teal-900 whitespace-nowrap td-auto-calc">
                           #${b.batchNo}
-                          <span data-out="batch-${idx}-blendingId" class="text-[10px] text-slate-500 ml-1">(${escHtml(b.blendingId)})</span>
-                          ${bp.isDualRate ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${b.rateGroup === 2 ? 'bg-[#FFE3F2] text-[#9D115D] border border-[#FF3EA5]/40' : 'bg-[#DCF5EB] text-[#134E39] border border-[#1F8A65]/40'}">ค่า ${b.rateGroup}</span>` : ''}
+                          <span data-out="batch-${idx}-blendingId" class="text-[10px] text-slate-600 font-semibold ml-1">(ถังที่ ${idx + 1})</span>
+                          ${bp.isDualRate ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${pal.bg} ${pal.text} border ${pal.border}">ค่า ${b.rateGroup}</span>` : ''}
                         </td>
                         <td class="py-2 px-2.5 text-center whitespace-nowrap">
                           <select data-fk="batch-${idx}-vessel" class="field-input text-xs font-bold py-1 px-2 w-20 mx-auto text-center ${b.vessel === 'H01' ? '!bg-blue-50 !text-blue-900 !border-blue-200' : '!bg-purple-50 !text-purple-900 !border-purple-200'}"
@@ -6933,43 +7323,37 @@
                           `).join('')}
                         </td>
                         <td class="py-1.5 px-2 whitespace-nowrap">
-                          <input data-fk="batch-${idx}-sapOrder" type="text" class="field-input text-xs font-bold py-1 px-2 w-32 text-rose-800"
-                            placeholder="ใบโอน(ปรุง 311)"
+                          <input data-fk="batch-${idx}-sapOrder" type="text" inputmode="numeric" maxlength="14" class="field-input text-xs font-bold py-1 px-2 w-36 text-rose-800 ${getSapDoc10InputCls(b.sapOrder)}"
+                            placeholder="ใบโอน(311) 10 หลัก"
                             value="${escHtml(b.sapOrder)}"
-                            oninput="updateBlendingBatchMeta(${idx}, 'sapOrder', this.value)" />
+                            oninput="updateBlendingBatchMeta(${idx}, 'sapOrder', this.value, this)"
+                            onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบโอน (311)')" />
+                          ${renderSapDoc10HintHtml(`batch-${idx}-sapOrder`, b.sapOrder)}
                         </td>
                         <td class="py-1.5 px-2 whitespace-nowrap">
-                          <div class="flex items-center gap-1">
-                            ${b.isPairEnd ? `
-                              <span class="badge-single-line px-1.5 py-0.5 rounded-full text-[10px] font-bold ${b.isOddLast ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-100 text-emerald-900 border border-emerald-300'}">
-                                (${b.pairNo}) ${b.isOddLast ? 'ถังคี่' : 'ครบคู่'}
-                              </span>
-                            ` : `
-                              <span class="text-[10px] text-slate-400">รอคู่</span>
-                            `}
-                            <input data-fk="batch-${idx}-matDoc" type="text" class="field-input text-xs font-semibold py-1 px-2 w-32 ${b.isPairEnd ? '!border-teal-400 !bg-white font-bold text-teal-950' : 'text-slate-500'}"
-                              placeholder="${b.isPairEnd ? 'ใบตัดน้ำสุรา(261)' : 'ใบตัด(261) ถัดไป'}"
-                              value="${escHtml(b.matDoc)}"
-                              oninput="updateBlendingBatchMeta(${idx}, 'matDoc', this.value)" />
-                          </div>
+                          <input data-fk="batch-${idx}-matDoc" type="text" inputmode="numeric" maxlength="14" class="field-input text-xs font-semibold py-1 px-2 w-36 text-teal-950 ${getSapDoc10InputCls(b.matDoc)}"
+                            placeholder="ใบตัด(261) 10 หลัก"
+                            value="${escHtml(b.matDoc)}"
+                            oninput="updateBlendingBatchMeta(${idx}, 'matDoc', this.value, this)"
+                            onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบตัดน้ำสุรา (261)')" />
+                          ${renderSapDoc10HintHtml(`batch-${idx}-matDoc`, b.matDoc)}
                         </td>
                       </tr>
-                    `).join('')}
+                    `; }).join('')}
                   </tbody>
                 </table>
               </div>
             `}
           </div>
 
-          <!-- Per-Aging-Tank Summary & Grand Total 261 Document Entry (Auto-synced from 3.7) -->
+          <!-- 3.8 Per-Aging-Tank Summary & Receive Document (521) in Total Row -->
           <div class="rounded-2xl bg-white/95 border border-teal-200 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div class="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
-                  <span>3.8 สรุปยอดปรุงลงถังบ่ม (ตามแบบฟอร์มหน้างาน) &amp; เลขที่ใบตัดน้ำสุรา(261)</span>
-                  <span class="badge-auto-edit">ดึงจาก 3.7 อัตโนมัติ · แก้ได้</span>
+                  <span>3.8 สรุปยอดรับปรุงลงถังบ่ม &amp; เลขที่ใบรับน้ำสุรา (521)</span>
                 </div>
-                <p class="text-xs text-slate-500">เลขที่ใบตัดน้ำสุรา(261) ดึงมาจากหัวข้อ 3.7 ให้อัตโนมัติตามถังบ่ม (แก้ไขทับได้) และซิงค์เข้า index.html, Dashboard &amp; Export (.xlsx)</p>
+                <p class="text-xs text-slate-500">สรุปปริมาณน้ำสุราที่รับปรุงลงแต่ละถังบ่ม และกรอก <b>เลขที่ใบรับน้ำสุรา (521)</b> 10 หลักในแถวรวมสุดท้าย (เว้นว่างได้หากยังไม่ได้เลข)</p>
               </div>
               <button type="button" onclick="addReceive40Tank()" class="btn-pill bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-3 py-1.5 text-xs">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มถังบ่มที่ปรุงลง
@@ -6981,7 +7365,7 @@
                   <tr class="bg-slate-100 text-slate-800 font-bold border-b border-slate-200">
                     <th class="py-2 px-3 text-center whitespace-nowrap th-auto-calc">ถังบ่ม (จำนวนถังปรุง) <span class="badge-auto-ro ml-0.5">อัตโนมัติ</span></th>
                     <th class="py-2 px-3 text-center whitespace-nowrap th-auto-calc">ยอดรวม (ลิตร) <span class="badge-auto-ro ml-0.5">อัตโนมัติ</span></th>
-                    <th class="py-2 px-3 text-center whitespace-nowrap">เลขที่ใบตัดน้ำสุรา(261)</th>
+                    <th class="py-2 px-3 text-center whitespace-nowrap">เลขที่ใบรับน้ำสุรา (521)</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -6993,27 +7377,20 @@
                         ${escHtml(s.tankShort)}(${s.batchCount}) <span class="text-[10px] font-normal text-slate-500">(${escHtml(s.tankId)})</span>
                       </td>
                       <td class="py-2 px-3 text-right tabular-nums font-bold text-teal-900 whitespace-nowrap td-auto-calc">${fmtNum(s.total40)}</td>
-                      <td class="py-1.5 px-3 text-center whitespace-nowrap">
-                        <div class="inline-flex items-center gap-1.5">
-                          <input data-fk="tankMatDoc-${escHtml(s.tankId)}" type="text" class="field-input text-xs py-1 px-2 text-center w-44 ${!s.isManualMatDoc && s.matDoc ? 'field-auto-editable font-bold text-teal-900' : ''}"
-                            placeholder="เลขที่ใบตัด(261) ถัง ${escHtml(s.tankShort)}"
-                            value="${escHtml(s.matDoc)}"
-                            oninput="updateBlendingTankMatDoc('${escJsAttr(s.tankId)}', this.value)" />
-                          ${s.isManualMatDoc && s.autoMatDoc ? `<button type="button" onclick="resetBlendingTankMatDocAuto('${escJsAttr(s.tankId)}')" class="text-[10px] font-bold text-teal-700 hover:underline shrink-0">ดึง 3.7</button>` : ''}
-                        </div>
-                      </td>
+                      <td class="py-2 px-3 text-center text-slate-400 whitespace-nowrap">-</td>
                     </tr>
                   `).join('')}
                   <tr class="bg-teal-50 font-bold text-slate-950 border-t-2 border-teal-200">
                     <td class="py-2 px-3 text-center whitespace-nowrap td-auto-calc">${escHtml(getTargetDegreeLabel(recon.day?.blending?.targetDegree || '40'))} รวมทุกถัง (${bp.N} ถังปรุง / ${(bp.agingTankSummaries || []).length} ถังบ่ม)</td>
                     <td class="py-2 px-3 text-right tabular-nums text-teal-950 whitespace-nowrap td-auto-calc">${fmtNum(bp.total40)} L</td>
                     <td class="py-1.5 px-3 text-center whitespace-nowrap">
-                      <div class="inline-flex items-center gap-1.5">
-                        <input data-fk="totalMatDoc" type="text" class="field-input text-xs font-bold py-1 px-2 text-center w-44 !border-rose-300 text-rose-800 ${!bp.isTotalMatDocManual && bp.totalMatDoc ? 'field-auto-editable' : ''}"
-                          placeholder="เลขที่ใบตัด(261) ยอดรวม"
-                          value="${escHtml(bp.totalMatDoc)}"
-                          oninput="updateBlendingTotalMatDoc(this.value)" />
-                        ${bp.isTotalMatDocManual && bp.autoTotal261 ? `<button type="button" onclick="resetBlendingTotalMatDocAuto()" class="text-[10px] font-bold text-teal-700 hover:underline shrink-0">ดึง 3.7</button>` : ''}
+                      <div class="inline-flex flex-col items-center">
+                        <input data-fk="receiveDoc521" type="text" inputmode="numeric" maxlength="25" class="field-input text-xs font-bold py-1 px-2 text-center w-48 !border-rose-300 text-rose-800 ${getSapDoc10InputCls(receive521)}"
+                          placeholder="เลขที่ใบรับน้ำสุรา (521) 10 หลัก"
+                          value="${escHtml(receive521)}"
+                          oninput="updateBlendingReceiveDoc521(this.value, this)"
+                          onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบรับน้ำสุรา (521)')" />
+                        ${renderSapDoc10HintHtml('receiveDoc521', receive521)}
                       </div>
                     </td>
                   </tr>
@@ -7021,7 +7398,7 @@
               </table>
             </div>
             <div data-out="bl-matdoc-summary-line" class="${(bp.agingTankSummaries || []).length > 0 ? '' : 'hidden '}text-[11px] font-semibold text-slate-700 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-              ${(bp.agingTankSummaries || []).map((s) => `${escHtml(s.tankShort)}(${s.batchCount}) ${fmtInt(s.total40)}${s.matDoc ? ` [261: ${escHtml(s.matDoc)}]` : ''}`).join(' · ')} | รวม: <b class="text-teal-900">${fmtInt(bp.total40)} L</b>${bp.totalMatDoc ? ` · <b class="text-rose-800">(261: ${escHtml(bp.totalMatDoc)})</b>` : ''}
+              ${(bp.agingTankSummaries || []).map((s) => `${escHtml(s.tankShort)}(${s.batchCount}) ${fmtInt(s.total40)}`).join(' · ')} | รวม: <b class="text-teal-900">${fmtInt(bp.total40)} L</b>${receive521 ? ` · <b class="text-rose-800">(ใบรับ 521: ${escHtml(receive521)})</b>` : ''}
             </div>
           </div>
       `;
@@ -7029,36 +7406,39 @@
 
     function renderBlendingRateBatchAssignHtml(bp) {
       if (!bp || bp.N === 0) {
-        return `<div class="text-[11px] text-slate-500 italic py-1">ระบุจำนวนถังปรุงในข้อ 3.1 เพื่อกำหนดถังปรุงสำหรับค่าที่ 1 และค่าที่ 2</div>`;
+        return `<div class="text-[11px] text-slate-500 italic py-1">ระบุจำนวนถังปรุงในข้อ 3.1 เพื่อเลือกค่าที่ใช้ปรุงสำหรับแต่ละถัง</div>`;
       }
-      const r1Summary = `${bp.count1} ถัง: ${formatBatchNoRanges(bp.rate1BatchNos)}`;
-      const r2Summary = `${bp.count2} ถัง: ${formatBatchNoRanges(bp.rate2BatchNos)}`;
+      const rates = Array.isArray(bp.rates) && bp.rates.length > 0
+        ? bp.rates
+        : [{ index: 0, rateNo: 1, batchNos: bp.rate1BatchNos || [], count: bp.count1 || 0 }];
       return `
         <div class="space-y-2 pt-2 border-t border-[#1F8A65]/25">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <span class="text-[11px] font-bold text-[#1B3B2B]">กำหนดถังปรุงที่ใช้ ค่าที่ 1 / ค่าที่ 2 (คลิกที่เลขถังเพื่อสลับค่า 1 ↔ ค่า 2):</span>
-            <div class="flex items-center gap-1">
+            <span class="text-[11px] font-bold text-[#1B3B2B]">กำหนดค่าปรุงให้แต่ละถัง (${rates.length} ค่า · คลิกที่ปุ่มถังเพื่อสลับค่า 1 → ${rates.length}):</span>
+            <div class="flex flex-wrap items-center gap-1">
               <button type="button" onclick="setAllBatchesRateGroup(1)" class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-[#1F8A65]/40 bg-[#DCF5EB]/70 hover:bg-[#DCF5EB] text-[#134E39]">ค่า 1 ทั้งหมด</button>
-              <button type="button" onclick="setLastBatchRate2()" class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-[#FF3EA5]/45 bg-[#FFE3F2]/80 hover:bg-[#FFE3F2] text-[#9D115D]">ถังสุดท้ายเป็นค่า 2</button>
+              ${rates.length > 1 ? `<button type="button" onclick="setLastBatchRateGroup(${rates.length})" class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-[#FF3EA5]/45 bg-[#FFE3F2]/80 hover:bg-[#FFE3F2] text-[#9D115D]">ถังสุดท้ายเป็นค่า ${rates.length}</button>` : ''}
             </div>
           </div>
           <div class="flex flex-wrap gap-1.5">
-            ${bp.batches.map((b) => `
+            ${bp.batches.map((b) => {
+              const pal = getBlendRateColor((b.rateGroup || 1) - 1);
+              return `
               <button type="button" onclick="toggleBatchRateGroup(${b.index})"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${b.rateGroup === 2
-                  ? 'bg-[#FFE3F2] text-[#9D115D] border-[#FF3EA5] shadow-sm hover:bg-[#FFD0EB]'
-                  : 'bg-[#DCF5EB] text-[#134E39] border-[#1F8A65]/60 hover:bg-[#C6EDD9]'}">
-                #${b.batchNo} · ค่า ${b.rateGroup}
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${pal.bg} ${pal.text} ${pal.border} ${pal.hover} shadow-xs">
+                ถังที่ ${b.dailySeq || (b.index + 1)} (#${b.batchNo}) · ค่า ${b.rateGroup}
               </button>
-            `).join('')}
+            `; }).join('')}
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-            <div class="px-2.5 py-1.5 rounded-lg bg-[#DCF5EB]/75 border border-[#1F8A65]/35 text-[#134E39] font-semibold">
-              <b>ค่าที่ 1</b> (${r1Summary})
-            </div>
-            <div class="px-2.5 py-1.5 rounded-lg ${bp.count2 > 0 ? 'bg-[#FFE3F2]/80 border border-[#FF3EA5]/45 text-[#9D115D]' : 'bg-white/80 border border-slate-200 text-slate-500'} font-semibold">
-              <b>ค่าที่ 2</b> (${r2Summary})
-            </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-[11px]">
+            ${rates.map((r, rIdx) => {
+              const pal = getBlendRateColor(rIdx);
+              return `
+                <div class="px-2.5 py-1.5 rounded-lg ${r.count > 0 ? `${pal.bg} border ${pal.border} ${pal.text}` : 'bg-white/80 border border-slate-200 text-slate-500'} font-semibold">
+                  <b>ค่าที่ ${rIdx + 1}</b> (${r.count} ถัง: ${formatBatchNoRanges(r.batchNos)})
+                </div>
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -7219,7 +7599,7 @@
                   ${prepIds.hasPrep2 ? `<th class="py-2.5 px-2 text-center">ส่งไป ${escHtml(prepIds.p2)} (L)</th>` : ''}
                   <th class="py-2.5 px-2 text-center th-auto-calc">รวมส่งบรรจุ (L) <span class="badge-auto-ro ml-0.5">อัตโนมัติ</span></th>
                   <th class="py-2.5 px-2 text-center th-auto-calc">คงเหลือถัง อ.111 (L) <span class="badge-auto-ro ml-0.5">อัตโนมัติ</span></th>
-                  <th class="py-2.5 px-2 text-center">${prepIds.hasPrep2 ? 'SAP Order 1 / 2' : 'SAP Order'}</th>
+                  <th class="py-2.5 px-2 text-center">${prepIds.hasPrep2 ? 'เลขที่ใบโอน (311) 1 / 2' : 'เลขที่ใบโอน (311)'}</th>
                   <th class="py-2.5 px-2 text-center">ลบ</th>
                 </tr>
               </thead>
@@ -7271,11 +7651,19 @@
                         ${Math.abs(tRow.colE + tRow.colF - tRow.colI) > 0.001 ? `<div class="text-[10px] ${(tRow.colE + tRow.colF - tRow.colI) >= 0 ? 'text-teal-700' : 'text-purple-700'}">(${tRow.colE > 0 ? 'รวมรับปรุง/โอน' : 'โอน 40° สุทธิ'} ${(tRow.colE + tRow.colF - tRow.colI) >= 0 ? '+' : ''}${fmtNum(tRow.colE + tRow.colF - tRow.colI)})</div>` : ''}
                       </td>
                       <td class="py-2 px-2">
-                        <div class="flex gap-1">
-                          <input data-fk="dp-${idx}-sapOrder1" type="text" class="field-input text-[11px] py-1 w-24" placeholder="SAP 1" value="${escHtml(dp.sapOrder1 || '')}"
-                            oninput="updateDispatchRow(${idx}, 'sapOrder1', this.value)" />
-                          ${prepIds.hasPrep2 ? `<input data-fk="dp-${idx}-sapOrder2" type="text" class="field-input text-[11px] py-1 w-24" placeholder="SAP 2" value="${escHtml(dp.sapOrder2 || '')}"
-                            oninput="updateDispatchRow(${idx}, 'sapOrder2', this.value)" />` : ''}
+                        <div class="flex flex-col sm:flex-row gap-1">
+                          <div>
+                            <input data-fk="dp-${idx}-sapOrder1" type="text" inputmode="numeric" maxlength="14" class="field-input text-[11px] py-1 w-28 ${getSapDoc10InputCls(dp.sapOrder1)}" placeholder="ใบโอน 311 (1)" value="${escHtml(dp.sapOrder1 || '')}"
+                              oninput="updateDispatchRow(${idx}, 'sapOrder1', this.value, this)"
+                              onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบโอน (311)')" />
+                            ${renderSapDoc10HintHtml(`dp-${idx}-sapOrder1`, dp.sapOrder1)}
+                          </div>
+                          ${prepIds.hasPrep2 ? `<div>
+                            <input data-fk="dp-${idx}-sapOrder2" type="text" inputmode="numeric" maxlength="14" class="field-input text-[11px] py-1 w-28 ${getSapDoc10InputCls(dp.sapOrder2)}" placeholder="ใบโอน 311 (2)" value="${escHtml(dp.sapOrder2 || '')}"
+                              oninput="updateDispatchRow(${idx}, 'sapOrder2', this.value, this)"
+                              onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบโอน (311)')" />
+                            ${renderSapDoc10HintHtml(`dp-${idx}-sapOrder2`, dp.sapOrder2)}
+                          </div>` : ''}
                         </div>
                       </td>
                       <td class="py-2 px-2 text-center">
@@ -7353,10 +7741,13 @@
                     <div data-out="bot-${item.key}-sync-hint" class="${!isReceiveSynced ? '' : 'hidden '}text-[10px] text-amber-700 mt-0.5">ยอดส่งจากข้อ 1 = ${fmtNum(item.dispatchSum)} L</div>
                   </div>
                   <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1">เลขคำสั่ง SAP (Order)</label>
-                    <input data-fk="bot-${item.key}-sapOrder" type="text" class="field-input text-xs"
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">เลขคำสั่ง SAP (10 หลัก)</label>
+                    <input data-fk="bot-${item.key}-sapOrder" type="text" inputmode="numeric" maxlength="14" class="field-input text-xs ${getSapDoc10InputCls(item.data.sapOrder)}"
+                      placeholder="เลข SAP 10 หลัก"
                       value="${escHtml(item.data.sapOrder || '')}"
-                      oninput="updateBottlingField('${item.key}', 'sapOrder', this.value)" />
+                      oninput="updateBottlingField('${item.key}', 'sapOrder', this.value, this)"
+                      onblur="applySapDoc10Visual(this, this.value, true, 'เลขคำสั่ง SAP (ข้อ 2)')" />
+                    ${renderSapDoc10HintHtml(`bot-${item.key}-sapOrder`, item.data.sapOrder)}
                   </div>
                   <div>
                     <label class="block text-[11px] font-bold text-indigo-700 mb-1">ยอดจ่ายบรรจุ (L) *</label>
@@ -7404,7 +7795,7 @@
             </div>
           </div>
           <div class="text-[11px] px-3 py-1.5 rounded-xl bg-teal-50/90 border border-teal-200 text-teal-900">
-            <b>Hint ข้อ 3 (เรียงตามลำดับการกรอกและคำนวณ):</b> <b>3.1</b> จำนวนถังปรุง → <b>3.2</b> Batch No. → <b>3.3</b> เลือกถังเก็บบ่ม 40° อ.111 ที่รับปรุง → <b>3.4</b> ยอดเทถังสุดท้าย → <b>3.5</b> ผลคำนวณ 70°/40° อัตโนมัติ → <b>3.6</b> เลือกถัง 70° อ.110 → <b>3.7</b> ใบโอน(311)/ใบตัด(261) → <b>3.8</b> ดึงเลข 261 อัตโนมัติ
+            <b>Hint ข้อ 3 (เรียงตามลำดับการกรอกและคำนวณ):</b> <b>3.1</b> จำนวนถังปรุง → <b>3.2</b> Batch No. → <b>3.3</b> เลือกถังเก็บบ่ม 40° อ.111 ที่รับปรุง → <b>3.4</b> ยอดถัง 70° จ่ายไปปรุง (ลิตร) → <b>3.5</b> เพิ่ม/เลือกค่าปรุงหลายค่า → <b>3.6</b> เลือกถัง 70° อ.110 → <b>3.7</b> ใบโอน(311)/ใบตัด(261) → <b>3.8</b> สรุปยอด &amp; ใบรับน้ำสุรา (521)
           </div>
 
           <!-- Band 1: 3.1 Batch Count, 3.2 Start Batch No & Target Degree -->
@@ -7478,7 +7869,7 @@
           }).join('')}
                         </select>
                         <span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold ${isLast ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}">
-                          ${isLast ? 'ถังสุดท้ายของวัน (เทียบยอดเท)' : 'เติมเต็มความจุถัง'}
+                          ${isLast ? 'ถังสุดท้ายของวัน' : 'เติมเต็มความจุถัง'}
                         </span>
                       </div>
                       <button type="button" onclick="removeReceive40Tank(${idx})" class="p-1 text-rose-600 hover:bg-rose-50 rounded shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -7508,29 +7899,32 @@
             </div>
           </div>
 
-          <!-- Band 3: 3.4 Last Tank Gauge (Te) & 3.5 Auto-Calculated 70° / 40° Per Batch (Dual-Rate + Batch Assignment) -->
+          <!-- Band 3: 3.4 Total 70° Used for Blending (Liters) & 3.5 Multi-Rate Blending Selector -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-white/95 p-4 rounded-2xl border border-slate-200">
             <div class="lg:col-span-4">
               <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-                <label class="text-xs font-bold text-teal-800">3.4 ยอดถังบ่มถังสุดท้ายของวัน (หน่วย: เท) *</label>
+                <label class="text-xs font-bold text-teal-800">3.4 ยอดถัง 70° จ่ายไปปรุง (หน่วย: ลิตร) *</label>
                 <span data-out="bl-gauge-auto-pill" class="shrink-0">
-                  ${bp.isGaugeAuto
-                    ? `<span class="badge-auto-edit">คาดการณ์อัตโนมัติ · แก้ได้</span>`
-                    : `<button type="button" onclick="resetLastTankGaugeAuto()" class="text-[10px] font-bold text-teal-700 hover:underline">คำนวณอัตโนมัติ (~${fmtInt(bp.estimatedGaugeTe)})</button>`}
+                  ${bp.isTotal70Auto
+                    ? `<span class="badge-auto-edit">คำนวณอัตโนมัติ · แก้ได้</span>`
+                    : `<button type="button" onclick="resetLastTankGaugeAuto()" class="text-[10px] font-bold text-teal-700 hover:underline">คำนวณอัตโนมัติ (~${fmtInt(bp.estimatedTotal70Liters)} L)</button>`}
                 </span>
               </div>
-              <input data-fk="bl-gaugeTe" type="number" min="0" step="0.01" class="field-input font-bold ${bp.isGaugeAuto ? 'field-auto-editable' : 'text-teal-900 !border-teal-300'}"
-                value="${bp.isGaugeAuto ? bp.estimatedGaugeTe : day.blending.lastTankGaugeTe}"
-                oninput="updateBlendingParam('lastTankGaugeTe', this.value)" />
+              <input data-fk="bl-total70Liters" type="number" min="0" step="0.01" class="field-input font-bold ${bp.isTotal70Auto ? 'field-auto-editable' : 'text-teal-900 !border-teal-300'}"
+                value="${Number((bp.activeTotal70InputLiters || 0).toFixed(2))}"
+                oninput="updateBlendingParam('total70UsedLiters', this.value)" />
               <div data-out="bl-gauge-hint" class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-[#E4EFE8]/75 border border-[#1F8A65]/30 text-[11px] text-[#134E39]">
                 <span class="badge-auto-ro mr-1">อัตโนมัติ</span>
-                ใช้ในสูตร: (${fmtNum(bp.gaugeTe)} − ${fmtNum(bp.lastBaseTe)}) × 20 = <b>${fmtNum(bp.approxNetLast)} L</b>${bp.isGaugeAuto ? ` · เรียนรู้เฉลี่ย ${fmtInt(bp.learnedAvg40)} L/ถัง` : ''}
+                70° จ่ายปรุงรวม <b>${fmtNum(bp.total70)} L</b> → ได้ ${escHtml(tgtDegLabel)} รวม <b>${fmtNum(bp.total40)} L</b>${bp.N > 0 ? ` (เฉลี่ย ${fmtNum(bp.total70 / bp.N)} L 70° / ถัง)` : ''}
               </div>
             </div>
             <div class="lg:col-span-8">
-              <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-                <label class="text-xs font-bold text-slate-700">3.5 ผลคำนวณ 70° / 40° ต่อถังปรุง (จาก 3.1 + 3.3 + 3.4) · รองรับ 2 อัตราต่อวัน</label>
-                <div class="flex items-center gap-1 shrink-0">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                <label class="text-xs font-bold text-slate-700">3.5 ผลคำนวณ 70° / 40° ต่อถังปรุง · เพิ่มเลือกได้หลายค่า</label>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="addBlendingRateOption()" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[#1B3B2B] hover:bg-[#10261B] text-white shadow-xs transition">
+                    + เพิ่มค่าที่ใช้ปรุง
+                  </button>
                   <span data-out="bl-mode-badge" class="${bp.isManualOverride ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800' : 'badge-auto-edit'}">${bp.isManualOverride ? 'กำหนดเอง' : 'คำนวณอัตโนมัติ · แก้ได้'}</span>
                   <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden text-[10px] font-bold">
                     <button type="button" onclick="setBlendingInputUnit('L')" class="px-1.5 py-0.5 ${unit === 'L' ? 'bg-[#1B3B2B] text-white' : 'bg-white text-slate-600'}">ลิตร</button>
@@ -7542,64 +7936,14 @@
                 </div>
               </div>
               <div class="p-3 rounded-xl bg-[#E4EFE8]/70 border border-[#1F8A65]/35 text-xs space-y-2.5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <!-- Rate 1 Box -->
-                  <div class="p-2.5 rounded-xl bg-white/95 border border-[#1F8A65]/45 space-y-1.5">
-                    <div class="flex flex-wrap items-center justify-between gap-1">
-                      <span class="text-[11px] font-extrabold text-[#134E39]">ค่าที่ 1 (ค่าหลัก)</span>
-                      <span data-out="bl-r1-batches" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#DCF5EB] text-[#134E39] border border-[#1F8A65]/40">
-                        ${bp.N > 0 ? `ใช้ ${bp.count1} ถัง: ${formatBatchNoRanges(bp.rate1BatchNos)}` : '-'}
-                      </span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                      <div>
-                        <span class="block text-[10px] font-bold text-amber-900 mb-0.5">70° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
-                        <input data-fk="bl-vol70" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-amber-900'}"
-                          value="${disp70}"
-                          oninput="updateCustomBlendingVol('vol70', this.value)" />
-                        <div data-out="bl-conv70" class="text-[10px] text-[#134E39] font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(bp.activeVol70_1)} L` : `${fmtNum(bp.activeVol70_1 / 20)} เท`}</div>
-                      </div>
-                      <div>
-                        <span class="block text-[10px] font-bold text-teal-900 mb-0.5">40° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
-                        <input data-fk="bl-vol40" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-teal-900'}"
-                          value="${disp40}"
-                          oninput="updateCustomBlendingVol('vol40', this.value)" />
-                        <div data-out="bl-conv40" class="text-[10px] text-[#134E39] font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(bp.activeVol40_1)} L` : `${fmtNum(bp.activeVol40_1 / 20)} เท`}</div>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- Rate 2 Box -->
-                  <div data-out="bl-rate2-card" class="p-2.5 rounded-xl ${bp.count2 > 0 ? 'bg-white/95 border border-[#FF3EA5]/60 shadow-sm' : 'bg-white/75 border border-dashed border-slate-300'} space-y-1.5">
-                    <div class="flex flex-wrap items-center justify-between gap-1">
-                      <span class="text-[11px] font-extrabold text-[#9D115D]">ค่าที่ 2 (ค่าปรับเศษ/ต่างอัตรา)</span>
-                      <span data-out="bl-r2-batches" class="px-2 py-0.5 rounded-full text-[10px] font-bold ${bp.count2 > 0 ? 'bg-[#FFE3F2] text-[#9D115D] border border-[#FF3EA5]/45' : 'bg-slate-100 text-slate-500 border border-slate-200'}">
-                        ${bp.N > 0 ? (bp.count2 > 0 ? `ใช้ ${bp.count2} ถัง: ${formatBatchNoRanges(bp.rate2BatchNos)}` : '0 ถัง (คลิกเลือกถังด้านล่าง)') : '-'}
-                      </span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                      <div>
-                        <span class="block text-[10px] font-bold text-amber-900 mb-0.5">70° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
-                        <input data-fk="bl-vol70-2" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-amber-900'}"
-                          value="${disp70_2}"
-                          oninput="updateCustomBlendingVol('vol70_2', this.value)" />
-                        <div data-out="bl-conv70-2" class="text-[10px] text-[#9D115D] font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(bp.activeVol70_2)} L` : `${fmtNum(bp.activeVol70_2 / 20)} เท`}</div>
-                      </div>
-                      <div>
-                        <span class="block text-[10px] font-bold text-teal-900 mb-0.5">40° / ถัง (${unit === 'te' ? 'เท' : 'L'})</span>
-                        <input data-fk="bl-vol40-2" type="number" step="any" min="0" class="field-input text-xs font-bold py-1 px-2 text-right ${!bp.isManualOverride ? 'field-auto-editable' : 'bg-white text-teal-900'}"
-                          value="${disp40_2}"
-                          oninput="updateCustomBlendingVol('vol40_2', this.value)" />
-                        <div data-out="bl-conv40-2" class="text-[10px] text-[#9D115D] font-semibold text-right mt-0.5">= ${unit === 'te' ? `${fmtNum(bp.activeVol40_2)} L` : `${fmtNum(bp.activeVol40_2 / 20)} เท`}</div>
-                      </div>
-                    </div>
-                  </div>
+                <div data-out="bl-rates-grid-wrap">
+                  ${renderBlendingRatesGridHtml(bp, unit)}
                 </div>
                 <div data-out="bl-batch-assign-wrap">
                   ${renderBlendingRateBatchAssignHtml(bp)}
                 </div>
                 <div data-out="bl-auto-hint" class="text-[10px] text-[#134E39] flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-[#1F8A65]/20">
-                  <span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ดิบเฉลี่ย: ${bp.avg40Raw ? bp.avg40Raw.toFixed(2) : '0.00'} → ค่า 1: <b>${fmtInt(bp.autoVol70_1)}/${fmtInt(bp.autoVol40_1)} L</b> (${bp.autoCount1} ถัง)${bp.autoCount2 > 0 ? ` + ค่า 2: <b>${fmtInt(bp.autoVol70_2)}/${fmtInt(bp.autoVol40_2)} L</b> (${bp.autoCount2} ถัง)` : ''}</span>
-                  ${(Math.abs(bp.activeVol70_1 - Math.round(bp.activeVol70_1)) > 0.0001 || (bp.count2 > 0 && Math.abs(bp.activeVol70_2 - Math.round(bp.activeVol70_2)) > 0.0001)) ? '<span class="text-rose-700 font-bold">70° มีทศนิยม</span>' : ''}
+                  <span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ดิบเฉลี่ย 40°: ${bp.avg40Raw ? bp.avg40Raw.toFixed(2) : '0.00'} L → รวมใช้ 70°: <b>${fmtNum(bp.total70)} L</b> / ได้ 40°: <b>${fmtNum(bp.total40)} L</b> (${(bp.rates || []).length} ค่าปรุง)</span>
                 </div>
               </div>
             </div>
@@ -7812,10 +8156,10 @@
           const isDistSynced = idx === 0 && distTargets.length === 1 && Math.abs((Number(dt.amount) || 0) - recon.distTotal) < 0.05;
           return `
                       <div class="p-3 rounded-xl border ${isOverCap ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/80'} space-y-2">
-                        <div class="grid grid-cols-12 gap-2 items-center">
-                          <div class="col-span-6">
-                            <label class="block text-[10px] font-bold text-slate-600">
-                              ${idx === 0 ? 'ถังหลักที่รับกลั่น (โรงบ่ม)' : `ถังรับล้นลำดับที่ ${idx + 1} (โรงบ่ม)`}
+                        <div class="grid grid-cols-12 gap-2 items-start">
+                          <div class="col-span-12 sm:col-span-5">
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">
+                              ${idx === 0 ? 'ถังหลักที่รับกลั่น (โรงบ่ม/อ.110)' : `ถังรับล้นลำดับที่ ${idx + 1} (โรงบ่ม/อ.110)`}
                             </label>
                             <select data-fk="distTgt-${idx}-tankId" class="field-input text-xs font-bold py-1.5" onchange="updateDistillationTargetRow(${idx}, 'tankId', this.value)">
                               ${all70Tanks.map((t) => {
@@ -7827,14 +8171,23 @@
           }).join('')}
                             </select>
                           </div>
-                          <div class="col-span-5">
-                            <label class="flex flex-wrap items-center gap-1 text-[10px] font-bold text-amber-800">
+                          <div class="col-span-6 sm:col-span-3">
+                            <label class="flex flex-wrap items-center gap-1 text-[10px] font-bold text-amber-800 mb-0.5">
                               <span>ยอดรับลงถังนี้ (L)</span>
-                              ${idx === 0 ? `<span data-out="distTgt-0-auto-pill" class="${isDistSynced ? '' : 'hidden '}badge-auto-edit">ซิงค์ D1–D4 · แก้ได้</span>` : ''}
+                              ${idx === 0 ? `<span data-out="distTgt-0-auto-pill" class="${isDistSynced ? '' : 'hidden '}badge-auto-edit">ซิงค์ D1–D4</span>` : ''}
                             </label>
                             <input data-fk="distTgt-${idx}-amount" type="number" min="0" step="0.01" class="field-input text-xs font-bold text-right py-1.5 ${isDistSynced ? 'field-auto-editable' : 'text-amber-900'}"
                               value="${Number(dt.amount) || 0}"
                               oninput="updateDistillationTargetRow(${idx}, 'amount', this.value)" />
+                          </div>
+                          <div class="col-span-5 sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-teal-800 mb-0.5">เลขที่ใบจองน้ำสุรากลั่น (521)</label>
+                            <input data-fk="distTgt-${idx}-booking521" type="text" inputmode="numeric" maxlength="14" class="field-input text-xs font-bold py-1.5 ${getSapDoc10InputCls(dt.booking521)}"
+                              placeholder="ใบจอง 521 (10 หลัก)"
+                              value="${escHtml(dt.booking521 || '')}"
+                              oninput="updateDistillationTargetRow(${idx}, 'booking521', this.value, this)"
+                              onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบจองน้ำสุรากลั่น (521)')" />
+                            ${renderSapDoc10HintHtml(`distTgt-${idx}-booking521`, dt.booking521)}
                           </div>
                           <div class="col-span-1 text-right pt-4">
                             ${distTargets.length > 1 ? `
@@ -7904,9 +8257,11 @@
                         oninput="updateTransfer70Row(${idx}, 'amount', this.value)" />
                     </div>
                     <div class="col-span-2">
-                      <label class="block text-[10px] font-bold text-slate-500">SAP Order</label>
-                      <input data-fk="tr70-${idx}-sapOrder" type="text" class="field-input text-[11px] py-1" value="${escHtml(tr.sapOrder || '')}"
-                        oninput="updateTransfer70Row(${idx}, 'sapOrder', this.value)" />
+                      <label class="block text-[10px] font-bold text-slate-500">เลขที่ใบโอน (311)</label>
+                      <input data-fk="tr70-${idx}-sapOrder" type="text" inputmode="numeric" maxlength="14" class="field-input text-[11px] py-1 ${getSapDoc10InputCls(tr.sapOrder)}" placeholder="ใบโอน 311" value="${escHtml(tr.sapOrder || '')}"
+                        oninput="updateTransfer70Row(${idx}, 'sapOrder', this.value, this)"
+                        onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบโอน (311)')" />
+                      ${renderSapDoc10HintHtml(`tr70-${idx}-sapOrder`, tr.sapOrder)}
                     </div>
                     <div class="col-span-1 text-right pt-3">
                       <button type="button" onclick="removeTransfer70Row(${idx})" class="p-1 text-rose-600 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
@@ -7986,8 +8341,10 @@
                         </label>
                       </div>
                       <div class="sm:col-span-3">
-                        <input data-fk="tr40-${idx}-sapOrder" type="text" class="field-input text-xs py-1.5" placeholder="เลข SAP / MatDoc (ถ้ามี)" value="${escHtml(tr.sapOrder || '')}"
-                          oninput="updateTransfer40Row(${idx}, 'sapOrder', this.value)" />
+                        <input data-fk="tr40-${idx}-sapOrder" type="text" inputmode="numeric" maxlength="14" class="field-input text-xs py-1.5 ${getSapDoc10InputCls(tr.sapOrder)}" placeholder="เลขที่ใบโอน (311)" value="${escHtml(tr.sapOrder || '')}"
+                          oninput="updateTransfer40Row(${idx}, 'sapOrder', this.value, this)"
+                          onblur="applySapDoc10Visual(this, this.value, true, 'เลขที่ใบโอน (311)')" />
+                        ${renderSapDoc10HintHtml(`tr40-${idx}-sapOrder`, tr.sapOrder)}
                       </div>
                       <div class="sm:col-span-6">
                         <input data-fk="tr40-${idx}-note" type="text" class="field-input text-xs py-1.5" placeholder="รายละเอียดเพิ่มเติม เช่น รอบกรองซ้ำ อัตราส่วนผสม หรือผล Lab..." value="${escHtml(tr.note || '')}"
@@ -8163,16 +8520,16 @@
       if (resetBatchEl) resetBatchEl.classList.toggle('hidden', !day.blending.startBatchNoManual);
       setHtml('bl-batch-range', `ช่วงวันนี้: <b>${bp.N > 0 ? `${day.blending.startBatchNo} – ${Number(day.blending.startBatchNo) + bp.N - 1}` : '-'}</b> · ${day.blending.startBatchNoManual ? 'กำหนดเอง' : 'ไล่ต่อเนื่องจากวันก่อนอัตโนมัติ'}`);
 
-      setFkVal('bl-gaugeTe', bp.isGaugeAuto ? bp.estimatedGaugeTe : day.blending.lastTankGaugeTe);
-      const gaugeInp = formEl.querySelector('[data-fk="bl-gaugeTe"]');
+      setFkVal('bl-total70Liters', Number((bp.activeTotal70InputLiters || 0).toFixed(2)));
+      const gaugeInp = formEl.querySelector('[data-fk="bl-total70Liters"]');
       if (gaugeInp) {
-        gaugeInp.classList.toggle('field-auto-editable', bp.isGaugeAuto);
+        gaugeInp.classList.toggle('field-auto-editable', bp.isTotal70Auto);
       }
-      setHtml('bl-gauge-auto-pill', bp.isGaugeAuto
-        ? `<span class="badge-auto-edit">คาดการณ์อัตโนมัติ · แก้ได้</span>`
-        : `<button type="button" onclick="resetLastTankGaugeAuto()" class="text-[10px] font-bold text-teal-700 hover:underline">คำนวณอัตโนมัติ (~${fmtInt(bp.estimatedGaugeTe)})</button>`
+      setHtml('bl-gauge-auto-pill', bp.isTotal70Auto
+        ? `<span class="badge-auto-edit">คำนวณอัตโนมัติ · แก้ได้</span>`
+        : `<button type="button" onclick="resetLastTankGaugeAuto()" class="text-[10px] font-bold text-teal-700 hover:underline">คำนวณอัตโนมัติ (~${fmtInt(bp.estimatedTotal70Liters)} L)</button>`
       );
-      setHtml('bl-gauge-hint', `<span class="badge-auto-ro mr-1">อัตโนมัติ</span> ใช้ในสูตร: (${fmtNum(bp.gaugeTe)} − ${fmtNum(bp.lastBaseTe)}) × 20 = <b>${fmtNum(bp.approxNetLast)} L</b>${bp.isGaugeAuto ? ` · เรียนรู้เฉลี่ย ${fmtInt(bp.learnedAvg40)} L/ถัง` : ''}`);
+      setHtml('bl-gauge-hint', `<span class="badge-auto-ro mr-1">อัตโนมัติ</span> 70° จ่ายปรุงรวม <b>${fmtNum(bp.total70)} L</b> → ได้ ${escHtml(_pTgtLbl)} รวม <b>${fmtNum(bp.total40)} L</b>${bp.N > 0 ? ` (เฉลี่ย ${fmtNum(bp.total70 / bp.N)} L 70° / ถัง)` : ''}`);
 
       const modeEl = formEl.querySelector('[data-out="bl-mode-badge"]');
       if (modeEl) {
@@ -8182,32 +8539,21 @@
       const resetVolEl = formEl.querySelector('[data-out="bl-reset-btn"]');
       if (resetVolEl) resetVolEl.classList.toggle('hidden', !bp.isManualOverride);
 
-      setFkVal('bl-vol70', disp70);
-      setFkVal('bl-vol40', disp40);
-      setFkVal('bl-vol70-2', disp70_2);
-      setFkVal('bl-vol40-2', disp40_2);
-      ['bl-vol70', 'bl-vol40', 'bl-vol70-2', 'bl-vol40-2'].forEach((fkName) => {
-        const elInp = formEl.querySelector(`[data-fk="${fkName}"]`);
-        if (elInp) elInp.classList.toggle('field-auto-editable', !bp.isManualOverride);
-      });
-      setText('bl-conv70', `= ${unit === 'te' ? `${fmtNum(bp.activeVol70_1)} L` : `${fmtNum(bp.activeVol70_1 / 20)} เท`}`);
-      setText('bl-conv40', `= ${unit === 'te' ? `${fmtNum(bp.activeVol40_1)} L` : `${fmtNum(bp.activeVol40_1 / 20)} เท`}`);
-      setText('bl-conv70-2', `= ${unit === 'te' ? `${fmtNum(bp.activeVol70_2)} L` : `${fmtNum(bp.activeVol70_2 / 20)} เท`}`);
-      setText('bl-conv40-2', `= ${unit === 'te' ? `${fmtNum(bp.activeVol40_2)} L` : `${fmtNum(bp.activeVol40_2 / 20)} เท`}`);
-
-      setText('bl-r1-batches', bp.N > 0 ? `ใช้ ${bp.count1} ถัง: ${formatBatchNoRanges(bp.rate1BatchNos)}` : '-');
-      const r2Badge = formEl.querySelector('[data-out="bl-r2-batches"]');
-      if (r2Badge) {
-        r2Badge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${bp.count2 > 0 ? 'bg-[#FFE3F2] text-[#9D115D] border border-[#FF3EA5]/45' : 'bg-slate-100 text-slate-500 border border-slate-200'}`;
-        r2Badge.textContent = bp.N > 0 ? (bp.count2 > 0 ? `ใช้ ${bp.count2} ถัง: ${formatBatchNoRanges(bp.rate2BatchNos)}` : '0 ถัง (คลิกเลือกถังด้านล่าง)') : '-';
-      }
-      const r2Card = formEl.querySelector('[data-out="bl-rate2-card"]');
-      if (r2Card) {
-        r2Card.className = `p-2.5 rounded-xl ${bp.count2 > 0 ? 'bg-white/95 border border-[#FF3EA5]/60 shadow-sm' : 'bg-white/75 border border-dashed border-slate-300'} space-y-1.5`;
+      const ratesWrap = formEl.querySelector('[data-out="bl-rates-grid-wrap"]');
+      if (ratesWrap && !ratesWrap.contains(activeEl)) {
+        ratesWrap.innerHTML = renderBlendingRatesGridHtml(bp, unit);
+      } else if (ratesWrap) {
+        (bp.rates || []).forEach((r, rIdx) => {
+          const d70 = unit === 'te' ? Number((r.vol70 / 20).toFixed(4)) : r.vol70;
+          const d40 = unit === 'te' ? Number((r.vol40 / 20).toFixed(4)) : r.vol40;
+          setFkVal(`bl-rate-${rIdx}-vol70`, d70);
+          setFkVal(`bl-rate-${rIdx}-vol40`, d40);
+          setText(`bl-rate-${rIdx}-conv70`, `= ${unit === 'te' ? `${fmtNum(r.vol70)} L` : `${fmtNum(r.vol70 / 20)} เท`}`);
+          setText(`bl-rate-${rIdx}-conv40`, `= ${unit === 'te' ? `${fmtNum(r.vol40)} L` : `${fmtNum(r.vol40 / 20)} เท`}`);
+        });
       }
       setHtml('bl-batch-assign-wrap', renderBlendingRateBatchAssignHtml(bp));
-      const decWarn = Math.abs(bp.activeVol70_1 - Math.round(bp.activeVol70_1)) > 0.0001 || (bp.count2 > 0 && Math.abs(bp.activeVol70_2 - Math.round(bp.activeVol70_2)) > 0.0001);
-      setHtml('bl-auto-hint', `<span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ดิบเฉลี่ย: ${bp.avg40Raw ? bp.avg40Raw.toFixed(2) : '0.00'} → ค่า 1: <b>${fmtInt(bp.autoVol70_1)}/${fmtInt(bp.autoVol40_1)} L</b> (${bp.autoCount1} ถัง)${bp.autoCount2 > 0 ? ` + ค่า 2: <b>${fmtInt(bp.autoVol70_2)}/${fmtInt(bp.autoVol40_2)} L</b> (${bp.autoCount2} ถัง)` : ''}</span>${decWarn ? '<span class="text-rose-700 font-bold">70° มีทศนิยม</span>' : ''}`);
+      setHtml('bl-auto-hint', `<span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ดิบเฉลี่ย 40°: ${bp.avg40Raw ? bp.avg40Raw.toFixed(2) : '0.00'} L → รวมใช้ 70°: <b>${fmtNum(bp.total70)} L</b> / ได้ 40°: <b>${fmtNum(bp.total40)} L</b> (${(bp.rates || []).length} ค่าปรุง)</span>`);
 
       // 3.6 Source 70° tanks
       const sumSrcBatches = (day.blending.sourceTanks70 || []).reduce((acc, s) => acc + (parseInt(s.batches, 10) || 0), 0);
@@ -8276,28 +8622,18 @@
         }
       } else {
         (bp.batches || []).forEach((b, idx) => {
-          setText(`batch-${idx}-blendingId`, `(${b.blendingId})`);
+          setText(`batch-${idx}-blendingId`, `(ถังที่ ${idx + 1})`);
         });
-        (bp.agingTankSummaries || []).forEach((s) => {
-          const escTid = (window.CSS && CSS.escape) ? CSS.escape(`tankMatDoc-${s.tankId}`) : `tankMatDoc-${s.tankId}`;
-          const mdInp = formEl.querySelector(`[data-fk="${escTid}"]`);
-          if (mdInp && mdInp !== activeEl) {
-            mdInp.value = s.matDoc || '';
-            mdInp.classList.toggle('field-auto-editable', !s.isManualMatDoc && Boolean(s.matDoc));
-            mdInp.classList.toggle('font-bold', !s.isManualMatDoc && Boolean(s.matDoc));
-          }
-        });
-        const totMdInp = formEl.querySelector('[data-fk="totalMatDoc"]');
-        if (totMdInp && totMdInp !== activeEl) {
-          totMdInp.value = bp.totalMatDoc || '';
-          totMdInp.classList.toggle('field-auto-editable', !bp.isTotalMatDocManual && Boolean(bp.totalMatDoc));
+        const rec521Inp = formEl.querySelector('[data-fk="receiveDoc521"]');
+        if (rec521Inp && rec521Inp !== activeEl) {
+          rec521Inp.value = bp.receiveDoc521 || '';
         }
         const sumLine = formEl.querySelector('[data-out="bl-matdoc-summary-line"]');
         if (sumLine) {
           const hasSum = (bp.agingTankSummaries || []).length > 0;
           sumLine.classList.toggle('hidden', !hasSum);
           if (hasSum) {
-            sumLine.innerHTML = `${(bp.agingTankSummaries || []).map((s) => `${escHtml(s.tankShort)}(${s.batchCount}) ${fmtInt(s.total40)}${s.matDoc ? ` [261: ${escHtml(s.matDoc)}]` : ''}`).join(' · ')} | รวม: <b class="text-teal-900">${fmtInt(bp.total40)} L</b>${bp.totalMatDoc ? ` · <b class="text-rose-800">(261: ${escHtml(bp.totalMatDoc)})</b>` : ''}`;
+            sumLine.innerHTML = `${(bp.agingTankSummaries || []).map((s) => `${escHtml(s.tankShort)}(${s.batchCount}) ${fmtInt(s.total40)}`).join(' · ')} | รวม: <b class="text-teal-900">${fmtInt(bp.total40)} L</b>${bp.receiveDoc521 ? ` · <b class="text-rose-800">(ใบรับ 521: ${escHtml(bp.receiveDoc521)})</b>` : ''}`;
           }
         }
       }
@@ -8460,6 +8796,8 @@
     function resetLastTankGaugeAuto() {
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
+      day.blending.total70UsedLiters = null;
+      day.blending.total70UsedManual = false;
       day.blending.lastTankGaugeTe = 1000;
       day.blending.lastTankGaugeTeManual = false;
       day.blending.calcMode = 'formula';
@@ -8468,13 +8806,16 @@
       day.blending.customVol40_2 = null;
       day.blending.customVol70_2 = null;
       day.blending.rate2BatchIndices = null;
+      day.blending.customRates = null;
+      day.blending.batchRateMap = null;
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
 
-    function updateBottlingField(prepKey, field, val) {
+    function updateBottlingField(prepKey, field, val, el) {
       const day = appState.days[appState.activeDate];
       if (!day.bottling[prepKey]) day.bottling[prepKey] = {};
-      day.bottling[prepKey][field] = field === 'sapOrder' ? val : Math.max(0, parseFloat(val) || 0);
+      day.bottling[prepKey][field] = field === 'sapOrder' ? String(val ?? '').trim() : Math.max(0, parseFloat(val) || 0);
+      if (field === 'sapOrder' && el) applySapDoc10Visual(el, val, false);
       patchFormCalculatedOutputs({ rebuildBlendingTables: false });
     }
 
@@ -8489,7 +8830,7 @@
       showToast('ดึงยอดรับลงถังรอบรรจุ 1 และ 2 สำเร็จ', `ถัง 1: ${fmtNum(s1)} L · ถัง 2: ${fmtNum(s2)} L`, 'success');
     }
 
-    function updateDispatchRow(idx, field, val) {
+    function updateDispatchRow(idx, field, val, el) {
       const day = appState.days[appState.activeDate];
       const row = day.dispatchesToBottling[idx];
       if (!row) return;
@@ -8501,7 +8842,8 @@
         if (field === 'tankId' && appState.holdTanks[val]?.held) {
           showToast(`ถัง ${val} ติดสถานะ Hold`, 'กรุณาข้ามถังนี้หรือปลด Hold ก่อนนำมาใช้งาน', 'warning');
         }
-        row[field] = val;
+        row[field] = (field === 'sapOrder1' || field === 'sapOrder2') ? String(val ?? '').trim() : val;
+        if ((field === 'sapOrder1' || field === 'sapOrder2') && el) applySapDoc10Visual(el, val, false);
       }
       const affectsCalc = field === 'toPrep1' || field === 'toPrep2' || field === 'tankId';
       patchFormCalculatedOutputs({ rebuildBlendingTables: affectsCalc, patchSelects: affectsCalc });
@@ -8568,6 +8910,11 @@
         if (Array.isArray(day.blending.rate2BatchIndices)) {
           day.blending.rate2BatchIndices = day.blending.rate2BatchIndices.filter((i) => i >= 0 && i < newN);
         }
+        if (Array.isArray(day.blending.batchRateMap)) {
+          const prevMap = day.blending.batchRateMap;
+          const maxIdx = Math.max(0, (Array.isArray(day.blending.customRates) ? day.blending.customRates.length : 1) - 1);
+          day.blending.batchRateMap = Array.from({ length: newN }, (_, i) => Math.max(0, Math.min(maxIdx, Number(prevMap[i]) || 0)));
+        }
         const src70 = day.blending.sourceTanks70 || [];
         if (src70.length === 1) {
           src70[0].batches = newN;
@@ -8596,6 +8943,26 @@
         patchFormCalculatedOutputs({ rebuildBlendingTables: true });
         return;
       }
+      if (field === 'total70UsedLiters') {
+        const trimmed = String(val ?? '').trim();
+        if (trimmed === '') {
+          day.blending.total70UsedLiters = null;
+          day.blending.total70UsedManual = false;
+        } else {
+          day.blending.total70UsedLiters = Math.max(0, parseFloat(trimmed) || 0);
+          day.blending.total70UsedManual = true;
+        }
+        day.blending.calcMode = 'formula';
+        day.blending.customVol40 = null;
+        day.blending.customVol70 = null;
+        day.blending.customVol40_2 = null;
+        day.blending.customVol70_2 = null;
+        day.blending.rate2BatchIndices = null;
+        day.blending.customRates = null;
+        day.blending.batchRateMap = null;
+        patchFormCalculatedOutputs({ rebuildBlendingTables: true });
+        return;
+      }
       if (field === 'lastTankGaugeTe') {
         const trimmed = String(val ?? '').trim();
         if (trimmed === '') {
@@ -8605,12 +8972,15 @@
           day.blending.lastTankGaugeTe = Math.max(0, parseFloat(trimmed) || 0);
           day.blending.lastTankGaugeTeManual = true;
         }
+        day.blending.total70UsedManual = false;
         day.blending.calcMode = 'formula';
         day.blending.customVol40 = null;
         day.blending.customVol70 = null;
         day.blending.customVol40_2 = null;
         day.blending.customVol70_2 = null;
         day.blending.rate2BatchIndices = null;
+        day.blending.customRates = null;
+        day.blending.batchRateMap = null;
         patchFormCalculatedOutputs({ rebuildBlendingTables: true });
         return;
       }
@@ -8618,91 +8988,141 @@
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
 
-    function updateCustomBlendingVol(which, val) {
-      const day = appState.days[appState.activeDate];
-      if (!day.blending) return;
-      clearBlendingExactLedger(day);
-      const isRate2 = which === 'vol40_2' || which === 'vol70_2';
-      const trimmed = String(val ?? '').trim();
-      if (trimmed === '') {
-        if (isRate2) {
-          day.blending.customVol40_2 = null;
-          day.blending.customVol70_2 = null;
-        } else {
-          day.blending.customVol40 = null;
-          day.blending.customVol70 = null;
-        }
-        patchFormCalculatedOutputs({ rebuildBlendingTables: true });
-        return;
+    function ensureCustomRatesMaterialized(day) {
+      const recon = computeDayReconciliation(appState.activeDate);
+      const bp = recon?.blendingPlan;
+      if (!Array.isArray(day.blending.customRates) || day.blending.customRates.length === 0) {
+        const srcRates = (bp?.rates && bp.rates.length > 0)
+          ? bp.rates.map((r) => ({ vol70: Number(r.vol70) || 0, vol40: Number(r.vol40) || 0 }))
+          : [{ vol70: bp?.activeVol70_1 || 17040, vol40: bp?.activeVol40_1 || 29820 }];
+        day.blending.customRates = srcRates;
       }
-      const num = parseFloat(trimmed);
+      const N = Math.max(0, parseInt(day.blending.batchCount, 10) || 0);
+      if (!Array.isArray(day.blending.batchRateMap) || day.blending.batchRateMap.length !== N) {
+        day.blending.batchRateMap = Array.from({ length: N }, (_, i) => {
+          const b = bp?.batches?.[i];
+          return Math.max(0, Math.min(day.blending.customRates.length - 1, b ? (b.rateIndex ?? ((b.rateGroup || 1) - 1)) : 0));
+        });
+      }
+      return bp;
+    }
+
+    function addBlendingRateOption() {
+      const day = appState.days[appState.activeDate];
+      if (!day?.blending) return;
+      clearBlendingExactLedger(day);
+      const bp = ensureCustomRatesMaterialized(day);
+      const last = day.blending.customRates[day.blending.customRates.length - 1] || { vol70: 17040, vol40: 29820 };
+      const degRatio = getBlendingDegreeRatio(day.blending.targetDegree || '40', 70);
+      const next40 = Number(((Number(last.vol40) || 29820) + 14).toFixed(4));
+      const next70 = Number((next40 * degRatio).toFixed(4));
+      day.blending.customRates.push({ vol70: next70, vol40: next40 });
+      if (day.blending.customRates.length === 2) {
+        day.blending.customVol70_2 = next70;
+        day.blending.customVol40_2 = next40;
+      }
+      saveAppState();
+      renderCurrentView();
+      showToast(`เพิ่มค่าที่ใช้ปรุง (ค่าที่ ${day.blending.customRates.length})`, 'กรอกปริมาตรและคลิกเลือกถังปรุงด้านล่างเพื่อใช้งานค่านี้', 'success');
+    }
+
+    function removeBlendingRateOption(rateIdx) {
+      const day = appState.days[appState.activeDate];
+      if (!day?.blending) return;
+      clearBlendingExactLedger(day);
+      ensureCustomRatesMaterialized(day);
+      if (day.blending.customRates.length <= 1 || rateIdx <= 0 || rateIdx >= day.blending.customRates.length) return;
+      day.blending.customRates.splice(rateIdx, 1);
+      day.blending.batchRateMap = (day.blending.batchRateMap || []).map((r) => {
+        if (r === rateIdx) return 0;
+        if (r > rateIdx) return r - 1;
+        return r;
+      });
+      saveAppState();
+      renderCurrentView();
+    }
+
+    function updateBlendingRateVol(rateIdx, which, val) {
+      const day = appState.days[appState.activeDate];
+      if (!day?.blending) return;
+      clearBlendingExactLedger(day);
+      ensureCustomRatesMaterialized(day);
+      const targetRate = day.blending.customRates[rateIdx];
+      if (!targetRate) return;
+      const trimmed = String(val ?? '').trim();
+      const num = trimmed === '' ? 0 : parseFloat(trimmed);
       if (!Number.isFinite(num) || num < 0) return;
       const unit = day.blending.volInputUnit === 'te' ? 'te' : 'L';
       const numL = unit === 'te' ? num * 20 : num;
       const roundedL = Math.abs(numL - Math.round(numL)) < 1e-6 ? Math.round(numL) : Number(numL.toFixed(4));
       const degRatio = getBlendingDegreeRatio(day.blending.targetDegree || '40', 70);
       if (which === 'vol40') {
-        day.blending.customVol40 = roundedL;
+        targetRate.vol40 = roundedL;
         const calc70 = numL * degRatio;
-        day.blending.customVol70 = Math.abs(calc70 - Math.round(calc70)) < 1e-6 ? Math.round(calc70) : Number(calc70.toFixed(4));
-      } else if (which === 'vol70') {
-        day.blending.customVol70 = roundedL;
-        const calc40 = numL / degRatio;
-        day.blending.customVol40 = Math.abs(calc40 - Math.round(calc40)) < 1e-6 ? Math.round(calc40) : Number(calc40.toFixed(4));
-      } else if (which === 'vol40_2') {
-        day.blending.customVol40_2 = roundedL;
-        const calc70 = numL * degRatio;
-        day.blending.customVol70_2 = Math.abs(calc70 - Math.round(calc70)) < 1e-6 ? Math.round(calc70) : Number(calc70.toFixed(4));
-      } else if (which === 'vol70_2') {
-        day.blending.customVol70_2 = roundedL;
-        const calc40 = numL / degRatio;
-        day.blending.customVol40_2 = Math.abs(calc40 - Math.round(calc40)) < 1e-6 ? Math.round(calc40) : Number(calc40.toFixed(4));
+        targetRate.vol70 = Math.abs(calc70 - Math.round(calc70)) < 1e-6 ? Math.round(calc70) : Number(calc70.toFixed(4));
+      } else {
+        targetRate.vol70 = roundedL;
+        const calc40 = degRatio > 0 ? numL / degRatio : 0;
+        targetRate.vol40 = Math.abs(calc40 - Math.round(calc40)) < 1e-6 ? Math.round(calc40) : Number(calc40.toFixed(4));
       }
-      if (isRate2 && numL > 0) {
-        const recon = computeDayReconciliation(appState.activeDate);
-        const curBp = recon?.blendingPlan;
-        if (curBp && curBp.N > 0 && curBp.count2 === 0) {
-          day.blending.rate2BatchIndices = [curBp.N - 1];
-        }
+      if (rateIdx === 0) {
+        day.blending.customVol70 = targetRate.vol70;
+        day.blending.customVol40 = targetRate.vol40;
+      } else if (rateIdx === 1) {
+        day.blending.customVol70_2 = targetRate.vol70;
+        day.blending.customVol40_2 = targetRate.vol40;
       }
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
+    }
+
+    function updateCustomBlendingVol(which, val) {
+      if (which === 'vol40_2') return updateBlendingRateVol(1, 'vol40', val);
+      if (which === 'vol70_2') return updateBlendingRateVol(1, 'vol70', val);
+      return updateBlendingRateVol(0, which, val);
     }
 
     function toggleBatchRateGroup(batchIdx) {
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
-      const recon = computeDayReconciliation(appState.activeDate);
-      const bp = recon?.blendingPlan;
-      const N = bp?.N || 0;
+      clearBlendingExactLedger(day);
+      ensureCustomRatesMaterialized(day);
+      const N = Math.max(0, parseInt(day.blending.batchCount, 10) || 0);
       if (batchIdx < 0 || batchIdx >= N) return;
-      const curList = Array.isArray(day.blending.rate2BatchIndices)
-        ? [...day.blending.rate2BatchIndices]
-        : [...(bp?.rate2BatchIndices || [])];
-      const set = new Set(curList.filter((i) => i >= 0 && i < N));
-      if (set.has(batchIdx)) set.delete(batchIdx);
-      else set.add(batchIdx);
-      day.blending.rate2BatchIndices = [...set].sort((a, b) => a - b);
+      const rateCount = day.blending.customRates.length;
+      if (rateCount <= 1) {
+        showToast('มีค่าที่ใช้ปรุงเพียง 1 ค่า', 'กดปุ่ม "+ เพิ่มค่าที่ใช้ปรุง" เพื่อเพิ่มค่าอื่นก่อนสลับถัง', 'info');
+        return;
+      }
+      const cur = day.blending.batchRateMap[batchIdx] || 0;
+      day.blending.batchRateMap[batchIdx] = (cur + 1) % rateCount;
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
 
-    function setAllBatchesRateGroup(group) {
+    function setAllBatchesRateGroup(groupNo) {
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
+      clearBlendingExactLedger(day);
+      ensureCustomRatesMaterialized(day);
       const N = Math.max(0, parseInt(day.blending.batchCount, 10) || 0);
-      if (group === 2) {
-        day.blending.rate2BatchIndices = Array.from({ length: N }, (_, i) => i);
-      } else {
-        day.blending.rate2BatchIndices = [];
-      }
+      const targetIdx = Math.max(0, Math.min(day.blending.customRates.length - 1, (parseInt(groupNo, 10) || 1) - 1));
+      day.blending.batchRateMap = Array.from({ length: N }, () => targetIdx);
+      patchFormCalculatedOutputs({ rebuildBlendingTables: true });
+    }
+
+    function setLastBatchRateGroup(groupNo) {
+      const day = appState.days[appState.activeDate];
+      if (!day?.blending) return;
+      clearBlendingExactLedger(day);
+      ensureCustomRatesMaterialized(day);
+      const N = Math.max(0, parseInt(day.blending.batchCount, 10) || 0);
+      if (N <= 0) return;
+      const targetIdx = Math.max(0, Math.min(day.blending.customRates.length - 1, (parseInt(groupNo, 10) || 2) - 1));
+      day.blending.batchRateMap[N - 1] = targetIdx;
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
 
     function setLastBatchRate2() {
-      const day = appState.days[appState.activeDate];
-      if (!day?.blending) return;
-      const N = Math.max(0, parseInt(day.blending.batchCount, 10) || 0);
-      day.blending.rate2BatchIndices = N > 0 ? [N - 1] : [];
-      patchFormCalculatedOutputs({ rebuildBlendingTables: true });
+      return setLastBatchRateGroup(2);
     }
 
     function resetCustomBlendingVol() {
@@ -8714,65 +9134,38 @@
       day.blending.customVol40_2 = null;
       day.blending.customVol70_2 = null;
       day.blending.rate2BatchIndices = null;
+      day.blending.customRates = null;
+      day.blending.batchRateMap = null;
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
 
-    function syncAuto38From37(day) {
+    function syncAuto38From37() {
+      // Disabled per user spec: 3.8 Receive Document (521) is independent from 3.7 Issue Document (261)
+    }
+
+    function updateBlendingReceiveDoc521(val, el) {
+      const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
-      const recon = computeDayReconciliation(day.date || appState.activeDate);
-      const bp = recon?.blendingPlan;
-      if (!bp) return;
-      if (!day.blending.tankMatDocs || typeof day.blending.tankMatDocs !== 'object') day.blending.tankMatDocs = {};
-      if (!day.blending.tankMatDocsManual || typeof day.blending.tankMatDocsManual !== 'object') day.blending.tankMatDocsManual = {};
-      (bp.agingTankSummaries || []).forEach((s) => {
-        if (!day.blending.tankMatDocsManual[s.tankId]) {
-          day.blending.tankMatDocs[s.tankId] = s.autoMatDoc || '';
-        }
-      });
-      if (!day.blending.totalMatDocManual) {
-        day.blending.totalMatDoc = bp.autoTotal261 || '';
-      }
+      const clean = String(val ?? '').trim();
+      day.blending.receiveDoc521 = clean;
+      if (el) applySapDoc10Visual(el, clean, false);
+      patchFormCalculatedOutputs({ rebuildBlendingTables: false });
     }
 
     function updateBlendingTankMatDoc(tankId, val) {
       const day = appState.days[appState.activeDate];
       if (!day.blending) return;
       if (!day.blending.tankMatDocs || typeof day.blending.tankMatDocs !== 'object') day.blending.tankMatDocs = {};
-      if (!day.blending.tankMatDocsManual || typeof day.blending.tankMatDocsManual !== 'object') day.blending.tankMatDocsManual = {};
-      const clean = String(val ?? '').trim();
-      day.blending.tankMatDocs[tankId] = clean;
-      day.blending.tankMatDocsManual[tankId] = Boolean(clean);
-      if (!clean) syncAuto38From37(day);
+      day.blending.tankMatDocs[tankId] = String(val ?? '').trim();
       patchFormCalculatedOutputs({ rebuildBlendingTables: false });
     }
 
     function updateBlendingTotalMatDoc(val) {
-      const day = appState.days[appState.activeDate];
-      if (!day.blending) return;
-      const clean = String(val ?? '').trim();
-      day.blending.totalMatDoc = clean;
-      day.blending.totalMatDocManual = Boolean(clean);
-      if (!clean) syncAuto38From37(day);
-      patchFormCalculatedOutputs({ rebuildBlendingTables: false });
+      return updateBlendingReceiveDoc521(val);
     }
 
-    function resetBlendingTankMatDocAuto(tankId) {
-      const day = appState.days[appState.activeDate];
-      if (!day?.blending) return;
-      if (day.blending.tankMatDocsManual) delete day.blending.tankMatDocsManual[tankId];
-      syncAuto38From37(day);
-      saveAppState();
-      renderCurrentView();
-    }
-
-    function resetBlendingTotalMatDocAuto() {
-      const day = appState.days[appState.activeDate];
-      if (!day?.blending) return;
-      day.blending.totalMatDocManual = false;
-      syncAuto38From37(day);
-      saveAppState();
-      renderCurrentView();
-    }
+    function resetBlendingTankMatDocAuto() { }
+    function resetBlendingTotalMatDocAuto() { }
 
     function updateSource70Row(idx, field, val) {
       const day = appState.days[appState.activeDate];
@@ -8844,7 +9237,7 @@
       scheduleFormRefresh(true);
     }
 
-    function updateBlendingBatchMeta(batchIdx, field, val) {
+    function updateBlendingBatchMeta(batchIdx, field, val, el) {
       const day = appState.days[appState.activeDate];
       if (!day.blending) return;
       if (!Array.isArray(day.blending.blendingVessels)) day.blending.blendingVessels = [];
@@ -8856,17 +9249,15 @@
         day.blending.blendingVessels[batchIdx] = val;
         scheduleFormRefresh(true);
       } else if (field === 'sapOrder') {
-        const clean = val.trim();
+        const clean = String(val ?? '').trim();
         day.blending.sapOrders[batchIdx] = clean;
-        if (clean.length >= 5) {
-          day.blending.blendingIds[batchIdx] = clean.slice(-5);
-        } else {
-          day.blending.blendingIds[batchIdx] = '';
-        }
+        day.blending.blendingIds[batchIdx] = `ถังที่ ${batchIdx + 1}`;
+        if (el) applySapDoc10Visual(el, clean, false);
         patchFormCalculatedOutputs({ rebuildBlendingTables: false });
       } else if (field === 'matDoc') {
-        day.blending.matDocOrders[batchIdx] = val.trim();
-        syncAuto38From37(day);
+        const clean = String(val ?? '').trim();
+        day.blending.matDocOrders[batchIdx] = clean;
+        if (el) applySapDoc10Visual(el, clean, false);
         patchFormCalculatedOutputs({ rebuildBlendingTables: false });
       }
     }
@@ -8890,9 +9281,7 @@
       let lastMat = firstMatNum ? firstMatNum - 1 : null;
 
       for (let i = 0; i < N; i++) {
-        const isOddLast = (N % 2 === 1) && (i === N - 1);
-        const isPairEnd = (i % 2 === 1) || isOddLast;
-        day.blending.blendingVessels[i] = isOddLast ? 'H02' : (i % 2 === 0 ? 'H01' : 'H02');
+        day.blending.blendingVessels[i] = i % 2 === 0 ? 'H01' : 'H02';
         const curSap = String(day.blending.sapOrders[i] || '').trim();
         const curSapNum = parseInt(curSap, 10);
         if (curSap && Number.isFinite(curSapNum)) {
@@ -8901,21 +9290,20 @@
           lastSap += 1;
           day.blending.sapOrders[i] = String(lastSap);
         }
-        day.blending.blendingIds[i] = String(day.blending.sapOrders[i] || '').slice(-5);
+        day.blending.blendingIds[i] = `ถังที่ ${i + 1}`;
 
         const curMat = String(day.blending.matDocOrders[i] || '').trim();
         const curMatNum = parseInt(curMat, 10);
         if (curMat && Number.isFinite(curMatNum)) {
           lastMat = Math.max(lastMat || curMatNum, curMatNum);
-        } else if (isPairEnd && !curMat && lastMat !== null) {
+        } else if (!curMat && lastMat !== null) {
           lastMat += 1;
           day.blending.matDocOrders[i] = String(lastMat);
         }
       }
-      syncAuto38From37(day);
       saveAppState();
       renderCurrentView();
-      showToast('รันเลขใบโอน(311) & ใบตัด(261) อัตโนมัติสำเร็จ', `กำหนด H01/H02 และเชื่อมโยงไปยัง 3.8 ครบ ${N} ถังปรุงแล้ว`, 'success');
+      showToast('รันเลขใบโอน(311) & ใบตัด(261) อัตโนมัติสำเร็จ', `กำหนด H01/H02 ครบทั้ง ${N} ถังปรุงแล้ว`, 'success');
     }
 
     function updateDistillationField(field, val) {
@@ -9126,7 +9514,7 @@
       showToast('ลบบริษัทออกจากรายการแล้ว', removed?.name || '', 'info');
     }
 
-    function updateDistillationTargetRow(idx, field, val) {
+    function updateDistillationTargetRow(idx, field, val, el) {
       const day = appState.days[appState.activeDate];
       day.distillation.targetTanks = normalizeDistillationTargets(day.distillation);
       const row = day.distillation.targetTanks[idx];
@@ -9134,6 +9522,10 @@
       if (field === 'amount') {
         row.amount = Math.max(0, parseFloat(val) || 0);
         patchFormCalculatedOutputs({ rebuildBlendingTables: false, patchSelects: true });
+      } else if (field === 'booking521') {
+        row.booking521 = String(val ?? '').trim();
+        if (el) applySapDoc10Visual(el, row.booking521, false);
+        patchFormCalculatedOutputs({ rebuildBlendingTables: false, patchSelects: false });
       } else {
         if (day.distillation.targetTanks.some((t, i) => i !== idx && t.tankId === val)) {
           showToast(`ถัง ${val} ถูกเลือกไว้แล้ว`, 'กรุณาเลือกถังรับกลั่นอื่นที่ไม่ซ้ำกัน', 'warning');
@@ -9162,7 +9554,8 @@
       const remainingToAllocate = Math.max(0, Number((recon.distTotal - recon.distAllocatedTotal).toFixed(2)));
       day.distillation.targetTanks.push({
         tankId: nextAging ? nextAging.id : getDefaultAgingTankId(),
-        amount: remainingToAllocate
+        amount: remainingToAllocate,
+        booking521: ''
       });
       scheduleFormRefresh(true);
     }
@@ -9184,7 +9577,7 @@
       const newTargets = [];
       const used = new Set();
 
-      // Fill existing selected tanks up to their available capacity before overflow
+      // Fill existing selected tanks up to their available capacity before overflow (preserve booking521)
       for (let i = 0; i < day.distillation.targetTanks.length; i++) {
         const tid = day.distillation.targetTanks[i].tankId;
         if (used.has(tid)) continue;
@@ -9192,7 +9585,7 @@
         const tRow = recon.tankRows[tid];
         const avail = tRow ? Math.max(0, tRow.workingVol - (tRow.opening - tRow.colI)) : remaining;
         const put = Number(Math.min(remaining, avail).toFixed(2));
-        newTargets.push({ tankId: tid, amount: put });
+        newTargets.push({ tankId: tid, amount: put, booking521: String(day.distillation.targetTanks[i].booking521 || '') });
         remaining = Number(Math.max(0, remaining - put).toFixed(2));
       }
 
@@ -9224,7 +9617,7 @@
       showToast('คำนวณแบ่งรับกลั่นและล้นไปถังถัดไปสำเร็จ', `แบ่งลง ${newTargets.length} ถัง รวม ${fmtNum(recon.distTotal)} L`, 'success');
     }
 
-    function updateTransfer70Row(idx, field, val) {
+    function updateTransfer70Row(idx, field, val, el) {
       const day = appState.days[appState.activeDate];
       const row = day.transfers70[idx];
       if (!row) return;
@@ -9242,7 +9635,8 @@
             showToast(`ถัง ${val} ติดสถานะ Hold`, 'กรุณาข้ามถังนี้หรือปลด Hold ก่อนนำมาใช้งาน', 'warning');
           }
         }
-        row[field] = val;
+        row[field] = field === 'sapOrder' ? String(val ?? '').trim() : val;
+        if (field === 'sapOrder' && el) applySapDoc10Visual(el, val, false);
       }
       const affects = field === 'amount' || field === 'fromTankId' || field === 'toTankId';
       patchFormCalculatedOutputs({ rebuildBlendingTables: affects, patchSelects: affects });
@@ -9279,7 +9673,7 @@
       scheduleFormRefresh(true);
     }
 
-    function updateTransfer40Row(idx, field, val) {
+    function updateTransfer40Row(idx, field, val, el) {
       const day = appState.days[appState.activeDate];
       const row = (day.transfers40 || [])[idx];
       if (!row) return;
@@ -9306,7 +9700,8 @@
       } else if (field === 'refiltered') {
         row.refiltered = Boolean(val);
       } else {
-        row[field] = String(val ?? '');
+        row[field] = field === 'sapOrder' ? String(val ?? '').trim() : String(val ?? '');
+        if (field === 'sapOrder' && el) applySapDoc10Visual(el, val, false);
       }
       const affects = field === 'amount' || field === 'fromTankId' || field === 'toTankId';
       patchFormCalculatedOutputs({ rebuildBlendingTables: affects, patchSelects: affects });
@@ -9320,9 +9715,19 @@
     }
 
     function saveDailyFormExplicit() {
+      const day = appState.days[appState.activeDate];
+      const invalidSapIssues = collectInvalidSapDocsForDay(day);
       saveAppState({ immediate: true });
       renderCurrentView();
-      showToast('บันทึกและซิงค์เข้า Stock Control สำเร็จ', `อัปเดตข้อมูลวันที่ ${appState.days[appState.activeDate].displayDate} เชื่อมโยงทั้ง 2 ระบบทันที`, 'success');
+      if (invalidSapIssues.length > 0) {
+        showToast(
+          `บันทึกแล้ว แต่พบเลขเอกสาร SAP ไม่ครบ 10 หลัก (${invalidSapIssues.length} ช่อง)`,
+          invalidSapIssues.slice(0, 3).join(' · ') + (invalidSapIssues.length > 3 ? ` และอีก ${invalidSapIssues.length - 3} ช่อง` : ''),
+          'warning'
+        );
+      } else {
+        showToast('บันทึกและซิงค์เข้า Stock Control สำเร็จ', `อัปเดตข้อมูลวันที่ ${day.displayDate} เชื่อมโยงทั้ง 2 ระบบทันที`, 'success');
+      }
     }
 
     // =========================================================================
@@ -9635,7 +10040,7 @@
                     <td class="text-right tabular-nums text-blue-800">${fmtNum(recon.summary111.colH + (recon.transfer40Total || 0))}</td>
                     <td class="text-center">-</td>
                     <td class="text-right tabular-nums text-slate-950">${fmtNum(recon.summary111.ending)}</td>
-                    <td class="text-[11px] text-emerald-800">กระทบยอด อ.111 ตรง 100%${bp.totalMatDoc ? ` · <span class="text-rose-800 font-bold">ใบตัด(261) รวม: ${escHtml(bp.totalMatDoc)}</span>` : ''}</td>
+                    <td class="text-[11px] text-emerald-800">กระทบยอด อ.111 ตรง 100%${bp.receiveDoc521 ? ` · <span class="text-rose-800 font-bold">ใบรับ(521): ${escHtml(bp.receiveDoc521)}</span>` : ''}</td>
                   </tr>
                 </tbody>
               </table>
@@ -9865,13 +10270,13 @@
                   ` : bp.batches.map((b, idx) => `
                     <tr>
                       <td class="whitespace-nowrap">${idx === 0 ? escHtml(day.date) : '"'}</td>
-                      <td class="text-center font-bold text-teal-900">${b.batchNo}<div class="text-[10px] text-rose-700">(${escHtml(b.blendingId)})</div>${bp.isDualRate ? `<div class="text-[9px] font-bold ${b.rateGroup === 2 ? 'text-[#9D115D]' : 'text-[#134E39]'}">ค่า ${b.rateGroup}</div>` : ''}</td>
+                      <td class="text-center font-bold text-teal-900">${b.batchNo}<div class="text-[10px] text-rose-700">(ถังที่ ${idx + 1})</div>${bp.isDualRate ? `<div class="text-[9px] font-bold text-[#134E39]">ค่า ${b.rateGroup}</div>` : ''}</td>
                       <td class="text-right tabular-nums font-bold">${fmtNum(b.vol70)}</td>
                       <td class="text-center font-bold">${escHtml(b.source70Tank)}</td>
                       <td class="text-center font-bold ${b.vessel === 'H01' ? 'text-blue-800' : 'text-purple-800'}">${escHtml(b.vessel || 'H01')}</td>
                       <td class="text-[11px] text-rose-800">
                         <div class="font-bold">311: ${escHtml(b.sapOrder || '-')}</div>
-                        ${b.matDoc ? `<div class="text-[10px] font-bold text-teal-800">(${b.pairNo}) 261: ${escHtml(b.matDoc)}</div>` : ''}
+                        ${b.matDoc ? `<div class="text-[10px] font-bold text-teal-800">261: ${escHtml(b.matDoc)}</div>` : ''}
                       </td>
                       <td class="text-center font-bold text-blue-900">${b.allocations.map((a) => a.tankId.split('/')[0]).join(', ')}</td>
                       <td class="text-right tabular-nums font-bold text-teal-900">${fmtNum(b.vol40)}</td>
@@ -9885,7 +10290,11 @@
                     <td class="text-right tabular-nums text-amber-900">${fmtNum(bp.total70)}</td>
                     <td colspan="4" class="text-right">รวมน้ำสุรา 40° ที่ปรุงได้ทั้งหมด:</td>
                     <td class="text-right tabular-nums text-teal-900">${fmtNum(bp.total40)}</td>
-                    <td class="text-[11px]">${bp.N === 0 ? '-' : (bp.isDualRate ? `${fmtInt(bp.count1)}×(${fmtNum(bp.activeVol70_1)}/${fmtNum(bp.activeVol40_1)}) + ${fmtInt(bp.count2)}×(${fmtNum(bp.activeVol70_2)}/${fmtNum(bp.activeVol40_2)})` : `${fmtInt(bp.N)} × (${fmtNum(bp.activeVol70_1)} / ${fmtNum(bp.activeVol40_1)})`)}${bp.totalMatDoc ? ` · <span class="text-rose-800 font-bold">261: ${escHtml(bp.totalMatDoc)}</span>` : ''}</td>
+                    <td class="text-[11px]">${bp.N === 0 ? '-' : (() => {
+                      const activeR = (bp.rates || []).filter((r) => r.count > 0);
+                      if (activeR.length > 1) return activeR.map((r) => `${fmtInt(r.count)}×(${fmtNum(r.vol70)}/${fmtNum(r.vol40)})`).join(' + ');
+                      return `${fmtInt(bp.N)} × (${fmtNum(bp.activeVol70_1)} / ${fmtNum(bp.activeVol40_1)})`;
+                    })()}${bp.receiveDoc521 ? ` · <span class="text-rose-800 font-bold">521: ${escHtml(bp.receiveDoc521)}</span>` : ''}</td>
                   </tr>
                 </tbody>
               </table>
@@ -9898,7 +10307,7 @@
                     <tr>
                       <th class="text-center">ถังบ่ม</th>
                       <th class="text-center">จำนวน (L)</th>
-                      <th class="text-center">เลขที่ใบตัดน้ำสุรา(261)</th>
+                      <th class="text-center">เลขที่ใบรับน้ำสุรา (521)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -9906,13 +10315,13 @@
                       <tr>
                         <td class="text-center font-bold">${escHtml(s.tankShort)}(${s.batchCount})</td>
                         <td class="text-right tabular-nums font-bold">${fmtNum(s.total40)}</td>
-                        <td class="text-center font-bold text-rose-700">${escHtml(s.matDoc || '-')}</td>
+                        <td class="text-center text-slate-400">-</td>
                       </tr>
                     `).join('')}
                     <tr class="bg-slate-100 font-bold">
                       <td class="text-center">40°</td>
                       <td class="text-right tabular-nums text-teal-900">${fmtNum(bp.total40)} L</td>
-                      <td class="text-center font-bold text-rose-700">${bp.totalMatDoc ? `(${escHtml(bp.totalMatDoc)})` : '-'}</td>
+                      <td class="text-center font-bold text-rose-700">${bp.receiveDoc521 ? `(${escHtml(bp.receiveDoc521)})` : '-'}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -10010,10 +10419,13 @@
         if (s.matDoc) b111AutoMap[s.tankId] = s.matDoc;
       });
 
+      const distBooking521Map = {};
+      (recon.distTargets || []).forEach((dt) => {
+        if (dt.tankId && dt.booking521) distBooking521Map[dt.tankId] = String(dt.booking521).trim();
+      });
+
       const renderSectionRows = (list) => list.map((r) => {
-        const tankMatDoc = (r.building === 'b111' || !['aging', 'b110', 'b113'].includes(r.building))
-          ? (b111AutoMap[r.id] || day.blending?.tankMatDocs?.[r.id] || '')
-          : '';
+        const tank521 = distBooking521Map[r.id] || '';
         const statusPrefix = r.status === 'bonded'
           ? `ทัณฑ์บน${r.statusNote ? `(${r.statusNote})` : ''}`
           : (r.status === 'repair' ? `ปรับปรุง${r.statusNote ? `(${r.statusNote})` : ''}` : '');
@@ -10022,8 +10434,8 @@
           ...(r.transfers40Out || []).map((tr) => `โอน40°→${tr.toTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`),
           ...(r.transfers40In || []).map((tr) => `รับโอน40°←${tr.fromTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`)
         ];
-        const remWithMat = tankMatDoc ? `${baseRemark ? `${baseRemark}, ` : ''}261:${tankMatDoc}` : baseRemark;
-        const fullRemark = t40Parts.length ? `${remWithMat ? `${remWithMat} · ` : ''}${t40Parts.join(', ')}` : remWithMat;
+        const remWithDoc = tank521 ? `${baseRemark ? `${baseRemark}, ` : ''}521:${tank521}` : baseRemark;
+        const fullRemark = t40Parts.length ? `${remWithDoc ? `${remWithDoc} · ` : ''}${t40Parts.join(', ')}` : remWithDoc;
         const remLen = fullRemark.length;
         const remCompactCls = remLen > 58 ? 'remark-compact-lg' : (remLen > 30 ? 'remark-compact-md' : '');
         const rowTintCls = r.status === 'bonded'
@@ -10128,7 +10540,7 @@
                 <tr class="bg-amber-100/80 font-bold text-slate-900">
                   <td colspan="3">รวมน้ำสุรา 70 ดีกรี ทั้งหมด</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.opening, 3)}</td>
-                  <td class="text-right tabular-nums">${fmtNum(recon.summary70.colE, 3)}</td>
+                  <td class="text-right tabular-nums">${fmtNum(recon.summary70.ospColE ?? recon.summary70.colE, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.colF, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.colG, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.colH, 3)}</td>
@@ -10148,7 +10560,7 @@
                   <td class="text-right tabular-nums">${fmtNum(recon.summary111.colH, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary111.colI, 3)}</td>
                   <td class="text-right tabular-nums text-teal-950">${fmtNum(recon.summary111.ending, 3)}</td>
-                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด อ.111${recon.blendingPlan?.totalMatDoc ? ` · ใบตัด(261) ${escHtml(recon.blendingPlan.totalMatDoc)}` : ''}</td>
+                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด อ.111${recon.blendingPlan?.receiveDoc521 ? ` · ใบรับ(521) ${escHtml(recon.blendingPlan.receiveDoc521)}` : ''}</td>
                 </tr>
 
                 <tr class="bg-slate-100 font-bold"><td colspan="11">5. อาคาร 113 (ถังรอบรรจุ · ${b113Rows.length} ถัง)</td></tr>
@@ -10222,12 +10634,12 @@
       const o8CvdMonths = o11AvgBlend70 > 0 ? (netUsable70ForCvd / o11AvgBlend70) : 0;
       const cvdDays = o8CvdMonths * 30;
 
-      // 100% Capacity Breakdown Sections (Exclude mixing vessels 1-2 & bonded/repair tanks)
+      // 100% Capacity Breakdown Sections (Exclude mixing vessels 1-2, bonded/repair & unchecked tanks from Capacity Checklist)
       const isBlendV = (tid) => window.StockMSBridge?.isBlendingVesselId ? window.StockMSBridge.isBlendingVesselId(tid) : /ปรุงสุรา|^ถังปรุง/.test(String(tid || ''));
       const list70All = Object.values(recon.tankRows).filter((r) => !isBlendV(r.id) && (r.building === 'aging' || r.building === 'b110' || isRawTankFe(r)));
       const list40All = Object.values(recon.tankRows).filter((r) => !isBlendV(r.id) && (r.building === 'b111' || r.building === 'b113' || !isRawTankFe(r)));
-      const list70 = list70All.filter((r) => r.status !== 'bonded' && r.status !== 'repair');
-      const list40 = list40All.filter((r) => r.status !== 'bonded' && r.status !== 'repair');
+      const list70 = list70All.filter((r) => r.status !== 'bonded' && r.status !== 'repair' && r.includeInCap !== false);
+      const list40 = list40All.filter((r) => r.status !== 'bonded' && r.status !== 'repair' && r.includeInCap !== false);
       const e14Cap70 = list70.reduce((s, r) => s + (Number(r.workingVol) || 0), 0);
       const e17Cap40 = list40.reduce((s, r) => s + (Number(r.workingVol) || 0), 0);
       const autoCap100 = (e14Cap70 * 70 / 40) + e17Cap40;
@@ -10806,30 +11218,31 @@
         XLSX.utils.book_append_sheet(wb, ws, sheetName);
       });
 
-      // 4) Sheet: สรุปปรุง & 311-261 (Attachment 2 summary + per-batch breakdown)
+      // 4) Sheet: สรุปปรุง & 311-261-521 (Attachment 2 summary + per-batch breakdown)
       const abp = activeRecon.blendingPlan;
       const bmAoa = [
-        [`สรุปยอดปรุงลงถังบ่ม & เลขที่ใบโอน(311) / ใบตัดน้ำสุรา(261) ประจำวันที่ ${activeRecon.day.displayDate}`],
-        ['ตารางสรุปยอดปรุงตามแบบฟอร์มหน้างานและรายละเอียดแต่ละถังปรุง'],
+        [`สรุปยอดรับปรุงลงถังบ่ม & เลขที่ใบโอน(311) / ใบตัด(261) / ใบรับ(521) ประจำวันที่ ${activeRecon.day.displayDate}`],
+        ['ตารางสรุปยอดรับปรุงลงถังบ่มและรายละเอียดแต่ละถังปรุง'],
         [],
-        ['ถังบ่ม (จำนวนถังปรุง)', 'รหัสถัง (Tank ID)', 'ยอดรวม 40° (L)', 'เลขที่ใบตัดน้ำสุรา(261)', 'หมายเหตุ', '', '', '']
+        ['ถังบ่ม (จำนวนถังปรุง)', 'รหัสถัง (Tank ID)', 'ยอดรวม 40° (L)', 'เลขที่ใบรับน้ำสุรา (521)', 'หมายเหตุ', '', '', '']
       ];
       const bmHeaderRows = [3];
       const bmTotalRows = [];
       (abp.agingTankSummaries || []).forEach((s) => {
-        bmAoa.push([`${s.tankShort}(${s.batchCount})`, s.tankId, Number(s.total40.toFixed(2)), s.matDoc || '-', `ปรุง ${s.batchCount} ถัง`, '', '', '']);
+        bmAoa.push([`${s.tankShort}(${s.batchCount})`, s.tankId, Number(s.total40.toFixed(2)), '-', `ปรุง ${s.batchCount} ถัง`, '', '', '']);
       });
       bmTotalRows.push(bmAoa.length);
-      const bmRateNote = abp.isDualRate
-        ? `ใช้ 70° รวม ${fmtNum(abp.total70)} L (ค่า 1: ${abp.count1}×${fmtNum(abp.activeVol40_1)}L + ค่า 2: ${abp.count2}×${fmtNum(abp.activeVol40_2)}L)`
+      const activeRatesSummary = (abp.rates || []).filter((r) => r.count > 0);
+      const bmRateNote = activeRatesSummary.length > 1
+        ? `ใช้ 70° รวม ${fmtNum(abp.total70)} L (` + activeRatesSummary.map((r, ri) => `ค่า ${r.rateNo || (ri + 1)}: ${r.count}×${fmtNum(r.vol40)}L`).join(' + ') + ')'
         : `ใช้ 70° รวม ${fmtNum(abp.total70)} L`;
-      bmAoa.push([`40° รวมทุกถัง (${abp.N} ถัง)`, '-', Number(abp.total40.toFixed(2)), abp.totalMatDoc || '-', bmRateNote, '', '', '']);
+      bmAoa.push([`40° รวมทุกถัง (${abp.N} ถัง)`, '-', Number(abp.total40.toFixed(2)), abp.receiveDoc521 || '-', bmRateNote, '', '', '']);
       bmAoa.push([]);
       bmHeaderRows.push(bmAoa.length);
       bmAoa.push(['ถังปรุงที่', 'ถังผสม (H01/H02)', 'จากถัง 70°', 'ใช้ 70° (L)', 'ได้ 40° (L)', 'ลงถังบ่ม 40°', 'เลขที่ใบโอน(ปรุง 311)', 'เลขที่ใบตัดน้ำสุรา(261)']);
-      (abp.batches || []).forEach((b) => {
+      (abp.batches || []).forEach((b, bIdx) => {
         bmAoa.push([
-          `#${b.batchNo}`,
+          `#${b.batchNo} (ถังที่ ${bIdx + 1})`,
           b.vessel || 'H01',
           b.source70Tank,
           Number(b.vol70.toFixed(2)),
@@ -10865,7 +11278,7 @@
         bmTotalRows,
         bmHeaderRows
       );
-      XLSX.utils.book_append_sheet(wb, wsBlendMatDoc, 'สรุปปรุง & 311-261');
+      XLSX.utils.book_append_sheet(wb, wsBlendMatDoc, 'สรุปปรุง & 311-261-521');
 
       const fname = `รายงานการรับ-จ่ายน้ำสุราคงโรง_${appState.activeDate}.xlsx`;
       XLSX.writeFile(wb, fname);
@@ -10901,18 +11314,21 @@
       aoa.push(['อาคาร', 'Storage', 'ชนิดสุรา', 'ยกมา(ลิตร)', 'รับ', '', 'จ่าย', '', '', 'คงเหลือ', 'หมายเหตุ']);
       aoa.push(['รหัสถัง', 'Location', '', '', 'กลั่น/ปรุง', 'อื่นๆ...โอน..', 'ผสม/กลั่น', 'บรรจุ', 'อื่นๆ...โอน..', '', '']);
 
+      const distBooking521Map = {};
+      (recon.distTargets || []).forEach((dt) => {
+        if (dt.tankId && dt.booking521) distBooking521Map[dt.tankId] = String(dt.booking521).trim();
+      });
+
       const totalRows = [];
       const pushTankRow = (t) => {
         const baseRem = t.isHeld ? `Hold: ${t.holdReason}` : t.badges.join(', ');
-        const tankMatDoc = (t.building === 'b111' || !coreIds.has(t.building))
-          ? (b111AutoMap[t.id] || day.blending?.tankMatDocs?.[t.id] || '')
-          : '';
+        const tank521 = distBooking521Map[t.id] || '';
         const t40Parts = [
           ...(t.transfers40Out || []).map((tr) => `โอน40°→${tr.toTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`),
           ...(t.transfers40In || []).map((tr) => `รับโอน40°←${tr.fromTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`)
         ];
-        const remWithMat = tankMatDoc ? `${baseRem ? `${baseRem}, ` : ''}ใบตัด(261) ${tankMatDoc}` : baseRem;
-        const rem = t40Parts.length ? `${remWithMat ? `${remWithMat} · ` : ''}${t40Parts.join(', ')}` : remWithMat;
+        const remWithDoc = tank521 ? `${baseRem ? `${baseRem}, ` : ''}ใบจอง(521) ${tank521}` : baseRem;
+        const rem = t40Parts.length ? `${remWithDoc ? `${remWithDoc} · ` : ''}${t40Parts.join(', ')}` : remWithDoc;
         aoa.push([
           t.id,
           t.sapLoc,
@@ -10941,7 +11357,7 @@
       aoa.push([
         'รวมน้ำสุรา 70 ดีกรี', '', '',
         Number(recon.summary70.opening.toFixed(3)),
-        Number(recon.summary70.colE.toFixed(3)),
+        Number((recon.summary70.ospColE ?? recon.summary70.colE).toFixed(3)),
         Number(recon.summary70.colF.toFixed(3)),
         Number(recon.summary70.colG.toFixed(3)),
         Number(recon.summary70.colH.toFixed(3)),
@@ -10961,7 +11377,7 @@
         Number(recon.summary111.colH.toFixed(3)),
         Number(recon.summary111.colI.toFixed(3)),
         Number(recon.summary111.ending.toFixed(3)),
-        `ปรุง ${recon.blendingPlan.N} ถัง${recon.blendingPlan?.totalMatDoc ? ` · ใบตัด(261) ${recon.blendingPlan.totalMatDoc}` : ''}`
+        `ปรุง ${recon.blendingPlan.N} ถัง${recon.blendingPlan?.receiveDoc521 ? ` · ใบรับ(521) ${recon.blendingPlan.receiveDoc521}` : ''}`
       ]);
 
       b113Rows.forEach(pushTankRow);
@@ -11816,14 +12232,14 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
-                ${traceData.bp.batches.map((b) => `
+                ${traceData.bp.batches.map((b, bIdx) => `
                   <tr class="hover:bg-blue-50/40">
-                    <td class="py-2 px-3 font-bold text-teal-900 whitespace-nowrap">ถังปรุงที่ ${b.batchNo} <span class="text-rose-700">(${escHtml(b.blendingId)})</span></td>
+                    <td class="py-2 px-3 font-bold text-teal-900 whitespace-nowrap">ถังปรุงที่ ${b.batchNo} <span class="text-rose-700">(ถังที่ ${bIdx + 1})</span></td>
                     <td class="py-2 px-3 text-center font-bold whitespace-nowrap">
                       <span class="px-2 py-0.5 rounded-full text-[11px] ${b.vessel === 'H01' ? 'bg-blue-100 text-blue-900' : 'bg-purple-100 text-purple-900'}">${escHtml(b.vessel || 'H01')}</span>
                     </td>
                     <td class="py-2 px-3 font-semibold text-rose-800 whitespace-nowrap">${escHtml(b.sapOrder || '-')}</td>
-                    <td class="py-2 px-3 font-semibold text-teal-800 whitespace-nowrap">${b.matDoc ? `(${b.pairNo}) ${escHtml(b.matDoc)}` : '<span class="text-slate-400">รวมโอนคู่ถัดไป</span>'}</td>
+                    <td class="py-2 px-3 font-semibold text-teal-800 whitespace-nowrap">${b.matDoc ? escHtml(b.matDoc) : '<span class="text-slate-400">-</span>'}</td>
                     <td class="py-2 px-3 font-bold text-amber-900 whitespace-nowrap">ถัง ${escHtml(b.source70Tank)} (70°)</td>
                     <td class="py-2 px-3 text-right tabular-nums font-bold text-amber-800 whitespace-nowrap">${fmtNum(b.vol70)}</td>
                     <td class="py-2 px-3 text-right tabular-nums font-bold text-teal-800 whitespace-nowrap">${fmtNum(b.vol40)}</td>

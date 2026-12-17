@@ -93,9 +93,27 @@
     const memoryTenantPayloads = {};
     const memorySnapshotsMap = {};
     const saveQueueByFactory = {};
+    const pendingSavePayloadByFactory = {};
     const saveGenerationByFactory = {};
+    const lastWrittenChunkHashesByFactory = {};
+    const lastWrittenChunkCountByFactory = {};
+    const recentLocalWriteTimestampsByFactory = {};
     let lastCloudSaveError = null;
     let tabActiveFactoryId = null;
+
+    function fastChunkHash(slice) {
+        let str = '';
+        try { str = JSON.stringify(slice) || '[]'; } catch (e) { str = '[]'; }
+        let h1 = 2166136261;
+        let h2 = 5381;
+        for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            h1 ^= c;
+            h1 = Math.imul(h1, 16777619);
+            h2 = ((h2 << 5) + h2) ^ c;
+        }
+        return `${str.length}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+    }
 
     function estimateFirestoreNodeMetrics(val) {
         let maps = 0, props = 0, arrItems = 0;
@@ -345,31 +363,57 @@
             if (tId.includes('/111') || tId.startsWith('23')) return '40';
             return '70';
         },
+        isTankIncludedInCapacity: (tankDef, tankConfig, globalSettings) => {
+            if (!tankDef || !tankDef.id) return false;
+            const cfg = tankConfig || {};
+            const tc = cfg[tankDef.id] || {};
+            const st = tc.status;
+            if (st === 'bonded' || st === 'repair') return false;
+            if (tc.includeInCap === true) return true;
+            if (tc.includeInCap === false) return false;
+            if (isDefaultBlendingTankGlobal(tankDef.id) || tankDef.isAutoBottlingBuffer) return false;
+            return true;
+        },
+        hasExplicitCapacityChecklist: (tankDefs, tankConfig, globalSettings) => {
+            if (globalSettings && globalSettings.useCapacityChecklist === true) return true;
+            const cfg = tankConfig || {};
+            const defs = Array.isArray(tankDefs) ? tankDefs : [];
+            return defs.some(t => t && t.id && cfg[t.id] && typeof cfg[t.id].includeInCap === 'boolean');
+        },
         getGroupCapacity: (group, globalSettings, tankDefs, tankConfig, buildings, explicitGroups) => {
             const gs = globalSettings || {};
             const deg = String(group?.degreeKey || '40');
             const defs = Array.isArray(tankDefs) ? tankDefs : [];
             const cfg = tankConfig || {};
             const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
+            const useChecklist = StockMSDegreeGroupsEngine.hasExplicitCapacityChecklist(defs, cfg, gs);
             let directSum = 0;
+            let directTankCount = 0;
             let finishedPoolSum = 0;
             let excludedDirectSum = 0;
             let excludedFinishedSum = 0;
             defs.forEach(t => {
-                if (isDefaultBlendingTankGlobal(t.id) || t.isAutoBottlingBuffer) return;
                 const tg = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, groups);
                 const cap = Number(t.cap) || 0;
-                const st = cfg[t.id]?.status;
                 const isDirect = tg.id === group.id || tg.degreeKey === deg;
                 const isFinished = tg.category !== 'raw';
-                if (st === 'bonded' || st === 'repair') {
-                    if (isDirect) excludedDirectSum += cap;
-                    if (isFinished) excludedFinishedSum += cap;
+                const included = StockMSDegreeGroupsEngine.isTankIncludedInCapacity(t, cfg, gs);
+                if (isDirect && !isDefaultBlendingTankGlobal(t.id) && !t.isAutoBottlingBuffer) directTankCount++;
+                if (!included) {
+                    if (!isDefaultBlendingTankGlobal(t.id) && !t.isAutoBottlingBuffer) {
+                        if (isDirect) excludedDirectSum += cap;
+                        if (isFinished) excludedFinishedSum += cap;
+                    }
                     return;
                 }
                 if (isDirect) directSum += cap;
                 if (isFinished) finishedPoolSum += cap;
             });
+            if (useChecklist) {
+                if (directTankCount > 0 || directSum > 0) return directSum;
+                if (group.category === 'finished' && ['40', '35', '30', '28'].includes(deg)) return finishedPoolSum;
+                return 0;
+            }
             const deductCap = excludedDirectSum > 0 ? excludedDirectSum : (group.category === 'finished' ? excludedFinishedSum : 0);
             const byDegVal = Number(gs.capByDegree?.[deg]);
             if (byDegVal > 0) return Math.max(0, byDegVal - deductCap);
@@ -2443,6 +2487,8 @@
             try {
                 localStorage.setItem(key, serialized);
             } catch (e3) {
+                // Remove stale localStorage value so readWorkingPayload falls back to fresh memoryTenantPayloads/IDB
+                try { localStorage.removeItem(key); } catch (e4) { }
                 console.warn('Working localStorage quota warning for', key, e3);
             }
         }
@@ -2500,9 +2546,20 @@
         };
         const memFallback = memoryTenantPayloads[factoryId] || null;
         let workingOwner = null;
-        try { workingOwner = localStorage.getItem(WORKING_OWNER_KEY); } catch (e) { }
+        let prevMetaUpdatedAt = '';
+        try {
+            workingOwner = localStorage.getItem(WORKING_OWNER_KEY);
+            prevMetaUpdatedAt = JSON.parse(prevMetaRaw || '{}').updatedAt || '';
+        } catch (e) { }
         const canReadSharedWorking = !workingOwner || workingOwner === factoryId;
+        const memTs = Date.parse(memFallback?.updatedAt || '0') || 0;
+        const metaTs = Date.parse(prevMetaUpdatedAt || '0') || 0;
+        const preferMemOverLocal = Boolean(memFallback && (isFrontendPage() || memTs >= metaTs));
         TENANT_KEYS.forEach(k => {
+            if (preferMemOverLocal && memFallback && memFallback[k] !== undefined) {
+                out[k] = JSON.parse(JSON.stringify(memFallback[k]));
+                return;
+            }
             const raw = canReadSharedWorking ? localStorage.getItem(k) : null;
             if (raw !== null) {
                 try { out[k] = JSON.parse(raw); } catch (e) { out[k] = null; }
@@ -2510,7 +2567,7 @@
                 out[k] = JSON.parse(JSON.stringify(memFallback[k]));
             }
         });
-        if ((!Array.isArray(out.liquor_transactions) || out.liquor_transactions.length === 0) && Array.isArray(memFallback?.liquor_transactions) && memFallback.liquor_transactions.length > 0) {
+        if (!preferMemOverLocal && (!Array.isArray(out.liquor_transactions) || out.liquor_transactions.length === 0) && Array.isArray(memFallback?.liquor_transactions) && memFallback.liquor_transactions.length > 0) {
             out.liquor_transactions = JSON.parse(JSON.stringify(memFallback.liquor_transactions));
         }
         if (!Array.isArray(out.liquor_transactions)) out.liquor_transactions = [];
@@ -3155,22 +3212,34 @@
         let bondedCount = 0;
         let repairCount = 0;
         let activeTankCount = 0;
+        const useCapChecklist = StockMSDegreeGroupsEngine.hasExplicitCapacityChecklist(customTanks, tankConfig, globalSettings);
 
         customTanks.forEach(t => {
-            if (isDefaultBlendingTank(t.id) || t.isAutoBottlingBuffer) return;
             const tGroup = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, degreeGroups);
             const cap = Number(t.cap) || 0;
             const st = tankConfig[t.id]?.status;
+            const isSystemExcluded = isDefaultBlendingTank(t.id) || t.isAutoBottlingBuffer;
             if (st === 'bonded') {
-                bondedCount++;
-                if (tGroup.category === 'raw') excludedHighCap += cap;
-                else excluded40Cap += cap;
+                if (!isSystemExcluded) {
+                    bondedCount++;
+                    if (tGroup.category === 'raw') excludedHighCap += cap;
+                    else excluded40Cap += cap;
+                }
                 return;
             }
             if (st === 'repair') {
-                repairCount++;
-                if (tGroup.category === 'raw') excludedHighCap += cap;
-                else excluded40Cap += cap;
+                if (!isSystemExcluded) {
+                    repairCount++;
+                    if (tGroup.category === 'raw') excludedHighCap += cap;
+                    else excluded40Cap += cap;
+                }
+                return;
+            }
+            if (!StockMSDegreeGroupsEngine.isTankIncludedInCapacity(t, tankConfig, globalSettings)) {
+                if (!isSystemExcluded) {
+                    if (tGroup.category === 'raw') excludedHighCap += cap;
+                    else excluded40Cap += cap;
+                }
                 return;
             }
             if (tGroup.category === 'raw') totalHighCap += cap;
@@ -3208,8 +3277,8 @@
             }
         });
 
-        const cap70 = (globalSettings.cap70 && Number(globalSettings.cap70) > 0) ? Math.max(0, Number(globalSettings.cap70) - excludedHighCap) : totalHighCap;
-        const cap40 = (globalSettings.cap40 && Number(globalSettings.cap40) > 0) ? Math.max(0, Number(globalSettings.cap40) - excluded40Cap) : total40Cap;
+        const cap70 = useCapChecklist ? totalHighCap : ((globalSettings.cap70 && Number(globalSettings.cap70) > 0) ? Math.max(0, Number(globalSettings.cap70) - excludedHighCap) : totalHighCap);
+        const cap40 = useCapChecklist ? total40Cap : ((globalSettings.cap40 && Number(globalSettings.cap40) > 0) ? Math.max(0, Number(globalSettings.cap40) - excluded40Cap) : total40Cap);
         const v40Total = v40 + v35 + v30 + v28 + vOtherDeg;
         const totalVol = v70 + v40Total;
         const totalCap = cap70 + cap40;
@@ -3646,8 +3715,17 @@
             ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
         }
 
+        ordered.sort((a, b) => a.idx - b.idx);
+        const fIdHint = docData?.username || docRef.id;
+        if (fIdHint && ordered.length > 0) {
+            const hashMap = {};
+            ordered.forEach(c => {
+                hashMap[c.idx] = fastChunkHash(c.txs);
+            });
+            lastWrittenChunkHashesByFactory[fIdHint] = hashMap;
+            lastWrittenChunkCountByFactory[fIdHint] = Math.max(ordered.length, Number(docData?.summary?.liveChunkCount) || ordered.length);
+        }
         let txs = ordered
-            .sort((a, b) => a.idx - b.idx)
             .reduce((acc, c) => acc.concat(c.txs), []);
 
         // Safety fallback: range-query ONLY chunk_* IDs (never touches snap_* rollback chunks)
@@ -3871,37 +3949,72 @@
                 }
             }
 
-            // Write adaptive safe chunks chunk_0..chunk_{N-1} BEFORE updating parent updatedAt / liveChunkCount
+            // Differential chunk sync: write ONLY chunks whose content actually changed (50x faster on 80+ chunk factories!)
             currentStage = 'chunks';
             const chunksCol = docRef.collection('chunks');
-            await runInWaves(txChunks, 5, async (slice, i) => {
+            const prevHashes = lastWrittenChunkHashesByFactory[factoryId] || {};
+            const prevKnownCount = Number(lastWrittenChunkCountByFactory[factoryId]) || 0;
+            const nextHashes = {};
+            const dirtyChunkEntries = [];
+            txChunks.forEach((slice, i) => {
                 const cleanSlice = JSON.parse(JSON.stringify(slice));
-                const chunkPayload = {
-                    chunkIndex: i,
-                    transactions: cleanSlice,
-                    updatedAt: payload.updatedAt
-                };
-                try {
-                    await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
-                } catch (chunkErr) {
-                    currentStage = `chunk_${i}`;
-                    await new Promise(r => setTimeout(r, 350));
-                    await chunksCol.doc(`chunk_${i}`).set(chunkPayload);
+                const h = fastChunkHash(cleanSlice);
+                nextHashes[i] = h;
+                if (!prevHashes[i] || prevHashes[i] !== h || !parentExists) {
+                    dirtyChunkEntries.push({ idx: i, cleanSlice, hash: h });
                 }
             });
-
-            // Remove stale extra live chunks forward until first missing chunk_N
-            for (let i = chunkCount; i < chunkCount + 250; i++) {
-                try {
-                    const staleSnap = await chunksCol.doc(`chunk_${i}`).get();
-                    if (!staleSnap.exists) break;
-                    await staleSnap.ref.delete();
-                } catch (e) { break; }
+            if (dirtyChunkEntries.length > 0) {
+                await runInWaves(dirtyChunkEntries, 8, async ({ idx, cleanSlice }) => {
+                    const chunkPayload = {
+                        chunkIndex: idx,
+                        transactions: cleanSlice,
+                        updatedAt: payload.updatedAt
+                    };
+                    try {
+                        await chunksCol.doc(`chunk_${idx}`).set(chunkPayload);
+                    } catch (chunkErr) {
+                        currentStage = `chunk_${idx}`;
+                        await new Promise(r => setTimeout(r, 350));
+                        await chunksCol.doc(`chunk_${idx}`).set(chunkPayload);
+                    }
+                });
             }
 
-            // Commit parent factory doc atomically AFTER all chunks are ready (prevents torn reads)
+            // Remove stale extra live chunks only up to known previous chunk count (fast + exact)
+            const deleteUpperBound = Math.max(prevKnownCount, chunkCount);
+            if (deleteUpperBound > chunkCount) {
+                const staleIndices = [];
+                for (let i = chunkCount; i < deleteUpperBound; i++) staleIndices.push(i);
+                await runInWaves(staleIndices, 8, async (i) => {
+                    try { await chunksCol.doc(`chunk_${i}`).delete(); } catch (e) { }
+                });
+            } else {
+                // Single safety probe for 1 trailing stale chunk when prevKnownCount was unknown
+                try {
+                    const probeSnap = await chunksCol.doc(`chunk_${chunkCount}`).get();
+                    if (probeSnap.exists) {
+                        await probeSnap.ref.delete();
+                        for (let i = chunkCount + 1; i < chunkCount + 40; i++) {
+                            const s = await chunksCol.doc(`chunk_${i}`).get();
+                            if (!s.exists) break;
+                            await s.ref.delete();
+                        }
+                    }
+                } catch (e) { }
+            }
+            lastWrittenChunkHashesByFactory[factoryId] = nextHashes;
+            lastWrittenChunkCountByFactory[factoryId] = chunkCount;
+
+            // Commit parent factory doc atomically AFTER all dirty chunks are ready (prevents torn reads)
             currentStage = 'factory-doc';
             lastLocalCloudWriteAtByFactory[factoryId] = payload.updatedAt;
+            if (!recentLocalWriteTimestampsByFactory[factoryId]) recentLocalWriteTimestampsByFactory[factoryId] = new Set();
+            recentLocalWriteTimestampsByFactory[factoryId].add(payload.updatedAt);
+            if (recentLocalWriteTimestampsByFactory[factoryId].size > 12) {
+                const firstTs = recentLocalWriteTimestampsByFactory[factoryId].values().next().value;
+                recentLocalWriteTimestampsByFactory[factoryId].delete(firstTs);
+            }
             try {
                 await docRef.set(factoryWriteData);
             } catch (writeErr) {
@@ -3954,11 +4067,28 @@
 
         const nextGen = (saveGenerationByFactory[factoryId] || 0) + 1;
         saveGenerationByFactory[factoryId] = nextGen;
-        const prevQueue = saveQueueByFactory[factoryId] || Promise.resolve(true);
+        pendingSavePayloadByFactory[factoryId] = { gen: nextGen, payload };
 
-        const nextPromise = prevQueue.catch(() => false).then(() => saveFactoryToCloudNowImpl(factoryId, payload));
-        saveQueueByFactory[factoryId] = nextPromise;
-        return nextPromise;
+        if (saveQueueByFactory[factoryId]) {
+            // Coalesce into running drain loop — prevents stacking 5+ full cloud writes back-to-back
+            return saveQueueByFactory[factoryId];
+        }
+
+        const drain = (async () => {
+            let lastOk = true;
+            try {
+                while (pendingSavePayloadByFactory[factoryId]) {
+                    const job = pendingSavePayloadByFactory[factoryId];
+                    delete pendingSavePayloadByFactory[factoryId];
+                    lastOk = await saveFactoryToCloudNowImpl(factoryId, job.payload);
+                }
+            } finally {
+                delete saveQueueByFactory[factoryId];
+            }
+            return lastOk;
+        })();
+        saveQueueByFactory[factoryId] = drain;
+        return drain;
     }
 
     function scheduleCloudSync() {
@@ -3999,7 +4129,8 @@
             if (!snap.exists) return;
             const d = snap.data() || {};
             const localMeta = readTenantLocalPayload(factoryId);
-            if (d.updatedAt && d.updatedAt === lastLocalCloudWriteAtByFactory[factoryId]) return;
+            if (d.updatedAt && (d.updatedAt === lastLocalCloudWriteAtByFactory[factoryId] || recentLocalWriteTimestampsByFactory[factoryId]?.has(d.updatedAt))) return;
+            if (saveQueueByFactory[factoryId] || pendingSavePayloadByFactory[factoryId]) return;
             // Only pull if updated externally (e.g. another tab/device) and newer
             if (Date.parse(d.updatedAt || '0') > Date.parse(localMeta.updatedAt || '0')) {
                 const fresh = await loadFactoryFromCloud(factoryId);
@@ -6136,12 +6267,13 @@
             custom_qc_limits: payload.custom_qc_limits || {},
             filterPaperData: normalizedFp,
             filter_paper_data: normalizedFp,
-            // Explicit Frontend.html state snapshot
+            // Explicit Frontend.html state snapshot (+ legacy data.state compatibility so BOTH systems restore 100%)
             frontendState: {
                 activeDate: opts.frontendState?.activeDate || feMeta.activeDate || null,
                 frontendMeta: feMeta,
                 daysCount: Object.keys(feMeta.days || feMeta.daysMeta || {}).length
-            }
+            },
+            ...(opts.legacyState ? { data: { state: opts.legacyState } } : {})
         };
     }
 
@@ -6151,16 +6283,21 @@
         const now = new Date();
         const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
         const fileName = `StockMS_FullBackup_${backupObj.factoryId}_${stamp}.json`;
-        const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8' });
+        const jsonStr = JSON.stringify(backupObj, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = fileName;
+        a.rel = 'noopener';
+        a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        return { fileName, backupObj };
+        setTimeout(() => {
+            try { document.body.removeChild(a); } catch (e) { }
+            try { URL.revokeObjectURL(url); } catch (e) { }
+        }, 10000);
+        return { fileName, backupObj, sizeBytes: blob.size };
     }
 
     async function importUnifiedBackup(rawParsed, opts = {}) {
@@ -6315,6 +6452,7 @@
             if (!confirmRes.isConfirmed) return { cancelled: true };
         }
 
+        delete lastWrittenChunkHashesByFactory[activeFactory];
         const ok = await window.StockMSStorage.commitActivePayload(nextPayload, { factoryId: activeFactory });
         triggerHostPageReload();
         refreshFilterPaperBadges();

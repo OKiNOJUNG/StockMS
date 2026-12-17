@@ -236,6 +236,10 @@
             const sapLoc = baseMatch?.sapLoc || (/^\d{4}$/.test(tid) ? tid : '-');
             const chartNo = baseMatch?.chartNo || tid;
 
+            const gs = (safePayload.global_settings && typeof safePayload.global_settings === 'object') ? safePayload.global_settings : {};
+            const includeInCap = global.StockMSDegreeGroups?.isTankIncludedInCapacity
+                ? global.StockMSDegreeGroups.isTankIncludedInCapacity(t, tankConfig, gs)
+                : (tc.status !== 'bonded' && tc.status !== 'repair' && tc.includeInCap !== false);
             const tankEntry = {
                 id: tid,
                 chartNo,
@@ -254,6 +258,8 @@
                 nov17: 0,
                 status: tc.status || 'normal',
                 statusNote: tc.note || '',
+                includeInCap,
+                explicitIncludeInCap: typeof tc.includeInCap === 'boolean' ? tc.includeInCap : null,
                 priorLotInfo: cfgOverride.priorLotInfo !== undefined ? cfgOverride.priorLotInfo : (baseMatch?.priorLotInfo || '')
             };
             if (bId === 'b113') tankEntry.label = `ถังรอบรรจุ (${tid})`;
@@ -395,7 +401,12 @@
             defaultB111TankId: (masterTanks.find(t => t.building === 'b111' && t.status === 'normal')
                 || masterTanks.find(t => t.category !== 'raw' && t.building !== 'b113' && t.status === 'normal')
                 || masterTanks[0])?.id || '1/111',
-            degreeGroups
+            degreeGroups,
+            globalSettings: (safePayload.global_settings && typeof safePayload.global_settings === 'object') ? safePayload.global_settings : {},
+            tankConfig,
+            useCapacityChecklist: global.StockMSDegreeGroups?.hasExplicitCapacityChecklist
+                ? global.StockMSDegreeGroups.hasExplicitCapacityChecklist(allTanksList, tankConfig, safePayload.global_settings || {})
+                : false
         };
     }
 
@@ -454,6 +465,7 @@
         // A) Distillation IN (type === 'IN' into aging or b110)
         const distInTxs = dayTxs.filter(tx => String(tx.type || '').toUpperCase() === 'IN' && is70Tank(tx.tankId) && !isBlendingVesselId(tx.tankId));
         const distByTank = {};
+        const distBooking521ByTank = {};
         const distOrder = [];
         const distBatches = [];
         let d1 = 0, d2 = 0, d3 = 0, d4 = 0;
@@ -466,16 +478,23 @@
                 distOrder.push(tx.tankId);
             }
             distByTank[tx.tankId] = round4(distByTank[tx.tankId] + v);
+            if (tx.feMeta?.booking521 && !distBooking521ByTank[tx.tankId]) {
+                distBooking521ByTank[tx.tankId] = String(tx.feMeta.booking521);
+            }
             distBatches.push({ id: tx.id, tankId: tx.tankId, amount: v, batch: tx.batch || '', notes: tx.notes || '' });
             if (idx === 0) d1 = round4(d1 + v);
             else if (idx === 1) d2 = round4(d2 + v);
             else if (idx === 2) d3 = round4(d3 + v);
             else d4 = round4(d4 + v);
         });
-        const distTargets = distOrder.length > 0
-            ? distOrder.map(tid => ({ tankId: tid, amount: distByTank[tid] }))
-            : [{ tankId: profile.defaultAgingTankId, amount: 0 }];
         const prevDist = safePrevFe?.distillation || {};
+        const prevDist521Map = {};
+        (Array.isArray(prevDist.targetTanks) ? prevDist.targetTanks : []).forEach(dt => {
+            if (dt?.tankId && dt?.booking521) prevDist521Map[dt.tankId] = String(dt.booking521);
+        });
+        const distTargets = distOrder.length > 0
+            ? distOrder.map(tid => ({ tankId: tid, amount: distByTank[tid], booking521: distBooking521ByTank[tid] || prevDist521Map[tid] || '' }))
+            : [{ tankId: profile.defaultAgingTankId, amount: 0, booking521: '' }];
         // Extract molasses supplier if recorded in notes or safePrevFe
         let molFromNotes = '';
         for (const tx of distInTxs) {
@@ -697,18 +716,21 @@
             }
         }
 
-        // Recover 311 (transfer311) & 261 (issue261) metadata from blend txs if safePrevFe is missing
+        // Recover 311 (transfer311), 261 (issue261) & 521 (receiveDoc521) metadata from blend txs if safePrevFe is missing
         const recovered311 = [];
         const recovered261 = [];
         const recoveredTank261 = {};
+        let recovered521 = '';
         [...blendOuts, ...blendIns].forEach(tx => {
             const fm = tx.feMeta || {};
             if (Array.isArray(fm.transfer311)) fm.transfer311.forEach(v => { if (v && !recovered311.includes(v)) recovered311.push(String(v)); });
             if (Array.isArray(fm.issue261)) fm.issue261.forEach(v => { if (v && !recovered261.includes(v)) recovered261.push(String(v)); });
             if (fm.tank261 && typeof fm.tank261 === 'object') Object.assign(recoveredTank261, fm.tank261);
             if (tx.type === 'BLEND_IN' && fm.issue261ForTank) recoveredTank261[tx.tankId] = String(fm.issue261ForTank);
+            if (fm.receiveDoc521 && !recovered521) recovered521 = String(fm.receiveDoc521);
         });
         const prevTotal261 = safePrevFe?.blending?.totalMatDoc || recovered261.join(', ') || '';
+        const prevReceive521 = safePrevFe?.blending?.receiveDoc521 || recovered521 || '';
         const prevTank261 = (safePrevFe?.blending?.tankMatDocs && Object.keys(safePrevFe.blending.tankMatDocs).length)
             ? safePrevFe.blending.tankMatDocs
             : recoveredTank261;
@@ -736,6 +758,11 @@
             rate2BatchIndices: null,
             totalMatDoc: prevTotal261,
             totalMatDocManual: Boolean(safePrevFe?.blending?.totalMatDocManual),
+            receiveDoc521: prevReceive521,
+            total70UsedLiters: safePrevFe?.blending?.total70UsedLiters ?? null,
+            total70UsedManual: Boolean(safePrevFe?.blending?.total70UsedManual),
+            customRates: Array.isArray(safePrevFe?.blending?.customRates) ? safePrevFe.blending.customRates : null,
+            batchRateMap: Array.isArray(safePrevFe?.blending?.batchRateMap) ? safePrevFe.blending.batchRateMap : null,
             tankMatDocs: prevTank261,
             tankMatDocsManual: safePrevFe?.blending?.tankMatDocsManual || {},
             sourceTanks70,
@@ -1081,6 +1108,7 @@
             const usePerReceiver = validTargets.length === 1 && Math.abs(Number(validTargets[0].amount) - dSum) < 0.05 && dVals.some(v => v > 0);
             if (usePerReceiver) {
                 const tid = validTargets[0].tankId;
+                const b521 = String(validTargets[0].booking521 || '').trim();
                 const tDeg = String(profile?.tankById?.[tid]?.degreeKey || '70');
                 const savedBatches = Array.isArray(dist._sourceBatches) ? dist._sourceBatches : [];
                 let seq = 0;
@@ -1096,10 +1124,11 @@
                         volume: round4(dv),
                         batch,
                         targetDegree: tDeg,
-                        notes: `D${i + 1}${molText ? ` • กากน้ำตาล: ${molText}` : ''}`,
+                        notes: `D${i + 1}${b521 ? ` • ใบจอง(521): ${b521}` : ''}${molText ? ` • กากน้ำตาล: ${molText}` : ''}`,
                         relatedGroup: distGroup,
                         createdAt: nowIso,
-                        feSource: 'frontend'
+                        feSource: 'frontend',
+                        ...(b521 ? { feMeta: { booking521: b521 } } : {})
                     };
                     generated.push(tx);
                     sim.pushIn(tx);
@@ -1108,6 +1137,7 @@
                 validTargets.forEach((dt, idx) => {
                     const amt = round4(dt.amount);
                     if (amt <= 0) return;
+                    const b521 = String(dt.booking521 || '').trim();
                     const tDeg = String(profile?.tankById?.[dt.tankId]?.degreeKey || '70');
                     const batch = prevBatchByTypeTank[`IN::${dt.tankId}`] || makeIndexBatchCode(ceDate, 'G', idx + 1);
                     const tx = {
@@ -1118,10 +1148,11 @@
                         volume: amt,
                         batch,
                         targetDegree: tDeg,
-                        notes: `รับกลั่น D1–D4${molText ? ` • กากน้ำตาล: ${molText}` : ''}`,
+                        notes: `รับกลั่น D1–D4${b521 ? ` • ใบจอง(521): ${b521}` : ''}${molText ? ` • กากน้ำตาล: ${molText}` : ''}`,
                         relatedGroup: distGroup,
                         createdAt: nowIso,
-                        feSource: 'frontend'
+                        feSource: 'frontend',
+                        ...(b521 ? { feMeta: { booking521: b521 } } : {})
                     };
                     generated.push(tx);
                     sim.pushIn(tx);
@@ -1288,9 +1319,11 @@
                     .map(b => String(b.sapOrder || '').trim())
                     .filter(Boolean))];
                 const eff311List = tank311.length ? tank311 : all311;
+                const receive521 = String(bl.receiveDoc521 || '').trim();
                 const tankNoteParts = [
                     eff311List.length ? `ใบโอน(311): ${eff311List.join(', ')}` : '',
-                    tank261 ? `ใบตัด(261): ${tank261}` : ''
+                    tank261 ? `ใบตัด(261): ${tank261}` : '',
+                    receive521 ? `ใบรับ(521): ${receive521}` : ''
                 ].filter(Boolean).join(' • ');
                 const rawQc = qcByTank[tid] || prevQcByTank[tid] || null;
                 const qcData = rawQc ? {
@@ -1321,6 +1354,7 @@
                         issue261: tank261 ? tank261.split(',').map(s => s.trim()).filter(Boolean) : all261From37,
                         issue261ForTank: tank261 || '',
                         totalIssue261: total261,
+                        receiveDoc521: receive521,
                         highDegSources: highDegSourceSnapshots
                     }
                 };
@@ -1574,18 +1608,27 @@
         return { payload, dayTxSig: dayCopy._txSig, generatedCount: generated.length };
     }
 
-    function commitDeleteDayToPayload(basePayload, beDateKey) {
+    function commitDeleteDayToPayload(basePayload, beDateKey, opts = {}) {
         const payload = JSON.parse(JSON.stringify(basePayload || {}));
         const normDate = (typeof global.normalizeDateBE === 'function') ? global.normalizeDateBE : beToCe;
         const ceDate = beToCe(beDateKey);
         const allTxs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
-        // Keep INITIAL_IN if present on that date, remove operational transactions of that date
+        const keepNonFeInitial = opts.deleteInitialIn !== true;
         payload.liquor_transactions = allTxs.filter(tx => {
-            if (normDate(tx.date) !== ceDate) return true;
-            return String(tx.type || '').toUpperCase() === 'INITIAL_IN';
+            const txCe = beToCe(normDate(tx.date));
+            if (txCe !== ceDate) return true;
+            if (keepNonFeInitial && String(tx.type || '').toUpperCase() === 'INITIAL_IN' && tx.feSource !== 'frontend') {
+                return true;
+            }
+            return false;
         });
         const feMeta = ensureFrontendMeta(payload);
         delete feMeta.days[beDateKey];
+        delete feMeta.days[ceDate];
+        if (feMeta.activeDate === beDateKey || feMeta.activeDate === ceDate) {
+            const remKeys = Object.keys(feMeta.days).sort();
+            feMeta.activeDate = remKeys[remKeys.length - 1] || null;
+        }
         payload.updatedAt = new Date().toISOString();
         return payload;
     }

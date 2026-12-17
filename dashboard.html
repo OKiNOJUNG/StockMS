@@ -2105,11 +2105,13 @@
             Object.keys(BUILDINGS).forEach(k => zoneStats[k] = { vol: 0, cap: 0 });
             Object.values(tankStates).forEach(t => {
                 if (isBlendingTank(t.id)) return;
-                const st = tankConfig[t.id]?.status;
-                if (st === 'bonded' || st === 'repair') return;
+                const tDef = customTanks.find(ct => ct.id === t.id) || t;
+                const included = window.StockMSDegreeGroups?.isTankIncludedInCapacity
+                    ? window.StockMSDegreeGroups.isTankIncludedInCapacity(tDef, tankConfig, globalSettings)
+                    : (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair');
                 if (zoneStats[t.b]) {
-                    zoneStats[t.b].vol += t.vol;
-                    zoneStats[t.b].cap += t.cap;
+                    if (tankConfig[t.id]?.status !== 'bonded') zoneStats[t.b].vol += t.vol;
+                    if (included) zoneStats[t.b].cap += t.cap;
                 }
             });
             renderZoneBar(zoneStats);
