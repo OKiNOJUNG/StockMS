@@ -2826,9 +2826,10 @@
         category: activityOpts.category || 'tx',
         actionLabel: activityOpts.actionLabel || `บันทึก/แก้ไขข้อมูลรายวัน (${day.displayDate || dateKey})`,
         summaryText: activityOpts.summaryText || `วันที่ ${day.displayDate || dateKey} • ปรุง ${fmtNum(recon.blendingPlan?.total40 || 0)} L · จ่ายบรรจุ ${fmtNum(recon.summary113?.colH || 0)} L · รับกลั่น ${fmtNum(recon.distTotal || 0)} L`,
-        forceAudit: Boolean(activityOpts.forceAudit)
+        forceAudit: Boolean(activityOpts.forceAudit),
+        localOnly: Boolean(activityOpts.localOnly)
       });
-      if (ok) {
+      if (ok && !activityOpts.localOnly) {
         _feDirtyState.dirty = false;
         _feDirtyState.metaDirty = false;
         _feDirtyState.dirtyDateKey = null;
@@ -2893,11 +2894,13 @@
         flushFrontendDayCommitNow(dateKey, opts);
         return;
       }
+      // Save draft locally to IDB + cross-tab after 1.2s (0 Firestore writes while typing);
+      // Cloud DB sync runs automatically every 1 minute (ensureFrontendAutoSaveLoop), on explicit Save, or on tab hide!
       clearTimeout(_feSyncCommitTimer);
       _feSyncCommitTimer = setTimeout(() => {
         _feSyncCommitTimer = null;
-        flushFrontendDayCommitNow(dateKey, opts);
-      }, 900);
+        flushFrontendDayCommitNow(dateKey, { ...opts, localOnly: true });
+      }, 1200);
     }
 
     async function refreshFrontendFactoryControls() {
@@ -4963,7 +4966,13 @@
         if (cloudOk) {
           showToast('ลบวันที่และซิงค์ 2 ระบบสำเร็จ', `ลบวันที่ ${disp} ออกจาก Frontend + index.html และ Cloud DB แล้ว${syncElapsedSec ? ` (${syncElapsedSec} วิ)` : ''}`, 'success');
         } else {
-          showToast('ลบในเครื่อง + ซิงค์ index.html แล้ว (รอซิงค์ Cloud)', `ลบวันที่ ${disp} ในแคชแล้ว ระบบจะซิงค์ขึ้นฐานข้อมูลอัตโนมัติ`, 'warning');
+          const cErr = window.StockMSStorage?.getLastCloudError?.();
+          const reasonTxt = cErr?.code === 'resource-exhausted'
+            ? 'โควต้าเขียนรายวัน Firebase Firestore เต็ม (20,000 ครั้ง/วัน)'
+            : (cErr?.code === 'timeout'
+              ? 'ซิงค์ Cloud DB หมดเวลา (อาจติดโควต้าเต็มหรือเน็ตขัดข้อง)'
+              : (cErr?.code || 'ไม่สามารถเชื่อมต่อ Cloud DB'));
+          showToast('ลบในเครื่อง + ซิงค์ index.html แล้ว (รอซิงค์ Cloud)', `${reasonTxt} — เก็บสถานะรอซิงค์ไว้ในเครื่องแล้ว (ปิดเปิดใหม่ข้อมูลที่ลบไม่เด้งกลับ)`, 'warning');
         }
         if (reopenCalendar) openDateExplorerModal(calYear, calMonth);
       });

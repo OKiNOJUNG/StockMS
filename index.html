@@ -315,110 +315,117 @@
     <!-- Floating Glass Toast Container (Differentiated Feedback) -->
     <div id="toastContainer" class="fixed top-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none max-w-sm w-full"></div>
 
-    <!-- Sticky Glass Navigation Bar -->
-    <nav class="sticky top-0 z-50 glass-panel border-b border-white/60 dark:border-slate-800/80 px-3 sm:px-6 lg:px-8 py-3 transition-all duration-300 shadow-sm">
-        <div class="container mx-auto flex flex-col xl:flex-row justify-between items-center gap-3.5">
-            <!-- Brand & Info (Single-line Title, Team directly below) -->
-            <div class="flex items-center gap-3 w-full xl:w-auto justify-between sm:justify-start">
-                <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 text-white rounded-2xl shadow-lg shadow-indigo-500/25 flex items-center justify-center transform transition-transform hover:rotate-6 flex-shrink-0">
-                        <i class="fas fa-wine-bottle text-xl"></i>
-                    </div>
-                    <div class="flex flex-col min-w-0">
-                        <!-- Line 1: Strictly Single-line Blending Stock Control -->
-                        <h1 class="text-lg sm:text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight whitespace-nowrap leading-tight">Blending Stock Control</h1>
-                        <!-- Line 2: BLENDING Team below Blending Stock Control -->
-                        <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-                            <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-gradient-to-r from-indigo-500/15 to-purple-500/15 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-200/60 dark:border-indigo-800/60 shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap">
-                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span> BLENDING Team
-                            </span>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:flex items-center gap-1.5 whitespace-nowrap">
+    <!-- Sticky Glass Navigation Bar (Clean Proportional 2-Row Grouped Layout) -->
+    <nav class="sticky top-0 z-50 glass-panel border-b border-white/60 dark:border-slate-800/80 px-3 sm:px-5 lg:px-6 py-2 transition-all duration-300 shadow-sm">
+        <div class="w-full max-w-[1600px] mx-auto flex flex-col gap-1.5">
+            <!-- Row 1: Brand Identity + Live Status, Factory Switcher, Alerts & Session Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <!-- Brand & Info -->
+                <div class="flex items-center gap-2 min-w-0 justify-between sm:justify-start w-full sm:w-auto">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <div class="w-9 h-9 bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 text-white rounded-xl shadow-md shadow-indigo-500/25 flex items-center justify-center transform transition-transform hover:rotate-6 flex-shrink-0">
+                            <i class="fas fa-wine-bottle text-base"></i>
+                        </div>
+                        <div class="flex flex-col min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <h1 class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 tracking-tight whitespace-nowrap leading-tight">Blending Stock Control</h1>
+                                <span class="text-[9.5px] font-bold uppercase tracking-wider bg-gradient-to-r from-indigo-500/15 to-purple-500/15 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded-full border border-indigo-200/60 dark:border-indigo-800/60 inline-flex items-center gap-1 whitespace-nowrap">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span> BLENDING
+                                </span>
+                            </div>
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium hidden 2xl:flex items-center gap-1 whitespace-nowrap leading-tight">
                                 <span>Department of Blending</span>
-                                <span class="text-slate-300 dark:text-slate-600">•</span>
-                                <span class="text-slate-400 dark:text-slate-500">Technical Operations</span>
+                                <span class="text-slate-300">•</span>
+                                <span class="text-slate-400">Technical Operations</span>
                             </div>
                         </div>
                     </div>
+
+                    <!-- Quick Mobile Fullscreen Control -->
+                    <div class="flex items-center gap-1 sm:hidden">
+                        <button onclick="toggleAppFullscreen()" title="ขยายเต็มหน้าจอ" class="btn-glass p-2 rounded-xl text-xs bg-white/70 text-slate-600 border border-slate-200/80">
+                            <i class="fas fa-expand stockms-fs-icon text-blue-600"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Quick Mobile Fullscreen Control -->
-                <div class="flex items-center gap-1 sm:hidden">
-                    <button onclick="toggleAppFullscreen()" title="ขยายเต็มหน้าจอ" class="btn-glass p-2 rounded-xl text-xs bg-white/70 text-slate-600 border border-slate-200/80">
-                        <i class="fas fa-expand stockms-fs-icon text-blue-600"></i>
-                    </button>
-                </div>
+                <!-- Dynamic Mount: Account, DB Status, Factory Selector, Online Presence, QC Alert & Session Buttons -->
+                <div id="stockmsHeaderStatusMount" class="flex flex-wrap items-center justify-start xl:justify-end gap-1.5 text-xs flex-1 min-w-0"></div>
             </div>
-            
-            <!-- Quick Action Tools & System Controls (Categorized Responsive Clusters with Guide Lines) -->
-            <div class="flex flex-wrap justify-center xl:justify-end items-center gap-1.5 sm:gap-2 w-full xl:w-auto">
+
+            <!-- Row 2: Categorized Action Toolbar (Proportional Single-Row Left-to-Right Clusters) -->
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
                 <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(this)">
 
-                <!-- Group 1: คุณภาพ & ผังคลัง -->
-                <div class="stockms-nav-group">
-                    <span class="stockms-nav-group-label hidden 2xl:inline">คุณภาพ &amp; ผังถัง</span>
-                    <a href="Frontend.html" target="_blank" rel="noopener" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold border border-emerald-500/40 shadow-sm transition whitespace-nowrap" title="เปิดหน้ากรอกข้อมูลหน้างานรายวัน (Frontend.html) เชื่อมโยง Real-time">
-                        <i class="fas fa-clipboard-list"></i>
-                        <span>กรอกข้อมูลหน้างาน</span>
-                    </a>
-                    <a href="dashboard.html" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-rose-500/15 via-amber-500/15 to-indigo-500/15 hover:from-rose-500/25 hover:via-amber-500/25 hover:to-indigo-500/25 text-rose-700 rounded-xl text-xs font-bold border border-rose-300/60 shadow-sm transition whitespace-nowrap" title="เปิดศูนย์เฝ้าระวังคุณภาพและแดชบอร์ดภาพรวม (QC Dashboard)">
-                        <i class="fas fa-microscope text-rose-500"></i>
-                        <span>QC Dashboard</span>
-                    </a>
-                    <button onclick="openStockLayout()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800/90 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold shadow-sm border border-slate-700/50 whitespace-nowrap">
-                        <i class="fas fa-th text-indigo-400"></i>
-                        <span>Stock Layout</span>
-                    </button>
+                <!-- Left Cluster: Core Operations, Reports & Tank Config -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <!-- Group 1: งานหน้างาน & ผังถัง -->
+                    <div class="stockms-nav-group">
+                        <span class="stockms-nav-group-label hidden 2xl:inline">หน้างาน</span>
+                        <a href="Frontend.html" target="_blank" rel="noopener" class="btn-glass flex items-center gap-1 px-2 py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-lg text-[11px] font-bold border border-emerald-500/40 shadow-sm transition whitespace-nowrap" title="เปิดหน้ากรอกข้อมูลหน้างานรายวัน (Frontend.html) เชื่อมโยง Real-time">
+                            <i class="fas fa-clipboard-list"></i>
+                            <span>กรอกข้อมูลหน้างาน</span>
+                        </a>
+                        <a href="dashboard.html" class="btn-glass flex items-center gap-1 px-2 py-1 bg-gradient-to-r from-rose-500/15 via-amber-500/15 to-indigo-500/15 hover:from-rose-500/25 hover:via-amber-500/25 hover:to-indigo-500/25 text-rose-700 rounded-lg text-[11px] font-bold border border-rose-300/60 shadow-sm transition whitespace-nowrap" title="เปิดศูนย์เฝ้าระวังคุณภาพและแดชบอร์ดภาพรวม (QC Dashboard)">
+                            <i class="fas fa-microscope text-rose-500"></i>
+                            <span>QC Dashboard</span>
+                        </a>
+                        <button onclick="openStockLayout()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-slate-800/90 hover:bg-slate-900 text-white rounded-lg text-[11px] font-semibold shadow-sm border border-slate-700/50 whitespace-nowrap">
+                            <i class="fas fa-th text-indigo-400"></i>
+                            <span>Stock Layout</span>
+                        </button>
+                    </div>
+
+                    <!-- Group 2: รายงาน & ตรวจสอบ -->
+                    <div class="stockms-nav-group">
+                        <span class="stockms-nav-group-label hidden 2xl:inline">รายงาน</span>
+                        <button onclick="openDailyReport()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-indigo-600/90 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold shadow-sm shadow-indigo-500/20 border border-indigo-500/40 whitespace-nowrap">
+                            <i class="fas fa-file-alt"></i>
+                            <span>Daily Report</span>
+                        </button>
+                        <button onclick="openAuditReport()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-teal-600/90 hover:bg-teal-700 text-white rounded-lg text-[11px] font-semibold shadow-sm shadow-teal-500/15 border border-teal-500/40 whitespace-nowrap">
+                            <i class="fas fa-search-location"></i>
+                            <span>Audit Trail</span>
+                        </button>
+                    </div>
+
+                    <!-- Group 3: ตั้งค่าคลัง & วัสดุ -->
+                    <div class="stockms-nav-group">
+                        <span class="stockms-nav-group-label hidden 2xl:inline">ตั้งค่าคลัง</span>
+                        <button onclick="openMasterSettingsModal()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 rounded-lg text-[11px] font-bold transition border border-amber-300/60 shadow-sm whitespace-nowrap">
+                            <i class="fas fa-cogs text-amber-600"></i>
+                            <span>ตั้งค่าระบบ</span>
+                        </button>
+                        <button onclick="manageTankSettings()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-purple-500/15 hover:bg-purple-500/25 text-purple-800 rounded-lg text-[11px] font-semibold transition border border-purple-300/60 shadow-sm whitespace-nowrap">
+                            <i class="fas fa-tools text-purple-600"></i>
+                            <span>ปรับปรุง/ทัณฑ์บน</span>
+                        </button>
+                        <button onclick="window.StockMSUI?.openFilterPaperModal?.()" class="btn-glass flex items-center gap-1 px-2 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-900 rounded-lg text-[11px] font-bold transition border border-cyan-300/70 shadow-sm whitespace-nowrap" title="จัดการสต็อกกระดาษกรองสุราหลังปรุง">
+                            <i class="fas fa-filter text-cyan-600"></i>
+                            <span>กระดาษกรอง</span>
+                            <span id="navMainFilterPaperBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none"></span>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="stockms-nav-divider hidden md:block" aria-hidden="true"></div>
+                <!-- Right Cluster: Admin Suite (Dynamic Mount) + Backup JSON -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div id="stockmsHeaderAdminMount" class="flex flex-wrap items-center gap-1.5"></div>
 
-                <!-- Group 2: รายงาน & ตรวจสอบ -->
-                <div class="stockms-nav-group">
-                    <span class="stockms-nav-group-label hidden 2xl:inline">รายงาน &amp; ตรวจสอบ</span>
-                    <button onclick="openDailyReport()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-600/90 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm shadow-indigo-500/20 border border-indigo-500/40 whitespace-nowrap">
-                        <i class="fas fa-file-alt"></i>
-                        <span>Daily Report</span>
-                    </button>
-                    <button onclick="openAuditReport()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-teal-600/90 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold shadow-sm shadow-teal-500/15 border border-teal-500/40 whitespace-nowrap">
-                        <i class="fas fa-search-location"></i>
-                        <span>Audit Trail</span>
-                    </button>
-                </div>
-
-                <div class="stockms-nav-divider hidden md:block" aria-hidden="true"></div>
-
-                <!-- Group 3: โครงสร้างคลัง -->
-                <div class="stockms-nav-group">
-                    <span class="stockms-nav-group-label hidden 2xl:inline">ตั้งค่าถัง</span>
-                    <button onclick="openMasterSettingsModal()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 rounded-xl text-xs font-bold transition border border-amber-300/60 shadow-sm whitespace-nowrap">
-                        <i class="fas fa-cogs text-amber-600"></i>
-                        <span>ตั้งค่าระบบ</span>
-                    </button>
-                    <button onclick="manageTankSettings()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 text-purple-800 rounded-xl text-xs font-semibold transition border border-purple-300/60 shadow-sm whitespace-nowrap">
-                        <i class="fas fa-tools text-purple-600"></i>
-                        <span>ปรับปรุง/ทัณฑ์บน</span>
-                    </button>
-                    <button onclick="window.StockMSUI?.openFilterPaperModal?.()" class="btn-glass flex items-center gap-1.5 px-2.5 py-1.5 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-900 rounded-xl text-xs font-bold transition border border-cyan-300/70 shadow-sm whitespace-nowrap" title="จัดการสต็อกกระดาษกรองสุราหลังปรุง">
-                        <i class="fas fa-filter text-cyan-600"></i>
-                        <span>กระดาษกรอง</span>
-                        <span id="navMainFilterPaperBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none"></span>
-                    </button>
-                </div>
-
-                <div class="stockms-nav-divider hidden md:block" aria-hidden="true"></div>
-
-                <!-- Group 4: จัดการข้อมูล JSON -->
-                <div class="stockms-nav-group">
-                    <span class="stockms-nav-group-label hidden 2xl:inline">Backup JSON</span>
-                    <button onclick="document.getElementById('importFile').click()" title="นำเข้าข้อมูล (Import JSON)" class="btn-glass px-2 py-1.5 bg-white/80 hover:bg-white text-slate-600 rounded-xl text-xs font-medium border border-slate-200/80 shadow-sm">
-                        <i class="fas fa-file-import"></i>
-                    </button>
-                    <button onclick="exportData()" title="สำรองข้อมูล (Backup JSON)" class="btn-glass px-2 py-1.5 bg-white/80 hover:bg-white text-slate-600 rounded-xl text-xs font-medium border border-slate-200/80 shadow-sm">
-                        <i class="fas fa-file-export"></i>
-                    </button>
-                    <button onclick="resetSystem()" title="ล้างข้อมูลระบบ (Clear Data)" class="btn-glass px-2 py-1.5 bg-red-50/80 hover:bg-red-100 text-red-600 rounded-xl text-xs font-medium border border-red-200/80 shadow-sm">
-                        <i class="fas fa-trash-alt"></i>
-                    </button>
+                    <!-- Group 4: Backup JSON -->
+                    <div class="stockms-nav-group">
+                        <button onclick="document.getElementById('importFile').click()" title="นำเข้าข้อมูล (Import JSON)" class="btn-glass px-2 py-1 bg-white/85 hover:bg-white text-slate-700 rounded-lg text-[11px] font-semibold border border-slate-200/80 shadow-sm flex items-center gap-1">
+                            <i class="fas fa-file-import text-indigo-600"></i>
+                            <span class="hidden 2xl:inline">Import</span>
+                        </button>
+                        <button onclick="exportData()" title="สำรองข้อมูล (Backup JSON)" class="btn-glass px-2 py-1 bg-white/85 hover:bg-white text-slate-700 rounded-lg text-[11px] font-semibold border border-slate-200/80 shadow-sm flex items-center gap-1">
+                            <i class="fas fa-file-export text-emerald-600"></i>
+                            <span class="hidden 2xl:inline">Backup</span>
+                        </button>
+                        <button onclick="resetSystem()" title="ล้างข้อมูลระบบ (Clear Data)" class="btn-glass px-2 py-1 bg-red-50/85 hover:bg-red-100 text-red-600 rounded-lg text-[11px] font-semibold border border-red-200/80 shadow-sm">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

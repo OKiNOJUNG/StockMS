@@ -1362,18 +1362,18 @@ body.kosmate-force-mobile .kosmate-bottom-nav {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.45rem;
-    border-radius: 0.9rem;
-    background: rgba(248, 250, 252, 0.72);
-    border: 1px solid rgba(226, 232, 240, 0.9);
+    gap: 0.3rem;
+    padding: 0.22rem 0.42rem;
+    border-radius: 0.85rem;
+    background: rgba(248, 250, 252, 0.82);
+    border: 1px solid rgba(226, 232, 240, 0.92);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .stockms-nav-group-label {
-    font-size: 9px;
+    font-size: 9.5px;
     font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     color: #64748b;
     padding: 0 0.25rem;
     white-space: nowrap;

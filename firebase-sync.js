@@ -98,9 +98,96 @@
     const lastWrittenChunkHashesByFactory = {};
     const lastWrittenChunkCountByFactory = {};
     const knownParentDocExistsByFactory = {};
+    const lastSyncedCloudUpdatedAtByFactory = {};
+    const latestRemoteCloudUpdatedAtByFactory = {};
     const recentLocalWriteTimestampsByFactory = {};
     let lastCloudSaveError = null;
     let tabActiveFactoryId = null;
+
+    function withCloudTimeout(promise, ms = 12000, code = 'timeout') {
+        let timerId = null;
+        return Promise.race([
+            promise,
+            new Promise((_, reject) => {
+                timerId = setTimeout(() => {
+                    const err = new Error(`Cloud DB sync timed out (${Math.round(ms / 1000)}s) — อาจเกิดจากโควต้า Firestore เต็มหรือเครือข่ายขัดข้อง`);
+                    err.code = code;
+                    reject(err);
+                }, ms);
+            })
+        ]).finally(() => { if (timerId) clearTimeout(timerId); });
+    }
+
+    function mergeConcurrentPayloads(remotePayload, basePayload, localPayload) {
+        if (!remotePayload || !basePayload || !localPayload) return localPayload;
+        const merged = clonePayloadSnapshot(remotePayload) || JSON.parse(JSON.stringify(remotePayload));
+        // 1) Transaction-level 3-way merge (preserves concurrent edits/deletes on different days/tanks!)
+        const baseTxs = Array.isArray(basePayload.liquor_transactions) ? basePayload.liquor_transactions : [];
+        const localTxs = Array.isArray(localPayload.liquor_transactions) ? localPayload.liquor_transactions : [];
+        const remoteTxs = Array.isArray(merged.liquor_transactions) ? merged.liquor_transactions : [];
+        const baseMap = new Map(baseTxs.map(t => [String(t.id), t]));
+        const localMap = new Map(localTxs.map(t => [String(t.id), t]));
+        const mergedMap = new Map(remoteTxs.map(t => [String(t.id), t]));
+
+        // Apply deletions made locally (present in base, absent in local)
+        baseTxs.forEach(t => {
+            const id = String(t.id);
+            if (!localMap.has(id)) mergedMap.delete(id);
+        });
+        // Apply additions & modifications made locally
+        localTxs.forEach(t => {
+            const id = String(t.id);
+            const old = baseMap.get(id);
+            if (!old || JSON.stringify(old) !== JSON.stringify(t)) {
+                mergedMap.set(id, JSON.parse(JSON.stringify(t)));
+            }
+        });
+        merged.liquor_transactions = Array.from(mergedMap.values());
+
+        // 2) Frontend day-level 3-way merge (planning_data.frontendMeta.days)
+        const baseDays = basePayload.planning_data?.frontendMeta?.days || {};
+        const localDays = localPayload.planning_data?.frontendMeta?.days || {};
+        if (!merged.planning_data || typeof merged.planning_data !== 'object') merged.planning_data = {};
+        if (!merged.planning_data.frontendMeta || typeof merged.planning_data.frontendMeta !== 'object') {
+            merged.planning_data.frontendMeta = { version: 1, days: {} };
+        }
+        const mergedDays = { ...(merged.planning_data.frontendMeta.days || {}) };
+        Object.keys(baseDays).forEach(dk => {
+            if (!(dk in localDays)) delete mergedDays[dk];
+        });
+        Object.keys(localDays).forEach(dk => {
+            if (!(dk in baseDays) || JSON.stringify(baseDays[dk]) !== JSON.stringify(localDays[dk])) {
+                mergedDays[dk] = JSON.parse(JSON.stringify(localDays[dk]));
+            }
+        });
+        merged.planning_data.frontendMeta.days = mergedDays;
+        if (localPayload.planning_data?.frontendMeta?.activeDate !== basePayload.planning_data?.frontendMeta?.activeDate) {
+            merged.planning_data.frontendMeta.activeDate = localPayload.planning_data?.frontendMeta?.activeDate || null;
+        }
+
+        // 3) Tank-config key-level 3-way merge
+        const baseTc = basePayload.tank_config || {};
+        const localTc = localPayload.tank_config || {};
+        const mergedTc = { ...(merged.tank_config || {}) };
+        Object.keys(baseTc).forEach(k => { if (!(k in localTc)) delete mergedTc[k]; });
+        Object.keys(localTc).forEach(k => {
+            if (JSON.stringify(baseTc[k]) !== JSON.stringify(localTc[k])) {
+                mergedTc[k] = JSON.parse(JSON.stringify(localTc[k]));
+            }
+        });
+        merged.tank_config = mergedTc;
+
+        // 4) Other settings: apply local change only if local actually modified that section
+        ['active_tanks', 'custom_tanks', 'custom_buildings', 'custom_degree_groups', 'global_settings', 'custom_qc_limits', 'filter_paper_data', 'tank_settings_history'].forEach(k => {
+            if (JSON.stringify(basePayload[k] ?? null) !== JSON.stringify(localPayload[k] ?? null)) {
+                merged[k] = JSON.parse(JSON.stringify(localPayload[k]));
+            }
+        });
+
+        merged.initialized = true;
+        merged.updatedAt = new Date().toISOString();
+        return merged;
+    }
 
     function fastChunkHash(slice) {
         let str = '';
@@ -1364,7 +1451,7 @@
     function isUserConsideredOnline(rec) {
         if (!rec || rec.onlineStatus !== true) return false;
         const ts = Date.parse(rec.lastSeenAt || rec.updatedAt || '0') || 0;
-        return ts > 0 && (Date.now() - ts) <= 95000;
+        return ts > 0 && (Date.now() - ts) <= 320000;
     }
 
     function stopPresenceHeartbeat() {
@@ -1383,6 +1470,8 @@
             globalBcChannel?.postMessage({ type: 'USER_PRESENCE_HEARTBEAT', entry });
         } catch (e) { }
         renderOnlinePresenceUI();
+        // Skip Firestore heartbeat writes when tab is hidden (except explicit offline/logout) to protect daily quota!
+        if (onlineStatus && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         if (fbDb && fbAuth?.currentUser) {
             const nowIso = new Date().toISOString();
             const presencePayload = {
@@ -1395,25 +1484,22 @@
                 updatedAt: nowIso
             };
             try {
-                await fbDb.collection('presence').doc(s.username).set(presencePayload, { merge: true });
-            } catch (e) { /* Ignore if offline */ }
-            try {
-                await fbDb.collection('users').doc(s.username).update({
-                    authUid: fbAuth.currentUser.uid,
-                    onlineStatus: !!onlineStatus,
-                    lastSeenAt: nowIso,
-                    updatedAt: nowIso
-                });
-            } catch (e) { /* Ignore if offline or rule prevents updating */ }
+                await withCloudTimeout(
+                    fbDb.collection('presence').doc(s.username).set(presencePayload, { merge: true }),
+                    6000,
+                    'presence-timeout'
+                );
+            } catch (e) { /* Ignore if offline or quota exhausted */ }
         }
     }
 
     function startPresenceHeartbeat() {
         stopPresenceHeartbeat();
         publishUserPresence(true);
+        // 3-minute heartbeat (down from 25s + removed duplicate /users write -> 97% fewer Firestore writes!)
         presenceHeartbeatTimer = setInterval(() => {
             if (getSession()) publishUserPresence(true);
-        }, 25000);
+        }, 180000);
     }
 
     function getMergedPresenceList() {
@@ -1856,7 +1942,8 @@
                 username: payload.username || '',
                 factoryName: payload.factoryName || payload.username || '',
                 initialized: !!payload.initialized,
-                updatedAt: payload.updatedAt || new Date().toISOString()
+                updatedAt: payload.updatedAt || new Date().toISOString(),
+                ...(payload._dirtyOffline ? { _dirtyOffline: true } : {})
             };
             TENANT_KEYS.forEach(k => {
                 if (payload[k] !== undefined) {
@@ -3845,22 +3932,36 @@
             const localPayload = await readOfflineFallbackPayload(factoryId);
             const cloudTs = Date.parse(cloudPayload.updatedAt || '0') || 0;
             const localTs = Date.parse(localPayload.updatedAt || '0') || 0;
-
-            cloudStatus = 'online';
-            cloudStatusNote = 'ซิงค์ข้อมูลออนไลน์สำเร็จ';
-            updateCloudBadgeUI();
+            lastSyncedCloudUpdatedAtByFactory[factoryId] = cloudPayload.updatedAt;
 
             // Fresh device (localPayload.initialized === false) & cloud initialized => always use cloud data
             if (cloudPayload.initialized && !localPayload.initialized) {
+                cloudStatus = 'online';
+                cloudStatusNote = 'ซิงค์ข้อมูลออนไลน์สำเร็จ';
+                updateCloudBadgeUI();
                 await writeTenantLocalPayload(factoryId, cloudPayload);
                 return cloudPayload;
             }
             if (!cloudPayload.initialized && localPayload.initialized) {
+                cloudStatus = 'offline';
+                cloudStatusNote = 'มีข้อมูลในเครื่องรอซิงค์ขึ้น Cloud DB';
+                updateCloudBadgeUI();
                 return localPayload;
             }
             if (localPayload._dirtyOffline === true && localTs > cloudTs && localPayload.initialized) {
+                cloudStatus = 'offline';
+                cloudStatusNote = 'มีข้อมูลที่ยังไม่ได้ซิงค์ขึ้น Cloud DB (กำลังลองซิงค์ซ้ำ)';
+                updateCloudBadgeUI();
+                setTimeout(() => {
+                    if (getActiveFactoryId() === factoryId && memoryTenantPayloads[factoryId]?._dirtyOffline) {
+                        saveFactoryToCloudNow(factoryId, memoryTenantPayloads[factoryId]).catch(() => { });
+                    }
+                }, 2500);
                 return localPayload;
             }
+            cloudStatus = 'online';
+            cloudStatusNote = 'ซิงค์ข้อมูลออนไลน์สำเร็จ';
+            updateCloudBadgeUI();
             await writeTenantLocalPayload(factoryId, cloudPayload);
             return cloudPayload;
         } catch (err) {
@@ -3872,7 +3973,7 @@
         }
     }
 
-    async function saveFactoryToCloudNowImpl(factoryId, payload) {
+    async function saveFactoryToCloudNowImpl(factoryId, payload, opts = {}) {
         if (IS_STAGING) {
             try {
                 const cloned = clonePayloadSnapshot(payload) || payload;
@@ -3906,6 +4007,51 @@
             lastCloudSaveError = null;
             cloudStatus = 'syncing';
             updateCloudBadgeUI();
+
+            // Optimistic concurrency check: if another user updated this factory while we were editing/deleting,
+            // 3-way merge our local delta onto the fresh remote payload so NEITHER user's work is overwritten!
+            const remoteTs = Date.parse(latestRemoteCloudUpdatedAtByFactory[factoryId] || '0') || 0;
+            const lastSyncedTs = Date.parse(lastSyncedCloudUpdatedAtByFactory[factoryId] || '0') || 0;
+            if (remoteTs > lastSyncedTs && opts?.baseBeforeEdit) {
+                currentStage = 'concurrent-merge';
+                try {
+                    const docRefMerge = fbDb.collection('factories').doc(factoryId);
+                    const rSnap = await withCloudTimeout(docRefMerge.get({ source: 'server' }), 8000, 'timeout');
+                    if (rSnap && rSnap.exists) {
+                        const rDoc = rSnap.data() || {};
+                        const rTxs = await withCloudTimeout(fetchLiveFactoryChunksDirect(docRefMerge, rDoc), 10000, 'timeout');
+                        const rPlan = (rDoc.planningData && typeof rDoc.planningData === 'object') ? { ...rDoc.planningData } : {};
+                        const rFp = normalizeFilterPaperData(rPlan.filterPaper);
+                        const rDeg = normalizeDegreeGroups(rPlan.degreeGroups);
+                        delete rPlan.filterPaper;
+                        delete rPlan.degreeGroups;
+                        const remotePayload = {
+                            username: factoryId,
+                            factoryName: rDoc.factoryName || factoryId,
+                            initialized: true,
+                            updatedAt: rDoc.updatedAt || new Date().toISOString(),
+                            liquor_transactions: rTxs,
+                            tank_config: rDoc.tankConfig || {},
+                            active_tanks: rDoc.activeTanks || { high: null, deg40: null, nextHigh: null, next40: null },
+                            planning_data: rPlan,
+                            custom_tanks: Array.isArray(rDoc.customTanks) ? rDoc.customTanks : UNIFIED_DEFAULT_TANKS,
+                            custom_buildings: rDoc.customBuildings || JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS)),
+                            custom_degree_groups: rDeg,
+                            global_settings: rDoc.globalSettings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
+                            tank_settings_history: Array.isArray(rDoc.tankSettingsHistory) ? rDoc.tankSettingsHistory : [],
+                            custom_qc_limits: rDoc.customQCLimits || {},
+                            filter_paper_data: rFp
+                        };
+                        payload = mergeConcurrentPayloads(remotePayload, opts.baseBeforeEdit, payload);
+                        payload._dirtyOffline = true;
+                        await writeTenantLocalPayload(factoryId, payload);
+                        applyPayloadToWorkingLocalStorage(payload, factoryId);
+                    }
+                } catch (mergeErr) {
+                    console.warn('Concurrent merge skipped (fallback to local payload):', mergeErr);
+                }
+            }
+
             const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
             const txChunks = splitTransactionsIntoSafeChunks(txs);
             const chunkCount = Math.max(1, txChunks.length);
@@ -4032,7 +4178,8 @@
                 const exec = async () => {
                     const batch = fbDb.batch();
                     buildFn(batch);
-                    await batch.commit();
+                    // Hard 12s timeout prevents Firebase SDK exponential backoff from hanging status forever on quota/network failure!
+                    await withCloudTimeout(batch.commit(), 12000, 'timeout');
                 };
                 try {
                     await exec();
@@ -4040,6 +4187,8 @@
                     if (bErr && bErr.code === 'permission-denied') {
                         await ensureCloudUserDocExists(factoryId);
                         await exec();
+                    } else if (bErr && (bErr.code === 'resource-exhausted' || bErr.code === 'timeout')) {
+                        throw bErr;
                     } else {
                         await new Promise(r => setTimeout(r, 250));
                         await exec();
@@ -4114,11 +4263,11 @@
 
                 currentStage = 'factory-doc';
                 try {
-                    await docRef.set(factoryWriteData);
+                    await withCloudTimeout(docRef.set(factoryWriteData), 12000, 'timeout');
                 } catch (writeErr) {
                     if (writeErr && writeErr.code === 'permission-denied') {
                         await ensureCloudUserDocExists(factoryId);
-                        await docRef.set(factoryWriteData);
+                        await withCloudTimeout(docRef.set(factoryWriteData), 12000, 'timeout');
                     } else {
                         throw writeErr;
                     }
@@ -4127,6 +4276,7 @@
             knownParentDocExistsByFactory[factoryId] = true;
             lastWrittenChunkHashesByFactory[factoryId] = nextHashes;
             lastWrittenChunkCountByFactory[factoryId] = chunkCount;
+            lastSyncedCloudUpdatedAtByFactory[factoryId] = payload.updatedAt;
 
             if (payload._dirtyOffline) {
                 delete payload._dirtyOffline;
@@ -4143,20 +4293,27 @@
             if (payload) payload._dirtyOffline = true;
             await writeTenantLocalPayload(factoryId, payload);
             broadcastCrossTabSync(factoryId, payload?.updatedAt || new Date().toISOString());
+            const errCode = err?.code || 'unknown';
+            const isQuotaOrTimeout = errCode === 'resource-exhausted' || errCode === 'timeout' || /quota|resource-exhausted/i.test(String(err?.message || ''));
             lastCloudSaveError = {
-                code: err?.code || 'unknown',
+                code: errCode,
                 message: err?.message || String(err || 'Cloud sync failed'),
-                stage: currentStage
+                stage: currentStage,
+                isQuotaOrTimeout
             };
             console.warn('Cloud save warning:', currentStage, err);
             cloudStatus = 'offline';
-            cloudStatusNote = `บันทึกในแคชเครื่อง (รอซิงค์ใหม่: ${lastCloudSaveError.code})`;
+            cloudStatusNote = errCode === 'resource-exhausted'
+                ? 'โควต้าเขียนรายวัน Firestore เต็ม (บันทึกในเครื่องแล้ว • รอซิงค์ใหม่)'
+                : (errCode === 'timeout'
+                    ? 'ซิงค์ Cloud DB หมดเวลา/โควต้าเต็ม (บันทึกในเครื่องแล้ว • กดลองซิงค์ใหม่)'
+                    : `บันทึกในแคชเครื่อง (รอซิงค์ใหม่: ${errCode})`);
             updateCloudBadgeUI();
             return false;
         }
     }
 
-    function saveFactoryToCloudNow(factoryId, explicitPayload) {
+    function saveFactoryToCloudNow(factoryId, explicitPayload, opts = {}) {
         if (!factoryId) return Promise.resolve(false);
         if (cloudSyncTimer) {
             clearTimeout(cloudSyncTimer);
@@ -4165,11 +4322,18 @@
         const payload = clonePayloadSnapshot(explicitPayload || readWorkingPayload(factoryId)) || (explicitPayload || readWorkingPayload(factoryId));
         payload.initialized = true;
         payload.updatedAt = new Date().toISOString();
+        // Mark _dirtyOffline BEFORE cloud write so closing/reopening browser mid-hang NEVER loses local deletes/edits!
+        if (!IS_STAGING) payload._dirtyOffline = true;
         writeTenantLocalPayload(factoryId, payload);
 
         const nextGen = (saveGenerationByFactory[factoryId] || 0) + 1;
         saveGenerationByFactory[factoryId] = nextGen;
-        pendingSavePayloadByFactory[factoryId] = { gen: nextGen, payload };
+        const prevPendingBase = pendingSavePayloadByFactory[factoryId]?.baseBeforeEdit || null;
+        pendingSavePayloadByFactory[factoryId] = {
+            gen: nextGen,
+            payload,
+            baseBeforeEdit: prevPendingBase || opts?.baseBeforeEdit || null
+        };
 
         if (saveQueueByFactory[factoryId]) {
             // Coalesce into running drain loop — prevents stacking 5+ full cloud writes back-to-back
@@ -4182,7 +4346,7 @@
                 while (pendingSavePayloadByFactory[factoryId]) {
                     const job = pendingSavePayloadByFactory[factoryId];
                     delete pendingSavePayloadByFactory[factoryId];
-                    lastOk = await saveFactoryToCloudNowImpl(factoryId, job.payload);
+                    lastOk = await saveFactoryToCloudNowImpl(factoryId, job.payload, { baseBeforeEdit: job.baseBeforeEdit });
                 }
             } finally {
                 delete saveQueueByFactory[factoryId];
@@ -4232,7 +4396,11 @@
             const d = snap.data() || {};
             const localMeta = readTenantLocalPayload(factoryId);
             if (d.updatedAt && (d.updatedAt === lastLocalCloudWriteAtByFactory[factoryId] || recentLocalWriteTimestampsByFactory[factoryId]?.has(d.updatedAt))) return;
+            if (d.updatedAt) {
+                latestRemoteCloudUpdatedAtByFactory[factoryId] = d.updatedAt;
+            }
             if (saveQueueByFactory[factoryId] || pendingSavePayloadByFactory[factoryId]) return;
+            if (localMeta._dirtyOffline === true && Date.parse(localMeta.updatedAt || '0') >= Date.parse(d.updatedAt || '0')) return;
             // Only pull if updated externally (e.g. another tab/device) and newer
             if (Date.parse(d.updatedAt || '0') > Date.parse(localMeta.updatedAt || '0')) {
                 const fresh = await loadFactoryFromCloud(factoryId);
@@ -6233,15 +6401,21 @@
                 username: fId,
                 factoryName: explicitPayload.factoryName || getLocalUsersRegistry()[fId]?.displayName || fId,
                 initialized: true,
-                updatedAt: new Date().toISOString()
+                updatedAt: new Date().toISOString(),
+                ...(!IS_STAGING ? { _dirtyOffline: true } : {})
             });
             // Await local IDB write & broadcast IMMEDIATELY so open index.html/dashboard.html tabs update in <50ms!
             await writeTenantLocalPayload(fId, nextPayload);
             applyPayloadToWorkingLocalStorage(nextPayload, fId);
             broadcastCrossTabSync(fId, nextPayload.updatedAt);
-            const ok = await saveFactoryToCloudNow(fId, nextPayload);
-            if (!opts.skipAudit && beforeSnap) {
-                // Non-blocking background audit log (1-write delta) so UI & sync finish immediately
+            if (opts.localOnly) {
+                refreshMobileShellData();
+                refreshQcPendingReminders();
+                return true;
+            }
+            const ok = await saveFactoryToCloudNow(fId, nextPayload, { baseBeforeEdit: beforeSnap });
+            if (ok && !opts.skipAudit && beforeSnap) {
+                // Non-blocking background audit log (1-write delta) ONLY when cloud commit succeeded
                 recordWorkspaceChangeLog(fId, beforeSnap, nextPayload, opts).catch(() => { });
             }
             refreshMobileShellData();
@@ -7531,89 +7705,150 @@
             return;
         }
 
-        // Inject Categorized User / Admin / Presence / Sync / Fullscreen Bar inside existing desktop navbar
-        const navContainer = document.querySelector('body > nav > div.container');
-        if (navContainer && !document.getElementById('stockmsNavControlBar')) {
-            const bar = document.createElement('div');
-            bar.id = 'stockmsNavControlBar';
-            bar.className = 'w-full flex flex-wrap items-center justify-between gap-2 pt-2.5 mt-1 border-t border-slate-200/70 text-xs';
-            bar.innerHTML = `
-                <div class="flex flex-wrap items-center gap-2">
-                    <!-- Group: ผู้ใช้งาน & สถานะ DB -->
+        // Inject Categorized User / Admin / Presence / Sync / Fullscreen Controls cleanly into 2-row header mounts
+        const statusMount = document.getElementById('stockmsHeaderStatusMount');
+        const adminMount = document.getElementById('stockmsHeaderAdminMount');
+        if (statusMount && !document.getElementById('stockmsNavStatusCluster')) {
+            statusMount.innerHTML = `
+                <div id="stockmsNavStatusCluster" class="flex flex-wrap items-center justify-start xl:justify-end gap-1.5 w-full">
+                    <!-- Group: บัญชี & สถานะ DB -->
                     <div class="stockms-nav-group">
-                        <span class="stockms-nav-group-label hidden 2xl:inline">บัญชี &amp; คลัง</span>
                         <span id="navUserBadge" class="stockms-user-pill">
                             <i class="fas fa-industry"></i>
                             <span id="navUserName">-</span>
                         </span>
-                        <span class="stockms-cloud-badge online stockms-cloud-status-target cursor-pointer" onclick="window.StockMSStorage && window.StockMSStorage.syncNow && window.StockMSStorage.syncNow()" title="บันทึกอัตโนมัติใน ~0.06 วินาที • คลิกเพื่อตรวจสอบ/ซิงค์ซ้ำ"></span>
+                        <span class="stockms-cloud-badge online stockms-cloud-status-target cursor-pointer" onclick="window.StockMSStorage && window.StockMSStorage.syncNow && window.StockMSStorage.syncNow()" title="คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล"></span>
                         <button type="button" id="navSnapshotSyncBtn" onclick="window.StockMSStorage.syncNow()" class="hidden btn-glass px-2 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[10px] flex items-center gap-1 whitespace-nowrap" title="กดเพื่อซิงค์แคชที่ค้างอยู่ขึ้นฐานข้อมูล">
                             <i class="fas fa-sync-alt"></i> <span>ลองซิงค์ใหม่</span>
                         </button>
                     </div>
 
-                    <div id="navAdminFactoryWrap" class="hidden stockms-nav-group items-center gap-1.5">
-                        <label class="text-[10px] font-extrabold text-indigo-700 uppercase">คลังที่ดู:</label>
-                        <select id="navAdminFactorySelect" class="px-2 py-1 rounded-xl border border-indigo-300/70 bg-white text-xs font-extrabold text-indigo-700 outline-none cursor-pointer"></select>
-                    </div>
-
-                    <div id="navAdminOnlineUsersWrap" class="hidden stockms-nav-group items-center gap-1.5 cursor-pointer" onclick="window.StockMSUI.openOnlinePresenceAction()" title="คลิกเพื่อดูผู้ใช้งานออนไลน์ทั้งหมด">
-                        <span class="text-[10px] font-extrabold text-emerald-700 flex items-center gap-1 whitespace-nowrap">
-                            <span class="stockms-live-dot"></span> ออนไลน์ <b id="navAdminOnlineCount">0</b>:
-                        </span>
-                        <div id="navAdminOnlineUsersList" class="flex flex-wrap items-center gap-1"></div>
-                    </div>
-
-                    <button type="button" id="navBtnFilterPaperAlert" onclick="window.StockMSUI.openFilterPaperModal()" class="btn-glass px-2.5 py-1 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-300/90 font-bold text-[11px] flex items-center gap-1.5 whitespace-nowrap" title="จัดการสต็อกและเปลี่ยนกระดาษกรองสุราหลังปรุง">
-                        <span id="navFilterPaperBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
-                        <i class="fas fa-filter text-cyan-600"></i>
-                        <span>กระดาษกรอง</span>
-                    </button>
-                    <button type="button" id="navBtnPendingQcReminder" onclick="window.StockMSUI.openQcPendingReminderModal()" class="hidden btn-glass stockms-qc-alert-btn px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300/90 font-bold text-[11px] items-center gap-1.5 whitespace-nowrap" title="แจ้งเตือนกรอกผลวิเคราะห์ถัง ≥95% (เกิน 24 ชั่วโมง)">
-                        <span id="navPendingQcBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
-                        <i class="fas fa-flask text-rose-500"></i>
-                        <span>รอผลวิเคราะห์ (≥95%)</span>
-                    </button>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <!-- Group: Admin Suite -->
+                    <!-- Group: คลังที่ดู & ผู้ใช้งานออนไลน์ & แจ้งเตือน QC -->
                     <div class="stockms-nav-group">
-                        <span class="stockms-nav-group-label hidden 2xl:inline">ผู้ดูแลระบบ</span>
-                        <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap">
-                            <i class="fas fa-balance-scale-right"></i> เปรียบเทียบโรงงาน &amp; คำแนะนำ
-                        </button>
-                        <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1.5 whitespace-nowrap">
-                            <span class="stockms-live-dot"></span>
-                            <i class="fas fa-history"></i> Logs &amp; ย้อนข้อมูล
-                            <span id="navAdminLogsBadge" class="stockms-admin-logs-badge hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">0</span>
-                        </button>
-                        <button type="button" id="navBtnAdminUsers" onclick="window.StockMSUI.openAdminUserModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
-                            <i class="fas fa-users-cog"></i> จัดการผู้ใช้
+                        <div id="navAdminFactoryWrap" class="hidden items-center gap-1">
+                            <label class="text-[10px] font-extrabold text-indigo-700 whitespace-nowrap">คลัง:</label>
+                            <select id="navAdminFactorySelect" class="px-1.5 py-0.5 rounded-lg border border-indigo-300/70 bg-white text-[11px] font-extrabold text-indigo-700 outline-none cursor-pointer max-w-[165px]"></select>
+                        </div>
+                        <div id="navAdminOnlineUsersWrap" class="hidden items-center gap-1 cursor-pointer px-1 py-0.5 rounded-lg hover:bg-emerald-50/70" onclick="window.StockMSUI.openOnlinePresenceAction()" title="คลิกเพื่อดูผู้ใช้งานออนไลน์ทั้งหมด">
+                            <span class="text-[10px] font-extrabold text-emerald-700 flex items-center gap-1 whitespace-nowrap">
+                                <span class="stockms-live-dot"></span> ออนไลน์ <b id="navAdminOnlineCount">0</b>
+                            </span>
+                            <div id="navAdminOnlineUsersList" class="hidden 2xl:flex flex-wrap items-center gap-1"></div>
+                        </div>
+                        <button type="button" id="navBtnPendingQcReminder" onclick="window.StockMSUI.openQcPendingReminderModal()" class="hidden btn-glass stockms-qc-alert-btn px-2 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300/90 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="แจ้งเตือนกรอกผลวิเคราะห์ถัง ≥95% (เกิน 24 ชั่วโมง)">
+                            <span id="navPendingQcBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
+                            <i class="fas fa-flask text-rose-500"></i>
+                            <span>รอผล QC</span>
                         </button>
                     </div>
 
-                    <div class="stockms-nav-divider hidden md:block" aria-hidden="true"></div>
-
-                    <!-- Group: มุมมอง & เซสชัน -->
+                    <!-- Group: เซสชัน & มุมมอง -->
                     <div class="stockms-nav-group">
-                        <span class="stockms-nav-group-label hidden 2xl:inline">การแสดงผล</span>
-                        <button type="button" onclick="window.StockMSUI.openChangePasswordModal()" class="btn-glass px-2.5 py-1.5 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
-                            <i class="fas fa-key text-blue-600"></i> เปลี่ยนรหัสผ่าน
+                        <button type="button" onclick="window.StockMSUI.openChangePasswordModal()" class="btn-glass px-2 py-1 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="เปลี่ยนรหัสผ่าน">
+                            <i class="fas fa-key text-blue-600"></i><span class="hidden 2xl:inline">รหัสผ่าน</span>
                         </button>
-                        <button type="button" onclick="toggleMobileAppLayout(false)" class="btn-glass px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="สลับเป็นหน้าจอมือถือ (Glassy V10)">
-                            <i class="fas fa-mobile-alt"></i> โหมดมือถือ
+                        <button type="button" onclick="toggleMobileAppLayout(false)" class="btn-glass px-2 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="สลับเป็นหน้าจอมือถือ">
+                            <i class="fas fa-mobile-alt"></i><span class="hidden xl:inline">มือถือ</span>
                         </button>
-                        <button type="button" onclick="toggleAppFullscreen()" class="btn-glass px-2.5 py-1.5 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="ขยายเต็มหน้าจอ">
-                            <i class="fas fa-expand stockms-fs-icon text-indigo-500"></i> <span class="stockms-fs-label">เต็มจอ</span>
+                        <button type="button" onclick="toggleAppFullscreen()" class="btn-glass px-2 py-1 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="ขยายเต็มหน้าจอ">
+                            <i class="fas fa-expand stockms-fs-icon text-indigo-500"></i><span class="stockms-fs-label hidden 2xl:inline">เต็มจอ</span>
                         </button>
-                        <button type="button" onclick="stockmsLogout()" class="btn-glass px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
-                            <i class="fas fa-sign-out-alt"></i> ออกระบบ
+                        <button type="button" onclick="stockmsLogout()" class="btn-glass px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap" title="ออกจากระบบ">
+                            <i class="fas fa-sign-out-alt"></i><span>ออก</span>
                         </button>
                     </div>
                 </div>
             `;
-            navContainer.appendChild(bar);
+            if (adminMount && !document.getElementById('stockmsHeaderAdminGroup')) {
+                adminMount.innerHTML = `
+                    <div id="stockmsHeaderAdminGroup" class="hidden stockms-nav-group items-center">
+                        <span class="stockms-nav-group-label hidden 2xl:inline">ผู้ดูแล</span>
+                        <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap" title="เปรียบเทียบทุกโรงงาน & คำแนะนำ">
+                            <i class="fas fa-balance-scale-right"></i> <span>เทียบโรงงาน</span>
+                        </button>
+                        <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดู Logs Real-Time & ย้อนข้อมูล">
+                            <span class="stockms-live-dot"></span>
+                            <i class="fas fa-history"></i> <span>Logs</span>
+                            <span id="navAdminLogsBadge" class="stockms-admin-logs-badge hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">0</span>
+                        </button>
+                        <button type="button" id="navBtnAdminUsers" onclick="window.StockMSUI.openAdminUserModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="จัดการบัญชีผู้ใช้">
+                            <i class="fas fa-users-cog"></i> <span>ผู้ใช้</span>
+                        </button>
+                    </div>
+                `;
+            }
+        } else {
+            // Fallback for dashboard.html (single clean second row inside flex-wrap navbar)
+            const navContainer = document.querySelector('body > nav > div.container');
+            if (navContainer && !document.getElementById('stockmsNavControlBar')) {
+                const bar = document.createElement('div');
+                bar.id = 'stockmsNavControlBar';
+                bar.className = 'w-full flex flex-wrap items-center justify-between gap-2 pt-2 mt-1 border-t border-slate-200/70 text-xs';
+                bar.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="stockms-nav-group">
+                            <span id="navUserBadge" class="stockms-user-pill">
+                                <i class="fas fa-industry"></i>
+                                <span id="navUserName">-</span>
+                            </span>
+                            <span class="stockms-cloud-badge online stockms-cloud-status-target cursor-pointer" onclick="window.StockMSStorage && window.StockMSStorage.syncNow && window.StockMSStorage.syncNow()" title="คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล"></span>
+                            <button type="button" id="navSnapshotSyncBtn" onclick="window.StockMSStorage.syncNow()" class="hidden btn-glass px-2 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[10px] flex items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-sync-alt"></i> <span>ลองซิงค์ใหม่</span>
+                            </button>
+                        </div>
+                        <div id="navAdminFactoryWrap" class="hidden stockms-nav-group items-center gap-1.5">
+                            <label class="text-[10px] font-extrabold text-indigo-700">คลัง:</label>
+                            <select id="navAdminFactorySelect" class="px-2 py-1 rounded-lg border border-indigo-300/70 bg-white text-[11px] font-extrabold text-indigo-700 outline-none cursor-pointer"></select>
+                        </div>
+                        <div id="navAdminOnlineUsersWrap" class="hidden stockms-nav-group items-center gap-1.5 cursor-pointer" onclick="window.StockMSUI.openOnlinePresenceAction()">
+                            <span class="text-[10px] font-extrabold text-emerald-700 flex items-center gap-1 whitespace-nowrap">
+                                <span class="stockms-live-dot"></span> ออนไลน์ <b id="navAdminOnlineCount">0</b>
+                            </span>
+                            <div id="navAdminOnlineUsersList" class="flex flex-wrap items-center gap-1"></div>
+                        </div>
+                        <button type="button" id="navBtnFilterPaperAlert" onclick="window.StockMSUI.openFilterPaperModal()" class="btn-glass px-2.5 py-1 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-300/90 font-bold text-[11px] flex items-center gap-1.5 whitespace-nowrap">
+                            <span id="navFilterPaperBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
+                            <i class="fas fa-filter text-cyan-600"></i>
+                            <span>กระดาษกรอง</span>
+                        </button>
+                        <button type="button" id="navBtnPendingQcReminder" onclick="window.StockMSUI.openQcPendingReminderModal()" class="hidden btn-glass stockms-qc-alert-btn px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300/90 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
+                            <span id="navPendingQcBadge" class="stockms-qc-alert-badge hidden bg-rose-600 text-white">0</span>
+                            <i class="fas fa-flask text-rose-500"></i>
+                            <span>รอผล QC</span>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <div id="stockmsHeaderAdminGroup" class="hidden stockms-nav-group items-center">
+                            <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-balance-scale-right"></i> เทียบโรงงาน
+                            </button>
+                            <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
+                                <span class="stockms-live-dot"></span>
+                                <i class="fas fa-history"></i> Logs
+                                <span id="navAdminLogsBadge" class="stockms-admin-logs-badge hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">0</span>
+                            </button>
+                            <button type="button" id="navBtnAdminUsers" onclick="window.StockMSUI.openAdminUserModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-users-cog"></i> ผู้ใช้
+                            </button>
+                        </div>
+                        <div class="stockms-nav-group">
+                            <button type="button" onclick="window.StockMSUI.openChangePasswordModal()" class="btn-glass px-2 py-1 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-key text-blue-600"></i> รหัสผ่าน
+                            </button>
+                            <button type="button" onclick="toggleMobileAppLayout(false)" class="btn-glass px-2 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-mobile-alt"></i> มือถือ
+                            </button>
+                            <button type="button" onclick="toggleAppFullscreen()" class="btn-glass px-2 py-1 rounded-xl bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-expand stockms-fs-icon text-indigo-500"></i> <span class="stockms-fs-label">เต็มจอ</span>
+                            </button>
+                            <button type="button" onclick="stockmsLogout()" class="btn-glass px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap">
+                                <i class="fas fa-sign-out-alt"></i> ออก
+                            </button>
+                        </div>
+                    </div>
+                `;
+                navContainer.appendChild(bar);
+            }
         }
 
         wireModalAndFormListeners();
@@ -10045,7 +10280,7 @@
                 }
             });
         };
-        showAdminElems(['navAdminFactoryWrap', 'navBtnAdminCompare', 'navBtnAdminLogs', 'navBtnAdminUsers', 'kmAdminSwitchBar'], true);
+        showAdminElems(['stockmsHeaderAdminGroup', 'navAdminFactoryWrap', 'navBtnAdminCompare', 'navBtnAdminLogs', 'navBtnAdminUsers', 'kmAdminSwitchBar'], true);
         showAdminElems(['kmBtnAdminUsers', 'kmBtnAdminCompare', 'kmBtnAdminLogs'], false);
         updateAdminLogsBadgeUI();
         renderOnlinePresenceUI();
