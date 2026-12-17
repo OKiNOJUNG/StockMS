@@ -4925,10 +4925,12 @@
         renderCurrentView();
 
         let cloudOk = true;
+        let syncElapsedSec = '';
         if (window.StockMSBridge && window.StockMSStorage?.readActivePayload) {
           const basePayload = window.StockMSStorage.readActivePayload();
           if (basePayload) {
-            showToast('กำลังลบและซิงค์ฐานข้อมูล...', `กำลังอัปเดตการลบวันที่ ${disp} ขึ้น Cloud DB`, 'info');
+            const t0 = performance.now();
+            showToast('กำลังลบและซิงค์ฐานข้อมูล...', `กำลังอัปเดตการลบวันที่ ${disp} ขึ้น Cloud DB และซิงค์ index.html`, 'info');
             const nextPayload = window.StockMSBridge.commitDeleteDayToPayload(basePayload, beDateKey, { deleteInitialIn: true });
             try {
               cloudOk = await window.StockMSStorage.commitActivePayload(nextPayload, {
@@ -4939,6 +4941,7 @@
                 summaryText: `ลบรายการรับ-จ่ายทั้งหมดของวันที่ ${disp} (${beDateKey})`,
                 forceAudit: true
               });
+              syncElapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
               const fId = window.StockMSAuth?.getActiveFactoryId?.();
               if (fId) {
                 hydrateFromStockMSPayload(fId, nextPayload);
@@ -4958,9 +4961,9 @@
           }
         }
         if (cloudOk) {
-          showToast('ลบวันที่และซิงค์ฐานข้อมูลสำเร็จ', `ลบข้อมูลวันที่ ${disp} ออกจากทั้ง 2 ระบบและ Cloud DB เรียบร้อย`, 'success');
+          showToast('ลบวันที่และซิงค์ 2 ระบบสำเร็จ', `ลบวันที่ ${disp} ออกจาก Frontend + index.html และ Cloud DB แล้ว${syncElapsedSec ? ` (${syncElapsedSec} วิ)` : ''}`, 'success');
         } else {
-          showToast('ลบในเครื่องแล้ว (รอซิงค์ Cloud)', `ลบวันที่ ${disp} ในแคชแล้ว ระบบจะซิงค์อัตโนมัติในรอบถัดไป`, 'warning');
+          showToast('ลบในเครื่อง + ซิงค์ index.html แล้ว (รอซิงค์ Cloud)', `ลบวันที่ ${disp} ในแคชแล้ว ระบบจะซิงค์ขึ้นฐานข้อมูลอัตโนมัติ`, 'warning');
         }
         if (reopenCalendar) openDateExplorerModal(calYear, calMonth);
       });
@@ -5490,12 +5493,11 @@
 
     function exportSystemBackupJson() {
       try {
-        const legacyWrapper = buildSystemBackupPayload();
-        const legacyState = legacyWrapper?.data?.state || {};
         if (window.StockMSBackup && typeof window.StockMSBackup.exportUnifiedBackup === 'function') {
-          // Build merged dual-system payload SYNCHRONOUSLY inside user click gesture so browser NEVER blocks download!
+          // Exact same compact unified schema & file size as index.html (no 4x days/legacyState duplication!)
           let livePayload = window.StockMSStorage?.readActivePayload?.() || null;
-          if (livePayload && window.StockMSBridge && factoryProfile) {
+          const hasUnsaved = Boolean(_feDirtyState.dirty || _feSyncCommitTimer);
+          if (hasUnsaved && livePayload && window.StockMSBridge && factoryProfile) {
             const curDay = appState.days[appState.activeDate];
             if (curDay) {
               try {
@@ -5519,27 +5521,14 @@
               livePayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(livePayload, appState);
             }
           }
-          const fullFeMeta = {
-            ...(livePayload?.planning_data?.frontendMeta || {}),
-            version: 1,
-            activeDate: appState.activeDate,
-            days: legacyState.days || {},
-            tankConfigs: legacyState.tankConfigs || {},
-            holdTanks: legacyState.holdTanks || {},
-            tankLotHistory: legacyState.tankLotHistory || {},
-            molassesSuppliers: legacyState.molassesSuppliers || null,
-            pctLiquorConfig: legacyState.pctLiquorConfig || null
-          };
           const res = window.StockMSBackup.exportUnifiedBackup({
             sourceApp: 'Frontend.html',
-            explicitPayload: livePayload,
-            frontendMeta: fullFeMeta,
-            frontendState: { activeDate: appState.activeDate },
-            legacyState
+            explicitPayload: livePayload || undefined,
+            frontendState: { activeDate: appState.activeDate }
           });
           if (res) {
-            showToast('Backup ครบทั้ง 2 ระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${res.fileName} (รวมข้อมูล Stock Control + Frontend ครบทุกวัน)`, 'success');
-            // Background cloud sync after download has already started
+            const kb = (res.sizeBytes / 1024).toFixed(1);
+            showToast('Backup ครบทั้ง 2 ระบบสำเร็จ', `ดาวน์โหลดไฟล์ ${res.fileName} (${kb} KB · โครงสร้างเดียวกับ index.html)`, 'success');
             if (_feSyncCommitTimer) {
               clearTimeout(_feSyncCommitTimer);
               _feSyncCommitTimer = null;
@@ -5548,10 +5537,11 @@
             return;
           }
         }
-        // Fallback direct download (still includes full legacyState)
+        // Fallback direct download when StockMSBackup is unavailable
+        const legacyWrapper = buildSystemBackupPayload();
         const now = new Date();
         const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-        const blob = new Blob([JSON.stringify(legacyWrapper, null, 2)], { type: 'application/json;charset=utf-8' });
+        const blob = new Blob([JSON.stringify(legacyWrapper)], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

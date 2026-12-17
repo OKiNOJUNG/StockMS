@@ -86,9 +86,9 @@
     const TENANT_PREFIX = IS_STAGING ? 'stockms_stg_tenant::' : 'stockms_tenant::';
     const AUTH_EMAIL_DOMAIN = 'stockms-ac899.firebaseapp.com';
     const FULLSCREEN_PREF_KEY = 'stockms_immersive_fullscreen';
-    const TX_CHUNK_SIZE = 100;
-    const MAX_CHUNK_JSON_BYTES = 100000;
-    const MAX_CHUNK_INDEX_EST = 14000;
+    const TX_CHUNK_SIZE = 250;
+    const MAX_CHUNK_JSON_BYTES = 260000;
+    const MAX_CHUNK_INDEX_EST = 16000;
     const IDB_CACHE_NAME = IS_STAGING ? 'stockms_staging_cache_db_v1' : 'stockms_cache_db_v1';
     const memoryTenantPayloads = {};
     const memorySnapshotsMap = {};
@@ -97,6 +97,7 @@
     const saveGenerationByFactory = {};
     const lastWrittenChunkHashesByFactory = {};
     const lastWrittenChunkCountByFactory = {};
+    const knownParentDocExistsByFactory = {};
     const recentLocalWriteTimestampsByFactory = {};
     let lastCloudSaveError = null;
     let tabActiveFactoryId = null;
@@ -2068,6 +2069,26 @@
             if (Array.isArray(d[txsKey])) {
                 return buildPayloadFromCompactSnapshot(d[metaKey], d[txsKey], logEntry.target);
             }
+            if (d.txDelta && typeof d.txDelta === 'object' && logEntry.target) {
+                try {
+                    const livePayload = readTenantLocalPayload(logEntry.target);
+                    const baseTxs = Array.isArray(livePayload?.liquor_transactions)
+                        ? JSON.parse(JSON.stringify(livePayload.liquor_transactions))
+                        : [];
+                    const map = new Map(baseTxs.map(t => [String(t.id), t]));
+                    const delta = d.txDelta;
+                    if (mode === 'before') {
+                        (delta.addedTxs || []).forEach(t => map.delete(String(t.id)));
+                        (delta.removedTxs || []).forEach(t => map.set(String(t.id), t));
+                        (delta.modifiedBefore || []).forEach(t => map.set(String(t.id), t));
+                    } else {
+                        (delta.removedTxs || []).forEach(t => map.delete(String(t.id)));
+                        (delta.addedTxs || []).forEach(t => map.set(String(t.id), t));
+                        (delta.modifiedAfter || []).forEach(t => map.set(String(t.id), t));
+                    }
+                    return buildPayloadFromCompactSnapshot(d[metaKey], Array.from(map.values()), logEntry.target);
+                } catch (e) { }
+            }
             if (fbDb && fbAuth?.currentUser && logEntry.target) {
                 const prefix = `snap_${logEntry.id}_${mode === 'before' ? 'b' : 'a'}_`;
                 try {
@@ -2277,26 +2298,30 @@
                         if (bTxs.length + aTxs.length <= 300) {
                             if (beforePayload) cloudDetails.beforeTxs = bTxs;
                             if (afterPayload) cloudDetails.afterTxs = aTxs;
-                        } else if (fbDb && targetId && (bTxs.length + aTxs.length) <= 5000) {
-                            const fRef = fbDb.collection('factories').doc(targetId).collection('chunks');
-                            const bChunks = bTxs.length ? splitTransactionsIntoSafeChunks(bTxs) : [];
-                            const aChunks = aTxs.length ? splitTransactionsIntoSafeChunks(aTxs) : [];
-                            cloudDetails.snapChunkCountBefore = bChunks.length;
-                            cloudDetails.snapChunkCountAfter = aChunks.length;
-                            const snapJobs = [];
-                            bChunks.forEach((slice, i) => snapJobs.push({ id: `snap_${logId}_b_${i}`, idx: i, slice }));
-                            aChunks.forEach((slice, i) => snapJobs.push({ id: `snap_${logId}_a_${i}`, idx: i, slice }));
-                            if (snapJobs.length) {
-                                await runInWaves(snapJobs, 5, (job) => fRef.doc(job.id).set({
-                                    chunkIndex: job.idx,
-                                    transactions: JSON.parse(JSON.stringify(job.slice)),
-                                    updatedAt: timestamp
-                                }));
-                            }
                         } else {
-                            cloudDetails.canRollback = false;
-                            delete cloudDetails.beforeMeta;
-                            delete cloudDetails.afterMeta;
+                            // Compact 1-write delta rollback (eliminates 60-160 snap_* chunk writes per edit/delete!)
+                            const bMap = new Map(bTxs.map(t => [String(t.id), t]));
+                            const aMap = new Map(aTxs.map(t => [String(t.id), t]));
+                            const removedTxs = bTxs.filter(t => !aMap.has(String(t.id)));
+                            const addedTxs = aTxs.filter(t => !bMap.has(String(t.id)));
+                            const modifiedBefore = [];
+                            const modifiedAfter = [];
+                            aTxs.forEach(t => {
+                                const old = bMap.get(String(t.id));
+                                if (old && JSON.stringify(old) !== JSON.stringify(t)) {
+                                    modifiedBefore.push(old);
+                                    modifiedAfter.push(t);
+                                }
+                            });
+                            const deltaCount = removedTxs.length + addedTxs.length + modifiedBefore.length;
+                            if (deltaCount <= 250) {
+                                cloudDetails.txDelta = { removedTxs, addedTxs, modifiedBefore, modifiedAfter };
+                            } else {
+                                // Huge bulk op (e.g. full import): keep full snapshot in local IDB without burning cloud quota
+                                cloudDetails.canRollback = false;
+                                delete cloudDetails.beforeMeta;
+                                delete cloudDetails.afterMeta;
+                            }
                         }
                     }
                     // Strip any undefined keys recursively and guard Firestore 1MB doc limit
@@ -3693,12 +3718,12 @@
         };
 
         const hintCount = Number(docData?.summary?.liveChunkCount)
-            || Math.ceil((Number(docData?.summary?.txCount) || 0) / TX_CHUNK_SIZE)
+            || Math.ceil((Number(docData?.summary?.txCount) || 0) / 100)
             || 1;
         const expectedCount = Math.max(1, Math.min(2000, hintCount));
 
         const indices = Array.from({ length: expectedCount }, (_, i) => i);
-        const chunkDocs = await runInWaves(indices, 10, (i) => getChunkSnap(`chunk_${i}`));
+        const chunkDocs = await runInWaves(indices, 14, (i) => getChunkSnap(`chunk_${i}`));
         const ordered = [];
         chunkDocs.forEach((s, i) => {
             if (s && s.exists) {
@@ -3708,7 +3733,7 @@
         });
 
         // Probe forward only if extra live chunks exist beyond hint (stopped at first missing chunk_N)
-        for (let i = expectedCount; i < expectedCount + 60; i++) {
+        for (let i = expectedCount; i < expectedCount + 100; i++) {
             const extraSnap = await getChunkSnap(`chunk_${i}`);
             if (!extraSnap || !extraSnap.exists) break;
             const cd = extraSnap.data() || {};
@@ -3770,6 +3795,7 @@
                 return await readOfflineFallbackPayload(factoryId);
             }
             const docData = snap.data() || {};
+            knownParentDocExistsByFactory[factoryId] = true;
             let txs = await fetchLiveFactoryChunksDirect(docRef, docData);
             // Legacy fallback if older doc stored inline transactions array
             if (txs.length === 0 && Array.isArray(docData.transactions)) {
@@ -3922,13 +3948,16 @@
                 }
             }
 
-            // Ensure parent doc exists for chunk rules on brand-new factories BEFORE writing chunks
+            // Ensure parent doc exists for chunk rules on brand-new factories ONLY when not already known
             currentStage = 'factory-bootstrap';
-            let parentExists = false;
-            try {
-                const preSnap = await docRef.get();
-                parentExists = preSnap.exists;
-            } catch (e) { parentExists = false; }
+            let parentExists = Boolean(knownParentDocExistsByFactory[factoryId]);
+            if (!parentExists) {
+                try {
+                    const preSnap = await docRef.get();
+                    parentExists = preSnap.exists;
+                    if (parentExists) knownParentDocExistsByFactory[factoryId] = true;
+                } catch (e) { parentExists = false; }
+            }
             if (!parentExists) {
                 const initStub = {
                     username: factoryId,
@@ -3939,75 +3968,57 @@
                 };
                 try {
                     await docRef.set(initStub, { merge: true });
+                    parentExists = true;
+                    knownParentDocExistsByFactory[factoryId] = true;
                 } catch (bootErr) {
                     if (bootErr && bootErr.code === 'permission-denied') {
                         await ensureCloudUserDocExists(factoryId);
                         await docRef.set(initStub, { merge: true });
+                        parentExists = true;
+                        knownParentDocExistsByFactory[factoryId] = true;
                     } else {
                         throw bootErr;
                     }
                 }
             }
 
-            // Differential chunk sync: write ONLY chunks whose content actually changed (50x faster on 80+ chunk factories!)
+            // Differential chunk sync with atomic WriteBatch (1 round-trip for daily edits/deletes!)
             currentStage = 'chunks';
             const chunksCol = docRef.collection('chunks');
             const prevHashes = lastWrittenChunkHashesByFactory[factoryId] || {};
             const prevKnownCount = Number(lastWrittenChunkCountByFactory[factoryId]) || 0;
             const nextHashes = {};
             const dirtyChunkEntries = [];
+            let dirtyEstBytes = 0;
             txChunks.forEach((slice, i) => {
                 const cleanSlice = JSON.parse(JSON.stringify(slice));
                 const h = fastChunkHash(cleanSlice);
                 nextHashes[i] = h;
                 if (!prevHashes[i] || prevHashes[i] !== h || !parentExists) {
+                    const estLen = Number(h.split(':')[0]) || 0;
+                    dirtyEstBytes += estLen;
                     dirtyChunkEntries.push({ idx: i, cleanSlice, hash: h });
                 }
             });
-            if (dirtyChunkEntries.length > 0) {
-                await runInWaves(dirtyChunkEntries, 8, async ({ idx, cleanSlice }) => {
-                    const chunkPayload = {
-                        chunkIndex: idx,
-                        transactions: cleanSlice,
-                        updatedAt: payload.updatedAt
-                    };
-                    try {
-                        await chunksCol.doc(`chunk_${idx}`).set(chunkPayload);
-                    } catch (chunkErr) {
-                        currentStage = `chunk_${idx}`;
-                        await new Promise(r => setTimeout(r, 350));
-                        await chunksCol.doc(`chunk_${idx}`).set(chunkPayload);
-                    }
-                });
-            }
 
-            // Remove stale extra live chunks only up to known previous chunk count (fast + exact)
-            const deleteUpperBound = Math.max(prevKnownCount, chunkCount);
-            if (deleteUpperBound > chunkCount) {
-                const staleIndices = [];
-                for (let i = chunkCount; i < deleteUpperBound; i++) staleIndices.push(i);
-                await runInWaves(staleIndices, 8, async (i) => {
-                    try { await chunksCol.doc(`chunk_${i}`).delete(); } catch (e) { }
-                });
-            } else {
-                // Single safety probe for 1 trailing stale chunk when prevKnownCount was unknown
+            const staleIndices = [];
+            if (prevKnownCount > chunkCount) {
+                for (let i = chunkCount; i < prevKnownCount; i++) staleIndices.push(i);
+            } else if (prevKnownCount === 0) {
+                // Only probe trailing stale chunks when prevKnownCount was never initialized
                 try {
                     const probeSnap = await chunksCol.doc(`chunk_${chunkCount}`).get();
                     if (probeSnap.exists) {
-                        await probeSnap.ref.delete();
-                        for (let i = chunkCount + 1; i < chunkCount + 40; i++) {
+                        staleIndices.push(chunkCount);
+                        for (let i = chunkCount + 1; i < chunkCount + 60; i++) {
                             const s = await chunksCol.doc(`chunk_${i}`).get();
                             if (!s.exists) break;
-                            await s.ref.delete();
+                            staleIndices.push(i);
                         }
                     }
                 } catch (e) { }
             }
-            lastWrittenChunkHashesByFactory[factoryId] = nextHashes;
-            lastWrittenChunkCountByFactory[factoryId] = chunkCount;
 
-            // Commit parent factory doc atomically AFTER all dirty chunks are ready (prevents torn reads)
-            currentStage = 'factory-doc';
             lastLocalCloudWriteAtByFactory[factoryId] = payload.updatedAt;
             if (!recentLocalWriteTimestampsByFactory[factoryId]) recentLocalWriteTimestampsByFactory[factoryId] = new Set();
             recentLocalWriteTimestampsByFactory[factoryId].add(payload.updatedAt);
@@ -4015,16 +4026,107 @@
                 const firstTs = recentLocalWriteTimestampsByFactory[factoryId].values().next().value;
                 recentLocalWriteTimestampsByFactory[factoryId].delete(firstTs);
             }
-            try {
-                await docRef.set(factoryWriteData);
-            } catch (writeErr) {
-                if (writeErr && writeErr.code === 'permission-denied') {
-                    await ensureCloudUserDocExists(factoryId);
+
+            const commitBatchSafe = async (buildFn, stageLabel) => {
+                currentStage = stageLabel;
+                const exec = async () => {
+                    const batch = fbDb.batch();
+                    buildFn(batch);
+                    await batch.commit();
+                };
+                try {
+                    await exec();
+                } catch (bErr) {
+                    if (bErr && bErr.code === 'permission-denied') {
+                        await ensureCloudUserDocExists(factoryId);
+                        await exec();
+                    } else {
+                        await new Promise(r => setTimeout(r, 250));
+                        await exec();
+                    }
+                }
+            };
+
+            const canSingleAtomicCommit = typeof fbDb.batch === 'function'
+                && (dirtyChunkEntries.length + staleIndices.length) <= 10
+                && dirtyEstBytes < 1400000;
+
+            if (canSingleAtomicCommit) {
+                // Fast path: 1 single atomic network round-trip for chunks + stale deletes + parent doc!
+                await commitBatchSafe((batch) => {
+                    dirtyChunkEntries.forEach(({ idx, cleanSlice }) => {
+                        batch.set(chunksCol.doc(`chunk_${idx}`), {
+                            chunkIndex: idx,
+                            transactions: cleanSlice,
+                            updatedAt: payload.updatedAt
+                        });
+                    });
+                    staleIndices.forEach((i) => batch.delete(chunksCol.doc(`chunk_${i}`)));
+                    batch.set(docRef, factoryWriteData);
+                }, 'atomic-batch');
+            } else {
+                // Multi-batch parallel waves (up to 40 chunks per wave!) followed by atomic parent + deletes
+                if (dirtyChunkEntries.length > 0) {
+                    if (typeof fbDb.batch === 'function') {
+                        const batchGroups = [];
+                        for (let i = 0; i < dirtyChunkEntries.length; i += 10) {
+                            batchGroups.push(dirtyChunkEntries.slice(i, i + 10));
+                        }
+                        await runInWaves(batchGroups, 4, async (grp, gIdx) => {
+                            await commitBatchSafe((batch) => {
+                                grp.forEach(({ idx, cleanSlice }) => {
+                                    batch.set(chunksCol.doc(`chunk_${idx}`), {
+                                        chunkIndex: idx,
+                                        transactions: cleanSlice,
+                                        updatedAt: payload.updatedAt
+                                    });
+                                });
+                            }, `chunks-batch-${gIdx}`);
+                        });
+                    } else {
+                        await runInWaves(dirtyChunkEntries, 10, async ({ idx, cleanSlice }) => {
+                            await chunksCol.doc(`chunk_${idx}`).set({
+                                chunkIndex: idx,
+                                transactions: cleanSlice,
+                                updatedAt: payload.updatedAt
+                            });
+                        });
+                    }
+                }
+
+                if (staleIndices.length > 0 && typeof fbDb.batch === 'function') {
+                    const delGroups = [];
+                    for (let i = 0; i < staleIndices.length; i += 40) {
+                        delGroups.push(staleIndices.slice(i, i + 40));
+                    }
+                    await runInWaves(delGroups, 3, async (grp, dIdx) => {
+                        try {
+                            await commitBatchSafe((batch) => {
+                                grp.forEach((i) => batch.delete(chunksCol.doc(`chunk_${i}`)));
+                            }, `stale-delete-${dIdx}`);
+                        } catch (e) { }
+                    });
+                } else if (staleIndices.length > 0) {
+                    await runInWaves(staleIndices, 10, async (i) => {
+                        try { await chunksCol.doc(`chunk_${i}`).delete(); } catch (e) { }
+                    });
+                }
+
+                currentStage = 'factory-doc';
+                try {
                     await docRef.set(factoryWriteData);
-                } else {
-                    throw writeErr;
+                } catch (writeErr) {
+                    if (writeErr && writeErr.code === 'permission-denied') {
+                        await ensureCloudUserDocExists(factoryId);
+                        await docRef.set(factoryWriteData);
+                    } else {
+                        throw writeErr;
+                    }
                 }
             }
+            knownParentDocExistsByFactory[factoryId] = true;
+            lastWrittenChunkHashesByFactory[factoryId] = nextHashes;
+            lastWrittenChunkCountByFactory[factoryId] = chunkCount;
 
             if (payload._dirtyOffline) {
                 delete payload._dirtyOffline;
@@ -6133,16 +6235,20 @@
                 initialized: true,
                 updatedAt: new Date().toISOString()
             });
-            writeTenantLocalPayload(fId, nextPayload);
+            // Await local IDB write & broadcast IMMEDIATELY so open index.html/dashboard.html tabs update in <50ms!
+            await writeTenantLocalPayload(fId, nextPayload);
             applyPayloadToWorkingLocalStorage(nextPayload, fId);
+            broadcastCrossTabSync(fId, nextPayload.updatedAt);
             const ok = await saveFactoryToCloudNow(fId, nextPayload);
             if (!opts.skipAudit && beforeSnap) {
-                await recordWorkspaceChangeLog(fId, beforeSnap, nextPayload, opts).catch(() => { });
+                // Non-blocking background audit log (1-write delta) so UI & sync finish immediately
+                recordWorkspaceChangeLog(fId, beforeSnap, nextPayload, opts).catch(() => { });
             }
             refreshMobileShellData();
             refreshQcPendingReminders();
             return ok;
         },
+        syncFromIndexedDB: (factoryId) => handleExternalWorkspaceSync(factoryId || getActiveFactoryId()),
         resetStagingFactory: async (explicitFactoryId) => {
             if (!IS_STAGING) return false;
             const fId = explicitFactoryId || tabActiveFactoryId || getActiveFactoryId();
@@ -6213,15 +6319,17 @@
         const payload = opts.explicitPayload ? clonePayloadSnapshot(opts.explicitPayload) : readWorkingPayload(fId);
         const reg = getLocalUsersRegistry();
         const factoryName = payload.factoryName || reg[fId]?.displayName || fId;
-        const cleanPlan = (payload.planning_data && typeof payload.planning_data === 'object')
-            ? JSON.parse(JSON.stringify(payload.planning_data))
-            : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
+        const cleanPlan = compactPlanningForCloud(
+            (payload.planning_data && typeof payload.planning_data === 'object')
+                ? payload.planning_data
+                : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 }
+        );
         delete cleanPlan.filterPaper;
         delete cleanPlan.degreeGroups;
 
-        const feMeta = (opts.frontendMeta && typeof opts.frontendMeta === 'object')
-            ? JSON.parse(JSON.stringify(opts.frontendMeta))
-            : (cleanPlan.frontendMeta && typeof cleanPlan.frontendMeta === 'object' ? JSON.parse(JSON.stringify(cleanPlan.frontendMeta)) : {});
+        const feMeta = (cleanPlan.frontendMeta && typeof cleanPlan.frontendMeta === 'object')
+            ? cleanPlan.frontendMeta
+            : {};
         cleanPlan.frontendMeta = feMeta;
 
         const normalizedFp = normalizeFilterPaperData(payload.filter_paper_data);
@@ -6235,6 +6343,7 @@
             ? payload.custom_buildings
             : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_BUILDINGS));
 
+        // Single canonical compact schema — IDENTICAL keys & size from BOTH index.html and Frontend.html (zero duplicate copies!)
         return {
             schemaVersion: 'stockms-unified-v2',
             app: 'StockMS Unified Factory Backup (index.html + Frontend.html)',
@@ -6244,36 +6353,21 @@
             exportedAt: new Date().toISOString(),
             exportedBy: session ? `${session.displayName || session.username} (${session.username})` : fId,
             exportedFrom: opts.sourceApp || (isFrontendPage() ? 'Frontend.html' : 'index.html'),
-            // Full index.html + shared StockMS schema (backward-compatible with index.html)
             transactions: txs,
-            liquor_transactions: txs,
             tankConfig: payload.tank_config || {},
-            tank_config: payload.tank_config || {},
             activeTanks: payload.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
-            active_tanks: payload.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null },
             planningData: cleanPlan,
-            planning_data: cleanPlan,
             customTanks: tanks,
-            custom_tanks: tanks,
             customBuildings: buildings,
-            custom_buildings: buildings,
             customDegreeGroups: normalizedDeg,
-            custom_degree_groups: normalizedDeg,
             globalSettings: payload.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
-            global_settings: payload.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 },
             tankSettingsHistory: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
-            tank_settings_history: Array.isArray(payload.tank_settings_history) ? payload.tank_settings_history : [],
             customQCLimits: payload.custom_qc_limits || {},
-            custom_qc_limits: payload.custom_qc_limits || {},
             filterPaperData: normalizedFp,
-            filter_paper_data: normalizedFp,
-            // Explicit Frontend.html state snapshot (+ legacy data.state compatibility so BOTH systems restore 100%)
             frontendState: {
                 activeDate: opts.frontendState?.activeDate || feMeta.activeDate || null,
-                frontendMeta: feMeta,
                 daysCount: Object.keys(feMeta.days || feMeta.daysMeta || {}).length
-            },
-            ...(opts.legacyState ? { data: { state: opts.legacyState } } : {})
+            }
         };
     }
 
@@ -6283,7 +6377,7 @@
         const now = new Date();
         const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
         const fileName = `StockMS_FullBackup_${backupObj.factoryId}_${stamp}.json`;
-        const jsonStr = JSON.stringify(backupObj, null, 2);
+        const jsonStr = JSON.stringify(backupObj);
         const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

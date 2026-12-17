@@ -8821,6 +8821,7 @@ function safeParseLocalJSON(key, fallback) {
 function reloadAllStorageData() {
     window.simStateCache = {};
     const memPayload = window.StockMSStorage?.getWorkingMemoryPayload?.() || null;
+    const hasMem = Boolean(memPayload && typeof memPayload === 'object');
     const rawLsTxs = localStorage.getItem('liquor_transactions');
     if (!rawLsTxs && !(Array.isArray(memPayload?.liquor_transactions) && memPayload.liquor_transactions.length > 0)) {
         seriesRows = [];
@@ -8828,21 +8829,37 @@ function reloadAllStorageData() {
         trfSrcRows = [];
         trfDestRows = [];
     }
-    const lsTxs = safeParseLocalJSON('liquor_transactions', []);
-    transactions = (Array.isArray(lsTxs) && lsTxs.length > 0)
-        ? lsTxs
-        : (Array.isArray(memPayload?.liquor_transactions) ? JSON.parse(JSON.stringify(memPayload.liquor_transactions)) : lsTxs);
-    tankConfig = safeParseLocalJSON('tank_config', memPayload?.tank_config || {});
-    activeTanks = safeParseLocalJSON('active_tanks', memPayload?.active_tanks || { high: null, deg40: null, nextHigh: null, next40: null });
-    planningData = safeParseLocalJSON('planning_data', memPayload?.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
-    globalSettings = safeParseLocalJSON('global_settings', memPayload?.global_settings || { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 });
-    TANK_DEFINITIONS = safeParseLocalJSON('custom_tanks', memPayload?.custom_tanks ? JSON.parse(JSON.stringify(memPayload.custom_tanks)) : JSON.parse(JSON.stringify(DEFAULT_TANKS)));
+    // Always prefer fresh memoryTenantPayloads (from IDB/Cloud/Cross-Tab) over localStorage so deleted days & >5MB factories sync 100% accurately
+    if (hasMem && Array.isArray(memPayload.liquor_transactions)) {
+        transactions = JSON.parse(JSON.stringify(memPayload.liquor_transactions));
+    } else {
+        transactions = safeParseLocalJSON('liquor_transactions', []);
+    }
+    tankConfig = (hasMem && memPayload.tank_config && typeof memPayload.tank_config === 'object')
+        ? JSON.parse(JSON.stringify(memPayload.tank_config))
+        : safeParseLocalJSON('tank_config', {});
+    activeTanks = (hasMem && memPayload.active_tanks && typeof memPayload.active_tanks === 'object')
+        ? JSON.parse(JSON.stringify(memPayload.active_tanks))
+        : safeParseLocalJSON('active_tanks', { high: null, deg40: null, nextHigh: null, next40: null });
+    planningData = (hasMem && memPayload.planning_data && typeof memPayload.planning_data === 'object')
+        ? JSON.parse(JSON.stringify(memPayload.planning_data))
+        : safeParseLocalJSON('planning_data', { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+    globalSettings = (hasMem && memPayload.global_settings && typeof memPayload.global_settings === 'object')
+        ? JSON.parse(JSON.stringify(memPayload.global_settings))
+        : safeParseLocalJSON('global_settings', { cap40: 1568000, cap35: 1568000, cap30: 1568000, cap28: 1568000, cap70: 0 });
+    TANK_DEFINITIONS = (hasMem && Array.isArray(memPayload.custom_tanks) && memPayload.custom_tanks.length > 0)
+        ? JSON.parse(JSON.stringify(memPayload.custom_tanks))
+        : safeParseLocalJSON('custom_tanks', JSON.parse(JSON.stringify(DEFAULT_TANKS)));
     if (typeof window.ensureReferencedTanksInList === 'function') {
         TANK_DEFINITIONS = window.ensureReferencedTanksInList(TANK_DEFINITIONS, transactions);
     }
-    BUILDINGS = safeParseLocalJSON('custom_buildings', JSON.parse(JSON.stringify(DEFAULT_BUILDINGS)));
+    BUILDINGS = (hasMem && memPayload.custom_buildings && typeof memPayload.custom_buildings === 'object' && Object.keys(memPayload.custom_buildings).length > 0)
+        ? JSON.parse(JSON.stringify(memPayload.custom_buildings))
+        : safeParseLocalJSON('custom_buildings', JSON.parse(JSON.stringify(DEFAULT_BUILDINGS)));
     customDegreeGroups = window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups();
-    tankSettingsHistory = safeParseLocalJSON('tank_settings_history', []);
+    tankSettingsHistory = (hasMem && Array.isArray(memPayload.tank_settings_history))
+        ? JSON.parse(JSON.stringify(memPayload.tank_settings_history))
+        : safeParseLocalJSON('tank_settings_history', []);
     updateBuildingDropdowns();
     renderFilterPaperPlanningCard();
     if (!document.getElementById('dailyReportModal')?.classList.contains('hidden') && typeof loadDailyReportData === 'function') {
@@ -8869,6 +8886,8 @@ if (typeof BroadcastChannel !== 'undefined') {
         const activeId = window.StockMSAuth?.getActiveFactoryId?.();
         if (d.factoryId && activeId && d.factoryId !== activeId) return;
         if (d.type === 'DATA_UPDATED' || d.type === 'QC_LIMITS_UPDATED') {
+            // Defer to firebase-sync.js handleExternalWorkspaceSync (reads fresh IDB -> updates memoryTenantPayloads -> calls reloadAllStorageData + recalculateState)
+            if (window.StockMSStorage?.syncFromIndexedDB) return;
             reloadAllStorageData();
             recalculateState();
         }
@@ -8878,11 +8897,28 @@ if (typeof BroadcastChannel !== 'undefined') {
 window.addEventListener('storage', (e) => {
     const activeId = window.StockMSAuth?.getActiveFactoryId?.();
     if (!window.StockMSAuth?.getSession?.() || !activeId) return;
-    const prefix = window.StockMSAuth?.isStaging?.() ? 'stockms_stg_tenant::' : 'stockms_tenant::';
+    const isStg = Boolean(window.StockMSAuth?.isStaging?.());
+    const pulseKey = isStg ? 'stockms_stg_sync_pulse_v1' : 'stockms_sync_pulse_v1';
+    if (e.key === pulseKey && e.newValue) {
+        try {
+            const p = JSON.parse(e.newValue);
+            const myTabId = window.StockMSAuth?.getTabId?.();
+            if (p?.senderId && myTabId && p.senderId === myTabId) return;
+            if (p?.factoryId && p.factoryId !== activeId) return;
+            if (window.StockMSStorage?.syncFromIndexedDB) {
+                window.StockMSStorage.syncFromIndexedDB(activeId);
+                return;
+            }
+        } catch (err) { }
+    }
+    const prefix = isStg ? 'stockms_stg_tenant::' : 'stockms_tenant::';
     if (e.key && e.key.startsWith(prefix)) {
         const expectedPrefix = `${prefix}${activeId}::`;
         if (!e.key.startsWith(expectedPrefix)) return;
-        if (window.StockMSStorage?.syncFromLocalTenant) window.StockMSStorage.syncFromLocalTenant();
+        if (window.StockMSStorage?.syncFromIndexedDB) {
+            window.StockMSStorage.syncFromIndexedDB(activeId);
+            return;
+        }
         reloadAllStorageData();
         recalculateState();
     }

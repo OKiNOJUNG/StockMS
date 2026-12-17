@@ -1611,11 +1611,13 @@
     function commitDeleteDayToPayload(basePayload, beDateKey, opts = {}) {
         const payload = JSON.parse(JSON.stringify(basePayload || {}));
         const normDate = (typeof global.normalizeDateBE === 'function') ? global.normalizeDateBE : beToCe;
-        const ceDate = beToCe(beDateKey);
+        const ceDate = beToCe(normDate(String(beDateKey || '').trim().slice(0, 10)));
         const allTxs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
         const keepNonFeInitial = opts.deleteInitialIn !== true;
         payload.liquor_transactions = allTxs.filter(tx => {
-            const txCe = beToCe(normDate(tx.date));
+            const rawD = String(tx?.date || '').trim();
+            const dPart = rawD.includes('T') ? rawD.slice(0, 10) : rawD.split(' ')[0];
+            const txCe = beToCe(normDate(dPart));
             if (txCe !== ceDate) return true;
             if (keepNonFeInitial && String(tx.type || '').toUpperCase() === 'INITIAL_IN' && tx.feSource !== 'frontend') {
                 return true;
@@ -1625,6 +1627,10 @@
         const feMeta = ensureFrontendMeta(payload);
         delete feMeta.days[beDateKey];
         delete feMeta.days[ceDate];
+        if (feMeta.daysMeta && typeof feMeta.daysMeta === 'object') {
+            delete feMeta.daysMeta[beDateKey];
+            delete feMeta.daysMeta[ceDate];
+        }
         if (feMeta.activeDate === beDateKey || feMeta.activeDate === ceDate) {
             const remKeys = Object.keys(feMeta.days).sort();
             feMeta.activeDate = remKeys[remKeys.length - 1] || null;
