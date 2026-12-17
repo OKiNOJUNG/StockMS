@@ -209,8 +209,8 @@
         allTanksList.forEach((t, idx) => {
             const tid = String(t?.id || '').trim();
             if (!tid || seen.has(tid)) return;
-            // Omit unused blending mixer vessels (ถังปรุงสุรา 1/2) unless referenced by transactions
-            if (isBlendingVesselId(tid) && !txCountByTank[tid]) return;
+            // Always exclude blending mixer vessels (ถังปรุงสุรา 1/2) from storage capacity & tank inventory
+            if (isBlendingVesselId(tid)) return;
             seen.add(tid);
 
             const bId = resolveFrontendBuildingId(t, customBuildings, degreeGroups);
@@ -236,10 +236,9 @@
             const sapLoc = baseMatch?.sapLoc || (/^\d{4}$/.test(tid) ? tid : '-');
             const chartNo = baseMatch?.chartNo || tid;
 
-            masterTanks.push({
+            const tankEntry = {
                 id: tid,
                 chartNo,
-                label: bId === 'b113' ? `ถังรอบรรจุ (${tid})` : undefined,
                 building: bId,
                 indexBuilding: t.b || (bId === 'aging' ? 'Building_High' : (bId === 'b110' ? 'Building_110' : (bId === 'b111' ? 'Building_111' : bId))),
                 sapLoc,
@@ -256,7 +255,9 @@
                 status: tc.status || 'normal',
                 statusNote: tc.note || '',
                 priorLotInfo: cfgOverride.priorLotInfo !== undefined ? cfgOverride.priorLotInfo : (baseMatch?.priorLotInfo || '')
-            });
+            };
+            if (bId === 'b113') tankEntry.label = `ถังรอบรรจุ (${tid})`;
+            masterTanks.push(tankEntry);
         });
 
         // Sort tanks nicely within each building
@@ -483,14 +484,16 @@
         }
         const distillation = {
             d1, d2, d3, d4,
-            molassesSuppliers: Array.isArray(prevDist.molassesSuppliers) && prevDist.molassesSuppliers.length
-                ? prevDist.molassesSuppliers
-                : (molFromNotes ? molFromNotes.split(/\s*\+\s*/).map(s => s.trim()).filter(Boolean) : undefined),
-            molassesSupplier: prevDist.molassesSupplier || molFromNotes || undefined,
             targetTankId: distTargets[0].tankId,
             targetTanks: distTargets,
             _sourceBatches: distBatches
         };
+        const resolvedMolList = Array.isArray(prevDist.molassesSuppliers) && prevDist.molassesSuppliers.length
+            ? prevDist.molassesSuppliers
+            : (molFromNotes ? molFromNotes.split(/\s*\+\s*/).map(s => s.trim()).filter(Boolean) : null);
+        if (resolvedMolList && resolvedMolList.length) distillation.molassesSuppliers = resolvedMolList;
+        const resolvedMolStr = prevDist.molassesSupplier || molFromNotes || '';
+        if (resolvedMolStr) distillation.molassesSupplier = resolvedMolStr;
 
         // B) Transfers (70° transfers, 40° inter-tank transfers, and 111 -> Bottling Buffer dispatches)
         const transfers70 = [];
@@ -1249,6 +1252,7 @@
                     type: 'BLEND_OUT',
                     volume: vOut,
                     batch: bStr,
+                    targetDegree: String(extracted[0]?.targetDegree || profile?.tankById?.[tid]?.degreeKey || '70'),
                     notes: `Blend Series OUT${idx > 0 ? ` (Tank ${idx + 1})` : ''}.${outNoteParts ? ' ' + outNoteParts : ''}`,
                     relatedGroup: blendGroup,
                     feSource: 'frontend',
@@ -1615,12 +1619,11 @@
         }
         const feMeta = ensureFrontendMeta(payload);
         if (!feMeta.tankConfigs || typeof feMeta.tankConfigs !== 'object') feMeta.tankConfigs = {};
-        feMeta.tankConfigs[tankId] = {
-            ...(feMeta.tankConfigs[tankId] || {}),
-            workingVol: Number(workingVol) > 0 ? Number(workingVol) : undefined,
-            spiritType: spiritType || undefined,
-            degree: Number(degree) > 0 ? Number(degree) : undefined
-        };
+        const nextSpec = { ...(feMeta.tankConfigs[tankId] || {}) };
+        if (Number(workingVol) > 0) nextSpec.workingVol = Number(workingVol);
+        if (spiritType) nextSpec.spiritType = spiritType;
+        if (Number(degree) > 0) nextSpec.degree = Number(degree);
+        feMeta.tankConfigs[tankId] = nextSpec;
         payload.updatedAt = new Date().toISOString();
         return payload;
     }

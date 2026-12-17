@@ -337,42 +337,6 @@
         <!-- Top Hero Grid: Dynamic Liquor Degree Cards (Smart Visibility) + Maturation Alert -->
         <div id="dashHeroGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5"></div>
 
-        <!-- Stock Trend & Daily Net Analytics + Stock Planning (Dynamic Smart Visibility) -->
-        <div id="dashTrendAndPlanningSection" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 glass-card rounded-3xl p-5 sm:p-6 border border-white/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between">
-                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
-                    <div>
-                        <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                            <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
-                            <span>Stock Trend &amp; Daily Net Analytics</span>
-                        </h3>
-                        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">แนวโน้มสต็อกคงเหลือและยอดเคลื่อนไหวสุทธิรายวันแยกตามประเภท/กลุ่มดีกรี</p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                        <input type="month" id="dashChartFilterMonth" onchange="renderDashCombinedTrendChart()" class="glass-input rounded-xl px-2.5 py-1.5 text-xs font-semibold cursor-pointer">
-                        <div id="dashMonthlyNetSummary" class="flex flex-wrap gap-2"></div>
-                        <button type="button" onclick="openDashVizExpand('trend')" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition" title="ขยายเต็มจอ"><i class="fas fa-expand-arrows-alt"></i><span>ขยาย</span></button>
-                    </div>
-                </div>
-                <div class="relative h-72 sm:h-80 w-full">
-                    <canvas id="dashCombinedTrendChart"></canvas>
-                </div>
-            </div>
-
-            <div class="glass-card rounded-3xl p-5 sm:p-6 border border-white/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between">
-                <div>
-                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
-                        <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                            <div class="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center"><i class="fas fa-clipboard-list"></i></div>
-                            <span>Stock Planning (วันคงเหลือ)</span>
-                        </h3>
-                        <a href="index.html" class="text-[10px] font-bold text-indigo-600 hover:underline">ตั้งค่าที่หน้าหลัก</a>
-                    </div>
-                    <div id="dashStockPlanningCardsContainer" class="space-y-2.5"></div>
-                </div>
-            </div>
-        </div>
-
         <!-- Operations Flow Section (Mass Balance 6-Stage Diagram) -->
         <div id="dashOperationsFlowCard" class="glass-card rounded-3xl p-6 relative border border-white/60 dark:border-slate-800/80 shadow-sm">
             <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/60 gap-4">
@@ -1607,7 +1571,6 @@
                 dashVizExpandChartInstance = null;
             }
             const chartMap = {
-                trend: { inst: dashCombinedTrendChartInstance, title: 'Stock Trend & Daily Net Analytics (มุมมองเต็มจอ)', sub: 'แสดงทุกวันและทุกกลุ่มดีกรีในขนาดขยาย' },
                 radar70: { inst: radarChart70Instance, title: 'Quality vs. Standard 70° High Degree', sub: 'ค่าเฉลี่ยคุณภาพ 10 Batch ล่าสุดเทียบ Golden Standard' },
                 radar40: { inst: radarChart40Instance, title: 'Quality vs. Standard (สุราปรุง)', sub: 'ค่าเฉลี่ยคุณภาพสุราปรุงเทียบ Golden Standard' },
                 qcComp: { inst: customQcCompareChartInstance, title: 'Custom Multi-Degree QC Comparator (เต็มจอ)', sub: 'แสดงทุกจุดตรวจวัดและ Label ค่าผลตรวจครบถ้วน' },
@@ -2080,7 +2043,7 @@
                             t.layers.shift(); 
                         }
                     }
-                    if (Math.abs(t.vol) < 0.001) t.vol = 0;
+                    if (Math.abs(t.vol) < 0.001 || t.vol < 0) t.vol = 0;
                 }
             });
 
@@ -2140,9 +2103,12 @@
 
             const zoneStats = {};
             Object.keys(BUILDINGS).forEach(k => zoneStats[k] = { vol: 0, cap: 0 });
-            Object.values(tankStates).forEach(t => { 
+            Object.values(tankStates).forEach(t => {
+                if (isBlendingTank(t.id)) return;
+                const st = tankConfig[t.id]?.status;
+                if (st === 'bonded' || st === 'repair') return;
                 if (zoneStats[t.b]) {
-                    zoneStats[t.b].vol += t.vol; 
+                    zoneStats[t.b].vol += t.vol;
                     zoneStats[t.b].cap += t.cap;
                 }
             });
@@ -2197,7 +2163,7 @@
                                 <div class="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                                     <span>Cap: ${cap > 0 ? cap.toLocaleString() : 'Auto'} L</span>
                                     <span style="color:${esc(color)}">ว่าง: ${cap > 0 ? free.toLocaleString() : '-'} L</span>
-                                    <span class="font-extrabold" style="color:${esc(color)}">${pct.toFixed(1)}%</span>
+                                    <span class="font-extrabold" style="color:${esc(color)}">${pct.toFixed(2)}%</span>
                                 </div>
                             </div>
                         </div>
@@ -2240,35 +2206,6 @@
                 heroGrid.innerHTML = cardsHtml + emptyHeroNote + maturationCardHtml;
             }
 
-            const planBox = document.getElementById('dashStockPlanningCardsContainer');
-            if (planBox) {
-                planBox.innerHTML = visibleEntries.length === 0
-                    ? `<div class="p-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-[11px] text-slate-400">ยังไม่มีกลุ่มน้ำสุราที่มีความเคลื่อนไหวในระบบ</div>`
-                    : visibleEntries.map(entry => {
-                        const grp = entry.group;
-                        const p = window.StockMSDegreeGroups?.getGroupPlanning ? window.StockMSDegreeGroups.getGroupPlanning(grp, planningData) : { usage: 0, supply: 0 };
-                        const daysLeft = p.usage > 0 ? Math.floor((entry.currentVol || 0) / (p.usage / 30)) : null;
-                        const daysCls = daysLeft !== null && daysLeft < (grp.agingDays || 7) ? 'text-red-500' : 'text-slate-700 dark:text-slate-100';
-                        const color = grp.color || '#64748b';
-                        return `
-                            <div class="p-3 rounded-2xl border flex justify-between items-center gap-2" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.30)}" data-dash-plan-card="${esc(grp.degreeKey)}">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-extrabold flex items-center gap-1.5 truncate" style="color:${esc(color)}">
-                                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(color)}"></span>
-                                        <span class="truncate">${esc(grp.name)}</span>
-                                    </div>
-                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">แผนใช้: <b>${p.usage.toLocaleString()}</b> L/ด.${grp.category === 'raw' ? ` • แผนรับ: <b>${p.supply.toLocaleString()}</b>` : ''}</div>
-                                </div>
-                                <div class="text-right font-sans tabular-nums flex-shrink-0">
-                                    <span class="text-lg font-black ${daysCls}">${daysLeft !== null ? daysLeft.toLocaleString() : '∞'}</span>
-                                    <span class="text-[10px] text-slate-400 block leading-none">วันคงเหลือ</span>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-            }
-
-            renderDashCombinedTrendChart({ txs, customTanks, tankConfig, visibilityList, compatStates });
             renderDashDispatchedAgingTable(txs, customTanks);
 
             document.getElementById('lastTime').innerText = now.toLocaleTimeString('th-TH');

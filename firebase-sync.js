@@ -348,26 +348,35 @@
         getGroupCapacity: (group, globalSettings, tankDefs, tankConfig, buildings, explicitGroups) => {
             const gs = globalSettings || {};
             const deg = String(group?.degreeKey || '40');
-            const byDegVal = Number(gs.capByDegree?.[deg]);
-            if (byDegVal > 0) return byDegVal;
-            const legacyKey = `cap${deg}`;
-            if (Number(gs[legacyKey]) > 0) return Number(gs[legacyKey]);
             const defs = Array.isArray(tankDefs) ? tankDefs : [];
             const cfg = tankConfig || {};
             const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
             let directSum = 0;
             let finishedPoolSum = 0;
+            let excludedDirectSum = 0;
+            let excludedFinishedSum = 0;
             defs.forEach(t => {
-                const st = cfg[t.id]?.status;
-                if (st === 'bonded' || st === 'repair') return;
                 if (isDefaultBlendingTankGlobal(t.id) || t.isAutoBottlingBuffer) return;
                 const tg = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, groups);
                 const cap = Number(t.cap) || 0;
-                if (tg.id === group.id || tg.degreeKey === deg) directSum += cap;
-                if (tg.category !== 'raw') finishedPoolSum += cap;
+                const st = cfg[t.id]?.status;
+                const isDirect = tg.id === group.id || tg.degreeKey === deg;
+                const isFinished = tg.category !== 'raw';
+                if (st === 'bonded' || st === 'repair') {
+                    if (isDirect) excludedDirectSum += cap;
+                    if (isFinished) excludedFinishedSum += cap;
+                    return;
+                }
+                if (isDirect) directSum += cap;
+                if (isFinished) finishedPoolSum += cap;
             });
+            const deductCap = excludedDirectSum > 0 ? excludedDirectSum : (group.category === 'finished' ? excludedFinishedSum : 0);
+            const byDegVal = Number(gs.capByDegree?.[deg]);
+            if (byDegVal > 0) return Math.max(0, byDegVal - deductCap);
+            const legacyKey = `cap${deg}`;
+            if (Number(gs[legacyKey]) > 0) return Math.max(0, Number(gs[legacyKey]) - deductCap);
             if (directSum > 0) return directSum;
-            if (group.category === 'finished' && Number(gs.cap40) > 0 && ['40', '35', '30', '28'].includes(deg)) return Number(gs.cap40);
+            if (group.category === 'finished' && Number(gs.cap40) > 0 && ['40', '35', '30', '28'].includes(deg)) return Math.max(0, Number(gs.cap40) - deductCap);
             if (group.category === 'finished' && ['40', '35', '30', '28'].includes(deg)) return finishedPoolSum;
             return 0;
         },
@@ -2172,6 +2181,7 @@
             category: detailsInput.category || 'auth',
             actionLabel: detailsInput.actionLabel || action,
             summaryText: detailsInput.summaryText || '',
+            sourceApp: detailsInput.sourceApp || (isFrontendPage() ? 'Frontend' : 'StockMS'),
             canRollback,
             txCountBefore: txBefore,
             txCountAfter: txAfter,
@@ -2206,7 +2216,8 @@
                     cloudDetails = {
                         category: String(localDetails.category || 'auth').slice(0, 40),
                         actionLabel: String(localDetails.actionLabel || action).slice(0, 120),
-                        summaryText: String(localDetails.summaryText || '').slice(0, 600),
+                        summaryText: String(localDetails.summaryText || '').slice(0, 800),
+                        sourceApp: String(localDetails.sourceApp || (isFrontendPage() ? 'Frontend' : 'StockMS')).slice(0, 32),
                         canRollback,
                         txCountBefore: txBefore,
                         txCountAfter: txAfter,
@@ -2222,7 +2233,7 @@
                         if (bTxs.length + aTxs.length <= 300) {
                             if (beforePayload) cloudDetails.beforeTxs = bTxs;
                             if (afterPayload) cloudDetails.afterTxs = aTxs;
-                        } else if (fbDb && targetId && (bTxs.length + aTxs.length) <= 2000) {
+                        } else if (fbDb && targetId && (bTxs.length + aTxs.length) <= 5000) {
                             const fRef = fbDb.collection('factories').doc(targetId).collection('chunks');
                             const bChunks = bTxs.length ? splitTransactionsIntoSafeChunks(bTxs) : [];
                             const aChunks = aTxs.length ? splitTransactionsIntoSafeChunks(aTxs) : [];
@@ -2239,14 +2250,26 @@
                                 }));
                             }
                         } else {
-                            // Large bulk payload (>2,000 txs): keep full rollback pair in local IndexedDB only so cloud import doesn't double-write
+                            cloudDetails.canRollback = false;
+                            delete cloudDetails.beforeMeta;
+                            delete cloudDetails.afterMeta;
+                        }
+                    }
+                    // Strip any undefined keys recursively and guard Firestore 1MB doc limit
+                    cloudDetails = JSON.parse(JSON.stringify(cloudDetails));
+                    if (JSON.stringify(cloudDetails).length > 760000) {
+                        delete cloudDetails.beforeTxs;
+                        delete cloudDetails.afterTxs;
+                        if (JSON.stringify(cloudDetails).length > 760000) {
                             cloudDetails.canRollback = false;
                             delete cloudDetails.beforeMeta;
                             delete cloudDetails.afterMeta;
                         }
                     }
                 } else {
-                    cloudDetails = typeof detailsInput === 'string' ? detailsInput.slice(0, 1900) : detailsInput;
+                    cloudDetails = typeof detailsInput === 'string'
+                        ? detailsInput.slice(0, 1900)
+                        : JSON.parse(JSON.stringify(detailsInput || {}));
                 }
                 await fbDb.collection('auditLogs').doc(logId).set({
                     actor,
@@ -3121,24 +3144,37 @@
                         t.layers.shift();
                     }
                 }
-                if (Math.abs(t.vol) < 0.001) t.vol = 0;
+                if (Math.abs(t.vol) < 0.001 || t.vol < 0) t.vol = 0;
             }
         });
 
         let totalHighCap = 0;
         let total40Cap = 0;
+        let excludedHighCap = 0;
+        let excluded40Cap = 0;
         let bondedCount = 0;
         let repairCount = 0;
         let activeTankCount = 0;
 
         customTanks.forEach(t => {
-            const st = tankConfig[t.id]?.status;
-            if (st === 'bonded') { bondedCount++; return; }
-            if (st === 'repair') { repairCount++; return; }
             if (isDefaultBlendingTank(t.id) || t.isAutoBottlingBuffer) return;
             const tGroup = StockMSDegreeGroupsEngine.resolveTankGroup(t, buildings, degreeGroups);
-            if (tGroup.category === 'raw') totalHighCap += (Number(t.cap) || 0);
-            else total40Cap += (Number(t.cap) || 0);
+            const cap = Number(t.cap) || 0;
+            const st = tankConfig[t.id]?.status;
+            if (st === 'bonded') {
+                bondedCount++;
+                if (tGroup.category === 'raw') excludedHighCap += cap;
+                else excluded40Cap += cap;
+                return;
+            }
+            if (st === 'repair') {
+                repairCount++;
+                if (tGroup.category === 'raw') excludedHighCap += cap;
+                else excluded40Cap += cap;
+                return;
+            }
+            if (tGroup.category === 'raw') totalHighCap += cap;
+            else total40Cap += cap;
         });
 
         let v70 = 0, v40 = 0, v35 = 0, v30 = 0, v28 = 0, vOtherDeg = 0;
@@ -3172,8 +3208,8 @@
             }
         });
 
-        const cap70 = (globalSettings.cap70 && Number(globalSettings.cap70) > 0) ? Number(globalSettings.cap70) : totalHighCap;
-        const cap40 = (globalSettings.cap40 && Number(globalSettings.cap40) > 0) ? Number(globalSettings.cap40) : total40Cap;
+        const cap70 = (globalSettings.cap70 && Number(globalSettings.cap70) > 0) ? Math.max(0, Number(globalSettings.cap70) - excludedHighCap) : totalHighCap;
+        const cap40 = (globalSettings.cap40 && Number(globalSettings.cap40) > 0) ? Math.max(0, Number(globalSettings.cap40) - excluded40Cap) : total40Cap;
         const v40Total = v40 + v35 + v30 + v28 + vOtherDeg;
         const totalVol = v70 + v40Total;
         const totalCap = cap70 + cap40;
@@ -3207,9 +3243,9 @@
             totalCap: Math.round(totalCap),
             cap70: Math.round(cap70),
             cap40: Math.round(cap40),
-            utilizationPct: Number(utilizationPct.toFixed(1)),
-            util70Pct: Number(util70Pct.toFixed(1)),
-            util40Pct: Number(util40Pct.toFixed(1)),
+            utilizationPct: Number(utilizationPct.toFixed(2)),
+            util70Pct: Number(util70Pct.toFixed(2)),
+            util40Pct: Number(util40Pct.toFixed(2)),
             v70: Math.round(v70),
             v40: Math.round(v40),
             v40Total: Math.round(v40Total),
@@ -3983,9 +4019,13 @@
         return true;
     }
 
-    async function recordWorkspaceChangeLog(factoryId, prevPayload, nextPayload) {
+    async function recordWorkspaceChangeLog(factoryId, prevPayload, nextPayload, opts = {}) {
         if (!factoryId || !prevPayload || !nextPayload) return null;
-        if (payloadsEqual(prevPayload, nextPayload)) return null;
+        const forceLog = Boolean(opts && opts.forceAudit);
+        if (!forceLog && payloadsEqual(prevPayload, nextPayload)) return null;
+
+        const isFromFrontend = opts?.sourceApp === 'Frontend' || isFrontendPage();
+        const sourceApp = opts?.sourceApp || (isFromFrontend ? 'Frontend' : 'StockMS');
 
         const prevTxs = Array.isArray(prevPayload.liquor_transactions) ? prevPayload.liquor_transactions : [];
         const nextTxs = Array.isArray(nextPayload.liquor_transactions) ? nextPayload.liquor_transactions : [];
@@ -4005,78 +4045,105 @@
         if (JSON.stringify(prevPayload.custom_buildings || {}) !== JSON.stringify(nextPayload.custom_buildings || {})) settingDiffs.push('อาคาร');
         if (JSON.stringify(prevPayload.custom_degree_groups || []) !== JSON.stringify(nextPayload.custom_degree_groups || [])) settingDiffs.push('ประเภท/กลุ่มดีกรี');
         if (JSON.stringify(prevPayload.global_settings || {}) !== JSON.stringify(nextPayload.global_settings || {})) settingDiffs.push('ความจุ/ตั้งค่ากลาง');
-        if (JSON.stringify(prevPayload.planning_data || {}) !== JSON.stringify(nextPayload.planning_data || {})) settingDiffs.push('แผนผลิต');
+        const prevFeMeta = prevPayload.planning_data?.frontendMeta || {};
+        const nextFeMeta = nextPayload.planning_data?.frontendMeta || {};
+        const prevPlanCore = { ...(prevPayload.planning_data || {}) }; delete prevPlanCore.frontendMeta;
+        const nextPlanCore = { ...(nextPayload.planning_data || {}) }; delete nextPlanCore.frontendMeta;
+        if (JSON.stringify(prevPlanCore) !== JSON.stringify(nextPlanCore)) settingDiffs.push('แผนผลิต');
+        if (JSON.stringify(prevFeMeta) !== JSON.stringify(nextFeMeta)) {
+            const prevDaysKeys = Object.keys(prevFeMeta.days || {});
+            const nextDaysKeys = Object.keys(nextFeMeta.days || {});
+            const addedDays = nextDaysKeys.filter(k => !prevDaysKeys.includes(k));
+            const removedDays = prevDaysKeys.filter(k => !nextDaysKeys.includes(k));
+            if (removedDays.length) settingDiffs.push(`ลบวัน (${removedDays.slice(0, 3).join(', ')})`);
+            else if (addedDays.length) settingDiffs.push(`เพิ่มวัน (${addedDays.slice(0, 3).join(', ')})`);
+            else if (JSON.stringify(prevFeMeta.days || {}) !== JSON.stringify(nextFeMeta.days || {})) settingDiffs.push('ข้อมูลรายวัน Frontend');
+            if (JSON.stringify(prevFeMeta.holdTanks || {}) !== JSON.stringify(nextFeMeta.holdTanks || {})) settingDiffs.push('สถานะ Hold ถัง');
+            if (JSON.stringify(prevFeMeta.molassesSuppliers || []) !== JSON.stringify(nextFeMeta.molassesSuppliers || [])) settingDiffs.push('แหล่งกากน้ำตาล');
+            if (JSON.stringify(prevFeMeta.tankLotHistory || {}) !== JSON.stringify(nextFeMeta.tankLotHistory || {})) settingDiffs.push('ประวัติ Lot ถัง');
+            if (JSON.stringify(prevFeMeta.pctLiquorConfig || {}) !== JSON.stringify(nextFeMeta.pctLiquorConfig || {})) settingDiffs.push('ตั้งค่า %สุรา/CVD');
+            if (JSON.stringify(prevFeMeta.tankConfigs || {}) !== JSON.stringify(nextFeMeta.tankConfigs || {})) settingDiffs.push('สเปคถัง Frontend');
+        }
         if (JSON.stringify(prevPayload.active_tanks || {}) !== JSON.stringify(nextPayload.active_tanks || {})) settingDiffs.push('ถังใช้งานหลัก');
         if (JSON.stringify(prevPayload.custom_qc_limits || {}) !== JSON.stringify(nextPayload.custom_qc_limits || {})) settingDiffs.push('เกณฑ์ QC');
         if (JSON.stringify(prevPayload.filter_paper_data || {}) !== JSON.stringify(nextPayload.filter_paper_data || {})) settingDiffs.push('กระดาษกรอง');
 
-        let action = 'DATA_UPDATE';
-        let category = 'data';
-        let actionLabel = 'อัปเดตข้อมูลคลัง';
+        let action = opts?.action || 'DATA_UPDATE';
+        let category = opts?.category || 'data';
+        let actionLabel = opts?.actionLabel || 'อัปเดตข้อมูลคลัง';
         const parts = [];
+        if (opts?.summaryText) parts.push(String(opts.summaryText));
 
-        if (prevTxs.length > 0 && nextTxs.length === 0 && addedTxs.length === 0 && settingDiffs.includes('รายการถัง')) {
-            action = 'SYSTEM_RESET';
-            category = 'data';
-            actionLabel = 'ล้างข้อมูลโรงงาน';
-            parts.push(`ล้างรายการเดินบัญชีทั้งหมด ${prevTxs.length} รายการ และตั้งค่าถังกลับค่าเริ่มต้น`);
-        } else if (addedTxs.length > 3 && removedTxs.length >= 0 && settingDiffs.length >= 2) {
-            action = 'DATA_IMPORT';
-            category = 'data';
-            actionLabel = 'นำเข้าไฟล์สำรองข้อมูล';
-            parts.push(`นำเข้ารายการเคลื่อนไหวรวม ${nextTxs.length} รายการ (จากเดิม ${prevTxs.length} รายการ)`);
-        } else if (addedTxs.length > 0 && removedTxs.length === 0 && modifiedTxs.length === 0) {
-            const first = addedTxs[0];
-            const totalAddVol = addedTxs.reduce((s, x) => s + (parseFloat(x.volume ?? x.vol ?? 0) || 0), 0);
-            const tType = String(first.type || '').toUpperCase();
-            category = 'tx';
-            if (addedTxs.length === 1) {
-                if (tType === 'BLEND_IN' || tType === 'BLEND_OUT') {
-                    action = 'TX_BLEND';
-                    actionLabel = 'บันทึกปรุงสุรา';
-                } else if (tType.includes('TRANSFER')) {
-                    action = 'TX_TRANSFER';
-                    actionLabel = 'บันทึกโอนย้ายถัง';
-                } else if (tType.includes('OUT')) {
-                    action = 'TX_ISSUE_OUT';
-                    actionLabel = 'บันทึกจ่ายออกสุรา';
+        if (!opts?.action) {
+            if (prevTxs.length > 0 && nextTxs.length === 0 && addedTxs.length === 0 && settingDiffs.includes('รายการถัง')) {
+                action = 'SYSTEM_RESET';
+                category = 'data';
+                actionLabel = 'ล้างข้อมูลโรงงาน';
+                parts.push(`ล้างรายการเดินบัญชีทั้งหมด ${prevTxs.length} รายการ และตั้งค่าถังกลับค่าเริ่มต้น`);
+            } else if (addedTxs.length > 3 && removedTxs.length >= 0 && settingDiffs.length >= 2) {
+                action = 'DATA_IMPORT';
+                category = 'data';
+                actionLabel = 'นำเข้าไฟล์สำรองข้อมูล';
+                parts.push(`นำเข้ารายการเคลื่อนไหวรวม ${nextTxs.length} รายการ (จากเดิม ${prevTxs.length} รายการ)`);
+            } else if (addedTxs.length > 0 && removedTxs.length === 0 && modifiedTxs.length === 0) {
+                const first = addedTxs[0];
+                const totalAddVol = addedTxs.reduce((s, x) => s + (parseFloat(x.volume ?? x.vol ?? 0) || 0), 0);
+                const tType = String(first.type || '').toUpperCase();
+                category = 'tx';
+                if (addedTxs.length === 1) {
+                    if (tType === 'BLEND_IN' || tType === 'BLEND_OUT') {
+                        action = 'TX_BLEND';
+                        actionLabel = 'บันทึกปรุงสุรา';
+                    } else if (tType.includes('TRANSFER')) {
+                        action = 'TX_TRANSFER';
+                        actionLabel = 'บันทึกโอนย้ายถัง';
+                    } else if (tType.includes('OUT')) {
+                        action = 'TX_ISSUE_OUT';
+                        actionLabel = 'บันทึกจ่ายออกสุรา';
+                    } else {
+                        action = 'TX_RECEIVE_IN';
+                        actionLabel = 'บันทึกรับเข้าสุรา';
+                    }
+                    parts.push(`ถัง ${first.tankId || '-'} (${tType || 'TX'}) ปริมาณ ${totalAddVol.toLocaleString(undefined, { maximumFractionDigits: 1 })} L${first.batch ? ' • Batch ' + first.batch : ''}`);
                 } else {
-                    action = 'TX_RECEIVE_IN';
-                    actionLabel = 'บันทึกรับเข้าสุรา';
+                    const hasTransfer = addedTxs.every(t => String(t.type || '').toUpperCase().includes('TRANSFER'));
+                    const hasBlend = addedTxs.some(t => String(t.type || '').toUpperCase().includes('BLEND'));
+                    action = hasBlend ? 'TX_BLEND' : (hasTransfer ? 'TX_TRANSFER' : 'TX_BATCH_ADD');
+                    actionLabel = hasBlend ? 'บันทึกปรุงสุรา' : (hasTransfer ? 'บันทึกโอนย้ายสุรา' : `เพิ่มรายการสุรา ${addedTxs.length} รายการ`);
+                    const tanksStr = [...new Set(addedTxs.map(x => x.tankId).filter(Boolean))].slice(0, 4).join(', ');
+                    parts.push(`เพิ่ม ${addedTxs.length} รายการ${tanksStr ? ' (ถัง ' + tanksStr + ')' : ''}`);
                 }
-                parts.push(`ถัง ${first.tankId || '-'} (${tType || 'TX'}) ปริมาณ ${totalAddVol.toLocaleString(undefined, { maximumFractionDigits: 1 })} L${first.batch ? ' • Batch ' + first.batch : ''}`);
-            } else {
-                const hasTransfer = addedTxs.every(t => String(t.type || '').toUpperCase().includes('TRANSFER'));
-                const hasBlend = addedTxs.some(t => String(t.type || '').toUpperCase().includes('BLEND'));
-                action = hasBlend ? 'TX_BLEND' : (hasTransfer ? 'TX_TRANSFER' : 'TX_BATCH_ADD');
-                actionLabel = hasBlend ? 'บันทึกปรุงสุรา' : (hasTransfer ? 'บันทึกโอนย้ายสุรา' : `เพิ่มรายการสุรา ${addedTxs.length} รายการ`);
-                const tanksStr = [...new Set(addedTxs.map(x => x.tankId).filter(Boolean))].slice(0, 4).join(', ');
-                parts.push(`เพิ่ม ${addedTxs.length} รายการ${tanksStr ? ' (ถัง ' + tanksStr + ')' : ''}`);
+            } else if (removedTxs.length > 0 && addedTxs.length === 0 && modifiedTxs.length === 0) {
+                category = 'tx';
+                action = 'TX_DELETE';
+                actionLabel = removedTxs.length === 1 ? 'ลบรายการเคลื่อนไหว' : `ลบ ${removedTxs.length} รายการเคลื่อนไหว`;
+                const totalDelVol = removedTxs.reduce((s, x) => s + (parseFloat(x.volume ?? x.vol ?? 0) || 0), 0);
+                const r0 = removedTxs[0];
+                parts.push(`ลบ${removedTxs.length === 1 ? `ถัง ${r0.tankId || '-'} (${r0.type || '-'})` : ` ${removedTxs.length} รายการ`} ปริมาณ ${totalDelVol.toLocaleString(undefined, { maximumFractionDigits: 1 })} L`);
+            } else if (modifiedTxs.length > 0 && addedTxs.length === 0 && removedTxs.length === 0) {
+                category = 'tx';
+                action = 'TX_EDIT';
+                actionLabel = 'แก้ไขรายการเคลื่อนไหว';
+                parts.push(`แก้ไขข้อมูล ${modifiedTxs.length} รายการ (ถัง ${modifiedTxs[0].tankId || '-'})`);
+            } else if (addedTxs.length > 0 || removedTxs.length > 0 || modifiedTxs.length > 0) {
+                category = 'tx';
+                action = 'TX_BULK_UPDATE';
+                actionLabel = isFromFrontend ? 'บันทึก/แก้ไขข้อมูลรายวัน' : 'ปรับปรุง/รับ-จ่ายรายการคลัง';
+                parts.push(`เพิ่ม ${addedTxs.length}, ลบ ${removedTxs.length}, แก้ไข ${modifiedTxs.length} รายการ`);
+            } else if (settingDiffs.length > 0) {
+                category = 'settings';
+                action = settingDiffs.includes('เกณฑ์ QC') ? 'QC_LIMITS_UPDATE' : (isFromFrontend ? 'FRONTEND_META_UPDATE' : 'MASTER_SETTINGS_UPDATE');
+                actionLabel = isFromFrontend ? 'แก้ไขข้อมูล/ตั้งค่าหน้างาน' : 'แก้ไขตั้งค่าระบบ';
             }
-        } else if (removedTxs.length > 0 && addedTxs.length === 0 && modifiedTxs.length === 0) {
-            category = 'tx';
-            action = 'TX_DELETE';
-            actionLabel = removedTxs.length === 1 ? 'ลบรายการเคลื่อนไหว' : `ลบ ${removedTxs.length} รายการเคลื่อนไหว`;
-            const totalDelVol = removedTxs.reduce((s, x) => s + (parseFloat(x.volume ?? x.vol ?? 0) || 0), 0);
-            const r0 = removedTxs[0];
-            parts.push(`ลบ${removedTxs.length === 1 ? `ถัง ${r0.tankId || '-'} (${r0.type || '-'})` : ` ${removedTxs.length} รายการ`} ปริมาณ ${totalDelVol.toLocaleString(undefined, { maximumFractionDigits: 1 })} L`);
-        } else if (modifiedTxs.length > 0 && addedTxs.length === 0 && removedTxs.length === 0) {
-            category = 'tx';
-            action = 'TX_EDIT';
-            actionLabel = 'แก้ไขรายการเคลื่อนไหว';
-            parts.push(`แก้ไขข้อมูล ${modifiedTxs.length} รายการ (ถัง ${modifiedTxs[0].tankId || '-'})`);
         } else if (addedTxs.length > 0 || removedTxs.length > 0 || modifiedTxs.length > 0) {
-            category = 'tx';
-            action = 'TX_BULK_UPDATE';
-            actionLabel = 'ปรับปรุง/รับ-จ่ายรายการคลัง';
-            parts.push(`เพิ่ม ${addedTxs.length}, ลบ ${removedTxs.length}, แก้ไข ${modifiedTxs.length} รายการ`);
-        } else if (settingDiffs.length > 0) {
-            category = 'settings';
-            action = settingDiffs.includes('เกณฑ์ QC') ? 'QC_LIMITS_UPDATE' : 'MASTER_SETTINGS_UPDATE';
-            actionLabel = 'แก้ไขตั้งค่าระบบ';
+            parts.push(`(+${addedTxs.length}/-${removedTxs.length}/~${modifiedTxs.length} รายการ)`);
         }
 
-        if (settingDiffs.length > 0) {
+        if (isFromFrontend && !String(actionLabel).startsWith('[Frontend]')) {
+            actionLabel = `[Frontend] ${actionLabel}`;
+        }
+
+        if (settingDiffs.length > 0 && !opts?.summaryText) {
             parts.push(`เปลี่ยน: ${settingDiffs.join(', ')}`);
         }
 
@@ -4090,6 +4157,7 @@
             category,
             actionLabel,
             summaryText: parts.join(' • ') || 'บันทึกการเปลี่ยนแปลงข้อมูลคลัง',
+            sourceApp,
             beforePayload: prevPayload,
             afterPayload: nextPayload,
             canRollback: true,
@@ -5938,7 +6006,7 @@
             applyPayloadToWorkingLocalStorage(nextPayload, fId);
             const ok = await saveFactoryToCloudNow(fId, nextPayload);
             if (!opts.skipAudit && beforeSnap) {
-                recordWorkspaceChangeLog(fId, beforeSnap, nextPayload).catch(() => { });
+                await recordWorkspaceChangeLog(fId, beforeSnap, nextPayload, opts).catch(() => { });
             }
             refreshMobileShellData();
             refreshQcPendingReminders();
@@ -6335,7 +6403,7 @@
                 <div class="w-12 h-12 rounded-2xl mx-auto mb-2 bg-gradient-to-tr from-emerald-800 to-emerald-600 text-amber-200 flex items-center justify-center shadow-md border border-amber-300/40">
                     <i class="fas fa-wine-bottle text-xl"></i>
                 </div>
-                <h2 class="text-xl font-black text-slate-800 tracking-tight">ThaiBev • StockMS Cloud</h2>
+                <h2 class="text-xl font-black text-slate-800 tracking-tight"><span class="thaibev-corp-green">ThaiBev</span> • StockMS Cloud</h2>
                 <p class="text-xs font-semibold text-slate-500 mt-0.5">กรอก Username และ Password เพื่อเข้าสู่คลังประจำโรงงาน</p>
             </div>
 
@@ -9234,7 +9302,10 @@
                         <div class="text-[10px] text-slate-500">คลัง: <b>${escapeHtml(l.target || '-')}</b></div>
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
-                        <span class="stockms-log-badge ${cat}">${escapeHtml(d.actionLabel || l.action)}</span>
+                        <div class="inline-flex flex-wrap items-center gap-1">
+                            <span class="stockms-log-badge ${cat}">${escapeHtml(d.actionLabel || l.action)}</span>
+                            ${d.sourceApp === 'Frontend' ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-extrabold">Frontend</span>` : ''}
+                        </div>
                     </td>
                     <td class="px-3 py-2.5 text-[11px] text-slate-700">${escapeHtml(d.summaryText || '-')}</td>
                     <td class="px-3 py-2.5 text-center">${snapSummary}</td>

@@ -5,6 +5,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบบริหารสต็อกน้ำสุราคงโรง & กระทบยอด SAP รายวัน | บจก. เอส.เอส การสุรา</title>
+  <script>
+    (function () {
+      try {
+        var hasSess = Boolean(
+          sessionStorage.getItem('stockms_session_v2') ||
+          localStorage.getItem('stockms_session_v2') ||
+          sessionStorage.getItem('stockms_stg_session_v2') ||
+          localStorage.getItem('stockms_stg_session_v2')
+        );
+        if (hasSess) document.documentElement.classList.add('fe-session-restoring');
+      } catch (e) { }
+    })();
+  </script>
 
   <!-- Google Fonts: Sarabun 100% (No slashed zero, clean distinction between 0 and 8) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1199,10 +1212,42 @@
       padding: 0 3px 3px 3px !important;
     }
 
-    /* Crisp A4 PDF Print Media Rules (Zero clipping, full borders, exact A4 1-page fit) */
+    /* Prevent Login Flash on Refresh when Session Exists */
+    html.fe-session-restoring #login-screen {
+      display: none !important;
+    }
+
+    #fe-boot-loader {
+      display: none;
+    }
+
+    html.fe-session-restoring #fe-boot-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: linear-gradient(145deg, #F6EFE0 0%, #EFE6D1 55%, #F9F4E8 100%);
+      color: #1B3B2B;
+    }
+
+    .fe-bar-bonded {
+      background: repeating-linear-gradient(45deg, #7C3AED, #7C3AED 7px, #6D28D9 7px, #6D28D9 14px) !important;
+      color: #FFFFFF !important;
+    }
+
+    .fe-bar-repair {
+      background: repeating-linear-gradient(45deg, #E11D48, #E11D48 7px, #BE123C 7px, #BE123C 14px) !important;
+      color: #FFFFFF !important;
+    }
+
+    /* Crisp A4 PDF Print Media Rules (Zero clipping, narrowest borders, exact A4 1-page fit) */
     @page {
       size: A4 portrait;
-      margin: 4mm 5mm;
+      margin: 1.5mm 2.5mm;
     }
 
     @media print {
@@ -1211,7 +1256,9 @@
       body {
         background: #FFFFFF !important;
         color: #000000 !important;
-        font-size: 8pt !important;
+        font-size: 7.5pt !important;
+        margin: 0 !important;
+        padding: 0 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
@@ -1219,6 +1266,7 @@
       #desktop-sidebar,
       #top-action-bar,
       #mobile-bottom-nav,
+      #fe-boot-loader,
       .no-print,
       #toast-container {
         display: none !important;
@@ -1241,10 +1289,10 @@
       .stock-chart-card,
       .ledger-paper {
         box-shadow: none !important;
-        border: 1px solid #94A3B8 !important;
+        border: 0.5px solid #94A3B8 !important;
         backdrop-filter: none !important;
         background: #FFFFFF !important;
-        padding: 6px !important;
+        padding: 2px !important;
       }
 
       .factory-form2-sheet {
@@ -1254,42 +1302,42 @@
         border-radius: 0 !important;
         background: #FFFFFF !important;
         box-shadow: none !important;
-        page-break-inside: avoid;
-        break-inside: avoid;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
       }
 
       .factory-form2-header {
-        font-size: 8.5pt !important;
-        line-height: 1.15 !important;
+        font-size: 7.8pt !important;
+        line-height: 1.08 !important;
         margin-bottom: 1px !important;
       }
 
       .factory-form2-header>div {
-        font-size: 8.5pt !important;
+        font-size: 7.8pt !important;
       }
 
       .ledger-table {
-        font-size: 7.5pt !important;
+        font-size: 7pt !important;
         width: 100% !important;
       }
 
       .ledger-table th,
       .ledger-table td {
-        padding: 2px 3.5px !important;
-        border: 1px solid #334155 !important;
+        padding: 1.5px 3px !important;
+        border: 0.5px solid #334155 !important;
       }
 
       .factory-form2-table {
-        font-size: 5.8pt !important;
-        line-height: 1.05 !important;
+        font-size: 5.3pt !important;
+        line-height: 1.0 !important;
         width: 100% !important;
         table-layout: fixed !important;
       }
 
       .factory-form2-table th,
       .factory-form2-table td {
-        padding: 0.6px 2px !important;
-        border: 0.75px solid #1E293B !important;
+        padding: 0.35px 1.5px !important;
+        border: 0.5px solid #1E293B !important;
         white-space: nowrap !important;
       }
 
@@ -1300,13 +1348,23 @@
         text-overflow: clip !important;
         overflow-wrap: anywhere !important;
         word-break: break-word !important;
-        line-height: 1.15 !important;
+        line-height: 1.02 !important;
         vertical-align: middle !important;
       }
 
+      .factory-form2-table td.factory-form2-remark-cell.remark-compact-md {
+        font-size: 4.5pt !important;
+        line-height: 0.98 !important;
+      }
+
+      .factory-form2-table td.factory-form2-remark-cell.remark-compact-lg {
+        font-size: 3.9pt !important;
+        line-height: 0.95 !important;
+      }
+
       .factory-form2-table thead th {
-        font-size: 6pt !important;
-        padding: 1.2px 2px !important;
+        font-size: 5.4pt !important;
+        padding: 0.8px 1.5px !important;
         text-align: center !important;
         vertical-align: middle !important;
       }
@@ -1314,14 +1372,14 @@
       .factory-form2-table thead tr.meta-head-row th {
         border: none !important;
         background: transparent !important;
-        font-size: 6.8pt !important;
-        padding: 0 2px 2px 2px !important;
+        font-size: 6.2pt !important;
+        padding: 0 1.5px 1px 1.5px !important;
       }
 
       .factory-form2-footer {
-        font-size: 7.2pt !important;
-        padding: 2.5px 2px 0 2px !important;
-        margin-top: 2px !important;
+        font-size: 6.4pt !important;
+        padding: 1.5px 1px 0 1px !important;
+        margin-top: 1px !important;
         display: flex !important;
         justify-content: space-between !important;
       }
@@ -1334,6 +1392,12 @@
 </head>
 
 <body class="min-h-screen text-[#1B3B2B]">
+  <div id="fe-boot-loader" aria-live="polite">
+    <div class="w-12 h-12 rounded-2xl bg-[#1B3B2B] text-[#FF3EA5] flex items-center justify-center shadow-lg">
+      <i class="fas fa-spinner fa-spin text-xl"></i>
+    </div>
+    <div class="text-sm font-extrabold text-[#1B3B2B]">กำลังโหลดข้อมูลคลังโรงงาน...</div>
+  </div>
   <div class="ambient-backdrop"></div>
   <div id="toast-container" aria-live="polite"></div>
 
@@ -2667,7 +2731,7 @@
       applyTankConfigsToMaster();
     }
 
-    async function flushFrontendDayCommitNow(explicitDateKey) {
+    async function flushFrontendDayCommitNow(explicitDateKey, activityOpts = {}) {
       if (_feIsHydrating) return false;
       if (!window.StockMSBridge || !window.StockMSStorage || !window.StockMSAuth?.getSession?.()) return false;
       const basePayload = window.StockMSStorage.readActivePayload();
@@ -2695,7 +2759,14 @@
       appState._dayOpeningByDate = nextHydrated.dayOpeningByDate;
       appState._finalIndexBalances = nextHydrated.finalIndexBalances;
       _feAgingCacheKey = null;
-      await window.StockMSStorage.commitActivePayload(res.payload);
+      await window.StockMSStorage.commitActivePayload(res.payload, {
+        sourceApp: 'Frontend',
+        action: activityOpts.action || 'FRONTEND_DAY_SAVE',
+        category: activityOpts.category || 'tx',
+        actionLabel: activityOpts.actionLabel || `บันทึก/แก้ไขข้อมูลรายวัน (${day.displayDate || dateKey})`,
+        summaryText: activityOpts.summaryText || `วันที่ ${day.displayDate || dateKey} • ปรุง ${fmtNum(recon.blendingPlan?.total40 || 0)} L · จ่ายบรรจุ ${fmtNum(recon.summary113?.colH || 0)} L · รับกลั่น ${fmtNum(recon.distTotal || 0)} L`,
+        forceAudit: Boolean(activityOpts.forceAudit)
+      });
       return true;
     }
 
@@ -2707,13 +2778,19 @@
       }
     });
 
-    async function flushFrontendMetaOnlyNow() {
+    async function flushFrontendMetaOnlyNow(activityOpts = {}) {
       if (_feIsHydrating) return false;
       if (!window.StockMSBridge || !window.StockMSStorage || !window.StockMSAuth?.getSession?.()) return false;
       const basePayload = window.StockMSStorage.readActivePayload();
       if (!basePayload) return false;
       const nextPayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(basePayload, appState);
-      await window.StockMSStorage.commitActivePayload(nextPayload, { skipAudit: true });
+      await window.StockMSStorage.commitActivePayload(nextPayload, {
+        sourceApp: 'Frontend',
+        action: activityOpts.action || 'FRONTEND_META_UPDATE',
+        category: activityOpts.category || 'settings',
+        actionLabel: activityOpts.actionLabel || 'แก้ไขข้อมูล/ตั้งค่าหน้างาน',
+        summaryText: activityOpts.summaryText || ''
+      });
       return true;
     }
 
@@ -2722,21 +2799,21 @@
       applyTankConfigsToMaster();
       if (!window.StockMSAuth?.getSession?.()) return;
       if (opts.metaOnly) {
-        flushFrontendMetaOnlyNow();
+        flushFrontendMetaOnlyNow(opts);
         return;
       }
       const dateKey = opts.dateKey || appState.activeDate;
       if (opts.immediate) {
         clearTimeout(_feSyncCommitTimer);
         _feSyncCommitTimer = null;
-        flushFrontendDayCommitNow(dateKey);
+        flushFrontendDayCommitNow(dateKey, opts);
         return;
       }
       clearTimeout(_feSyncCommitTimer);
       _feSyncCommitTimer = setTimeout(() => {
         _feSyncCommitTimer = null;
-        flushFrontendDayCommitNow(dateKey);
-      }, 150);
+        flushFrontendDayCommitNow(dateKey, opts);
+      }, 650);
     }
 
     async function refreshFrontendFactoryControls() {
@@ -2830,6 +2907,7 @@
 
     window.onStockMSAuthReady = function (session) {
       if (!session) {
+        document.documentElement.classList.remove('fe-session-restoring');
         appState.currentUser = null;
         document.getElementById('app-shell')?.classList.add('hidden');
         document.getElementById('login-screen')?.classList.remove('hidden');
@@ -2839,6 +2917,7 @@
 
     window.onStockMSLogout = function (opts) {
       clearTimeout(_feSyncCommitTimer);
+      document.documentElement.classList.remove('fe-session-restoring');
       appState.currentUser = null;
       factoryProfile = null;
       document.getElementById('app-shell')?.classList.add('hidden');
@@ -3677,6 +3756,11 @@
         const b70List = list.filter((r) => isRawTankFe(r));
         const b40AllList = list.filter((r) => !isRawTankFe(r));
 
+        const isBlendingVesselIdFe = (tid) => {
+          if (window.StockMSBridge?.isBlendingVesselId) return window.StockMSBridge.isBlendingVesselId(tid);
+          const s = String(tid || '').trim();
+          return s.startsWith('ถังปรุงสุรา') || s.startsWith('ถังปรุง') || s.includes('ปรุงสุรา');
+        };
         const degGroupMap = new Map();
         (factoryProfile?.degreeGroups || []).forEach((g) => {
           degGroupMap.set(String(g.degreeKey), {
@@ -3687,11 +3771,17 @@
             category: g.category === 'raw' ? 'raw' : 'finished',
             color: g.color || (g.category === 'raw' ? '#1F8A65' : '#FF3EA5'),
             ending: 0,
+            bondedVol: 0,
             workingVol: 0,
-            tankCount: 0
+            excludedCap: 0,
+            tankCount: 0,
+            usableTankCount: 0,
+            bondedCount: 0,
+            repairCount: 0
           });
         });
         list.forEach((r) => {
+          if (isBlendingVesselIdFe(r.id)) return;
           const dk = String(r.degreeKey || r.degree || (isRawTankFe(r) ? '70' : '40'));
           if (!degGroupMap.has(dk)) {
             degGroupMap.set(dk, {
@@ -3702,16 +3792,32 @@
               category: isRawTankFe(r) ? 'raw' : 'finished',
               color: r.color || (isRawTankFe(r) ? '#1F8A65' : '#FF3EA5'),
               ending: 0,
+              bondedVol: 0,
               workingVol: 0,
-              tankCount: 0
+              excludedCap: 0,
+              tankCount: 0,
+              usableTankCount: 0,
+              bondedCount: 0,
+              repairCount: 0
             });
           }
           const entry = degGroupMap.get(dk);
-          entry.ending += Number(r.ending) || 0;
-          if (r.status !== 'bonded' && r.status !== 'repair') {
-            entry.workingVol += Number(r.workingVol) || 0;
-          }
+          const vol = Number(r.ending) || 0;
+          const cap = Number(r.workingVol) || 0;
           entry.tankCount += 1;
+          if (r.status === 'bonded') {
+            entry.bondedCount += 1;
+            entry.bondedVol += vol;
+            entry.excludedCap += cap;
+          } else if (r.status === 'repair') {
+            entry.repairCount += 1;
+            entry.excludedCap += cap;
+            entry.ending += vol;
+          } else {
+            entry.usableTankCount += 1;
+            entry.ending += vol;
+            entry.workingVol += cap;
+          }
         });
         const summaryByDegree = Array.from(degGroupMap.values()).filter((g) => g.tankCount > 0 || g.ending > 0.001);
 
@@ -4000,6 +4106,7 @@
     }
 
     function enterApp() {
+      document.documentElement.classList.remove('fe-session-restoring');
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
 
@@ -4552,7 +4659,14 @@
           const basePayload = window.StockMSStorage.readActivePayload();
           if (basePayload) {
             const nextPayload = window.StockMSBridge.commitDeleteDayToPayload(basePayload, beDateKey);
-            window.StockMSStorage.commitActivePayload(nextPayload).then(() => {
+            window.StockMSStorage.commitActivePayload(nextPayload, {
+              sourceApp: 'Frontend',
+              action: 'FRONTEND_DAY_DELETE',
+              category: 'tx',
+              actionLabel: `ลบข้อมูลรายวัน (${disp})`,
+              summaryText: `ลบรายการรับ-จ่ายทั้งหมดของวันที่ ${disp} (${beDateKey})`,
+              forceAudit: true
+            }).then(() => {
               hydrateFromStockMSPayload(window.StockMSAuth.getActiveFactoryId(), nextPayload);
               populateDateSelectors();
               renderCurrentView();
@@ -4625,7 +4739,14 @@
         day.transfers70 = [];
         day.transfers40 = [];
 
-        saveAppState({ immediate: true });
+        saveAppState({
+          immediate: true,
+          action: 'FRONTEND_DAY_CLEAR',
+          category: 'tx',
+          actionLabel: `ล้างข้อมูลฟอร์มรายวัน (${day.displayDate})`,
+          summaryText: `ล้างข้อมูลข้อ 1–4 ของวันที่ ${day.displayDate}`,
+          forceAudit: true
+        });
         renderCurrentView();
         showToast('ล้างข้อมูลหน้าฟอร์มทั้งหมดแล้ว', `รีเซ็ตช่องกรอกของวันที่ ${day.displayDate} และอัปเดต Stock Control เรียบร้อย`, 'success');
       });
@@ -5742,6 +5863,8 @@
       }
       const bSpec = getSpiritColorSpec(b.spiritType, b.degree);
       const bBarColor = bSpec.hex;
+      const bBondedCnt = b.list.filter((t) => t.status === 'bonded').length;
+      const bRepairCnt = b.list.filter((t) => t.status === 'repair').length;
 
       return `
         <div class="stock-chart-card">
@@ -5750,6 +5873,8 @@
             <div class="flex flex-wrap items-center justify-center gap-2">
               <span class="text-[#FFFDF7]">${escHtml(b.chartTitle)} (${b.list.length} ถัง)</span>
               ${renderBannerDegreeBadge(b.spiritType, b.degreeKey || b.degree, /^\d+(\.\d+)?$/.test(String(b.degreeKey || b.degree)) ? `${b.degreeKey || b.degree}°` : String(b.degreeKey || b.degree))}
+              ${bBondedCnt > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-600 text-white">🔒 ทัณฑ์บน ${bBondedCnt}</span>` : ''}
+              ${bRepairCnt > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">🔧 ปรับปรุง ${bRepairCnt}</span>` : ''}
             </div>
             <button type="button" onclick="openFrontendVizExpand('building', '${escJsAttr(b.id)}')" class="btn-pill bg-white/15 hover:bg-white/25 text-[#FFFDF7] border border-white/25 px-2.5 py-1 text-[11px] shrink-0" title="ขยายดูกราฟถังครบทุกใบเต็มจอ">
               <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-[#FF66B8]"></i> ขยายเต็มจอ
@@ -5803,30 +5928,48 @@
         const actPctOfStack = cap > 0 ? Math.min(100, (Math.max(0, t.ending) / cap) * 100) : 0;
         const remPctOfStack = Math.max(0, 100 - actPctOfStack);
         const remVol = Math.max(0, t.workingVol - t.ending);
-        const topBadge = t.isHeld ? 'Hold' : (t.badges[0] || '');
         const tSpec = getSpiritColorSpec(t.spiritType, t.degree);
         const barColor = tSpec.hex;
         const barText = t.degree === 40 ? '#FFFFFF' : '#FFFDF7';
+        const isBonded = t.status === 'bonded';
+        const isRepair = t.status === 'repair';
+        const topBadge = isBonded ? 'ทัณฑ์บน' : (isRepair ? 'ปรับปรุง' : (t.isHeld ? 'Hold' : (t.badges[0] || '')));
+        const topBadgeStyle = isBonded
+          ? 'background-color:#7C3AED; color:#FFFFFF; border-color:#5B21B6;'
+          : (isRepair
+            ? 'background-color:#E11D48; color:#FFFFFF; border-color:#9F1239;'
+            : (t.isHeld
+              ? 'background-color:#E11D48; color:#FFFFFF; border-color:#BE123C;'
+              : `background-color:${tSpec.softBg}; color:${tSpec.text}; border-color:${tSpec.border};`));
 
+        const statusTip = isBonded
+          ? `&#10;🔒 สถานะ: สินค้าทัณฑ์บน (หักออกจากความจุใช้งาน)${t.statusNote ? ` · ${escHtml(t.statusNote)}` : ''}`
+          : (isRepair ? `&#10;🔧 สถานะ: ปรับปรุง/ซ่อมแซม (หักออกจากความจุใช้งาน)${t.statusNote ? ` · ${escHtml(t.statusNote)}` : ''}` : '');
         const t40Tip = (t.t40In > 0 || t.t40Out > 0)
           ? `&#10;โอน 40° วันนี้: ${t.t40Out > 0 ? `จ่ายออก -${fmtNum(t.t40Out)} L` : ''}${t.t40Out > 0 && t.t40In > 0 ? ' / ' : ''}${t.t40In > 0 ? `รับเข้า +${fmtNum(t.t40In)} L` : ''}`
           : '';
         return `
-                        <div class="stock-col-wrap" role="button" tabindex="0" aria-label="ดูรายละเอียดถัง ${escHtml(t.id)} คงเหลือ ${fmtNum(t.ending)} ลิตร" onclick="openTankDetailModal('${escHtml(t.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTankDetailModal('${escHtml(t.id)}');}" title="ถัง ${escHtml(t.id)} (SAP ${escHtml(t.sapLoc)})&#10;ประเภท: ${escHtml(t.spiritType)}&#10;Actual: ${fmtNum(t.ending)} L&#10;Remaining Cap: ${fmtNum(remVol)} L&#10;Working Vol: ${fmtNum(t.workingVol)} L${t40Tip}">
+                        <div class="stock-col-wrap" role="button" tabindex="0" aria-label="ดูรายละเอียดถัง ${escHtml(t.id)} คงเหลือ ${fmtNum(t.ending)} ลิตร" onclick="openTankDetailModal('${escHtml(t.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTankDetailModal('${escHtml(t.id)}');}" title="ถัง ${escHtml(t.id)} (SAP ${escHtml(t.sapLoc)})&#10;ประเภท: ${escHtml(t.spiritType)}&#10;Actual: ${fmtNum(t.ending)} L&#10;Remaining Cap: ${fmtNum(remVol)} L&#10;Working Vol: ${fmtNum(t.workingVol)} L${statusTip}${t40Tip}">
                           ${topBadge ? `
                             <div class="absolute -top-5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-                              <span class="badge-single-line px-1.5 py-0.5 rounded-full text-[9px] font-bold border" style="${t.isHeld ? 'background-color:#E11D48; color:#FFFFFF; border-color:#BE123C;' : `background-color:${tSpec.softBg}; color:${tSpec.text}; border-color:${tSpec.border};`}">${escHtml(topBadge)}</span>
+                              <span class="badge-single-line px-1.5 py-0.5 rounded-full text-[9px] font-bold border" style="${topBadgeStyle}">${escHtml(topBadge)}</span>
                             </div>
                           ` : ''}
-                          <div class="stock-bar-stack" style="height: ${stackHeightPct.toFixed(2)}%;">
-                            ${remVol > 100 ? `
-                              <div class="stock-bar-rem" style="height: ${remPctOfStack.toFixed(2)}%; background-color:#EFE6D1; color:#1B3B2B; text-shadow:none;">
-                                ${remPctOfStack >= 12 ? `<span>${fmtK(remVol)}</span>` : ''}
+                          <div class="stock-bar-stack ${isBonded ? 'ring-2 ring-purple-500' : (isRepair ? 'ring-2 ring-rose-500' : '')}" style="height: ${stackHeightPct.toFixed(2)}%;">
+                            ${isBonded ? `
+                              <div class="stock-bar-act fe-bar-bonded" style="height:100%;"><span>ทัณฑ์บน</span></div>
+                            ` : (isRepair ? `
+                              <div class="stock-bar-act fe-bar-repair" style="height:100%;"><span>ปรับปรุง</span></div>
+                            ` : `
+                              ${remVol > 100 ? `
+                                <div class="stock-bar-rem" style="height: ${remPctOfStack.toFixed(2)}%; background-color:#EFE6D1; color:#1B3B2B; text-shadow:none;">
+                                  ${remPctOfStack >= 12 ? `<span>${fmtK(remVol)}</span>` : ''}
+                                </div>
+                              ` : ''}
+                              <div class="stock-bar-act ${t.isHeld ? 'is-held' : ''}" style="height: ${actPctOfStack.toFixed(2)}%; ${t.isHeld ? '' : `background-color:${barColor}; color:${barText}; text-shadow:0 1px 1px rgba(16,38,27,0.35);`}">
+                                ${actPctOfStack >= 10 ? `<span>${fmtK(t.ending)}</span>` : ''}
                               </div>
-                            ` : ''}
-                            <div class="stock-bar-act ${t.isHeld ? 'is-held' : ''}" style="height: ${actPctOfStack.toFixed(2)}%; ${t.isHeld ? '' : `background-color:${barColor}; color:${barText}; text-shadow:0 1px 1px rgba(16,38,27,0.35);`}">
-                              ${actPctOfStack >= 10 ? `<span>${fmtK(t.ending)}</span>` : ''}
-                            </div>
+                            `)}
                           </div>
                         </div>
                       `;
@@ -5962,11 +6105,15 @@
                       const remPct = Math.max(0, 100 - actPct);
                       const remVol = Math.max(0, t.workingVol - t.ending);
                       const tSpec = getSpiritColorSpec(t.spiritType, t.degree);
+                      const isB = t.status === 'bonded';
+                      const isR = t.status === 'repair';
                       return `
                         <div class="stock-col-wrap" style="flex:1 0 68px;" onclick="closeFrontendVizExpand(); openTankDetailModal('${escJsAttr(t.id)}')">
-                          <div class="stock-bar-stack" style="height:${stackH.toFixed(2)}%;">
-                            ${remVol > 100 ? `<div class="stock-bar-rem" style="height:${remPct.toFixed(2)}%; background-color:#EFE6D1; color:#1B3B2B; text-shadow:none;"><span>${fmtK(remVol)}</span></div>` : ''}
-                            <div class="stock-bar-act ${t.isHeld ? 'is-held' : ''}" style="height:${actPct.toFixed(2)}%; ${t.isHeld ? '' : `background-color:${tSpec.hex}; color:${t.degree === 40 ? '#FFFFFF' : '#FFFDF7'};`}"><span>${fmtK(t.ending)}</span></div>
+                          <div class="stock-bar-stack ${isB ? 'ring-2 ring-purple-500' : (isR ? 'ring-2 ring-rose-500' : '')}" style="height:${stackH.toFixed(2)}%;">
+                            ${isB ? `<div class="stock-bar-act fe-bar-bonded" style="height:100%;"><span>ทัณฑ์บน</span></div>`
+                              : (isR ? `<div class="stock-bar-act fe-bar-repair" style="height:100%;"><span>ปรับปรุง</span></div>`
+                              : `${remVol > 100 ? `<div class="stock-bar-rem" style="height:${remPct.toFixed(2)}%; background-color:#EFE6D1; color:#1B3B2B; text-shadow:none;"><span>${fmtK(remVol)}</span></div>` : ''}
+                            <div class="stock-bar-act ${t.isHeld ? 'is-held' : ''}" style="height:${actPct.toFixed(2)}%; ${t.isHeld ? '' : `background-color:${tSpec.hex}; color:${t.degree === 40 ? '#FFFFFF' : '#FFFDF7'};`}"><span>${fmtK(t.ending)}</span></div>`)}
                           </div>
                         </div>`;
                     }).join('')}
@@ -5999,7 +6146,7 @@
                     <td class="py-1.5 px-3 text-right font-bold tabular-nums">${t.pct.toFixed(2)}%</td>
                     <td class="py-1.5 px-3 font-semibold text-teal-900">${escHtml(repText)}</td>
                     <td class="py-1.5 px-3 font-semibold text-amber-900">${escHtml(hiText)}</td>
-                    <td class="py-1.5 px-3">${t.isHeld ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">Hold</span>' : escHtml(t.badges.join(', ') || 'ปกติ')}</td>
+                    <td class="py-1.5 px-3">${t.status === 'bonded' ? '<span class="px-2 py-0.5 rounded-full bg-purple-600 text-white font-bold text-[10px]">🔒 ทัณฑ์บน</span>' : (t.status === 'repair' ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">🔧 ปรับปรุง</span>' : (t.isHeld ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">Hold</span>' : escHtml(t.badges.join(', ') || 'ปกติ')))}</td>
                   </tr>`;
                 }).join('')}</tbody>
               </table>
@@ -6023,44 +6170,63 @@
       const activeMovedCount = tanks.filter((t) => t.badges.length > 0).length;
       const lowHeelCount = tanks.filter((t) => (t.building === 'b110' || t.building === 'b111') && t.ending < 20000).length;
 
+      const isBlendVessel = (tid) => {
+        if (window.StockMSBridge?.isBlendingVesselId) return window.StockMSBridge.isBlendingVesselId(tid);
+        const s = String(tid || '').trim();
+        return s.startsWith('ถังปรุงสุรา') || s.startsWith('ถังปรุง') || s.includes('ปรุงสุรา');
+      };
+      const storageTanks = tanks.filter((t) => !isBlendVessel(t.id));
       const bStats = BUILDINGS.map((b) => {
-        const list = tanks.filter((t) => t.building === b.id);
-        const totalVol = list.reduce((s, t) => s + t.ending, 0);
-        const totalCap = list.reduce((s, t) => s + t.workingVol, 0);
+        const list = storageTanks.filter((t) => t.building === b.id);
+        const usableList = list.filter((t) => t.status !== 'bonded' && t.status !== 'repair');
+        const totalVol = list.filter((t) => t.status !== 'bonded').reduce((s, t) => s + t.ending, 0);
+        const totalCap = usableList.reduce((s, t) => s + t.workingVol, 0);
         const pct = totalCap > 0 ? (totalVol / totalCap) * 100 : 0;
         const moved = list.filter((t) => t.badges.length > 0).length;
-        return { ...b, list, totalVol, totalCap, pct, moved };
+        return { ...b, list, usableList, totalVol, totalCap, pct, moved };
       });
 
       const distTargetsLabel = (recon.distTargets || [])
         .filter((dt) => Number(dt.amount) > 0)
         .map((dt) => dt.tankId)
         .join(', ') || '-';
-      const grandEnding = recon.summary70.ending + recon.summary40.ending;
-      const activeTanksForCap = tanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair');
+      const bondedTanks = storageTanks.filter((t) => t.status === 'bonded');
+      const repairTanks = storageTanks.filter((t) => t.status === 'repair');
+      const specialTanks = [...bondedTanks, ...repairTanks];
+      const activeTanksForCap = storageTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair');
+      const grandEnding = storageTanks.filter((t) => t.status !== 'bonded').reduce((s, t) => s + (Number(t.ending) || 0), 0);
       const grandCap = activeTanksForCap.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
+      const excludedSpecialCap = specialTanks.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const overallPct = grandCap > 0 ? Math.min(100, (grandEnding / grandCap) * 100) : 0;
       const grandFreeSpace = Math.max(0, grandCap - grandEnding);
-      const bondedCount = tanks.filter((t) => t.status === 'bonded').length;
-      const repairCount = tanks.filter((t) => t.status === 'repair').length;
+      const bondedCount = bondedTanks.length;
+      const repairCount = repairTanks.length;
       const dailyInTotal = (Number(recon.distTotal) || 0) + (Number(recon.blendingPlan?.total40) || 0);
       const dailyOutTotal = (Number(recon.blendingPlan?.total70) || 0) + (Number(recon.summary113?.colH) || 0) + (Number(recon.summary113?.colG) || 0);
       const dailyNetDelta = dailyInTotal - dailyOutTotal;
       const degCards = Array.isArray(recon.summaryByDegree) && recon.summaryByDegree.length > 0
         ? recon.summaryByDegree
         : [
-            { shortName: 'สุราขาว 70°', color: '#1F8A65', ending: recon.summary70.ending, workingVol: tanks.filter((t) => isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0), tankCount: tanks.filter((t) => isRawTankFe(t)).length },
-            { shortName: 'สุราขาว 40°', color: '#FF3EA5', ending: recon.summary40.ending, workingVol: tanks.filter((t) => !isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0), tankCount: tanks.filter((t) => !isRawTankFe(t)).length }
+            { shortName: 'โรงบ่ม 70°', color: '#1F8A65', ending: recon.summary70.ending, workingVol: activeTanksForCap.filter((t) => isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0), tankCount: storageTanks.filter((t) => isRawTankFe(t)).length, usableTankCount: activeTanksForCap.filter((t) => isRawTankFe(t)).length, bondedCount: bondedTanks.filter((t) => isRawTankFe(t)).length, repairCount: repairTanks.filter((t) => isRawTankFe(t)).length, excludedCap: specialTanks.filter((t) => isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0) },
+            { shortName: 'น้ำสุรา 40°', color: '#FF3EA5', ending: recon.summary40.ending, workingVol: activeTanksForCap.filter((t) => !isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0), tankCount: storageTanks.filter((t) => !isRawTankFe(t)).length, usableTankCount: activeTanksForCap.filter((t) => !isRawTankFe(t)).length, bondedCount: bondedTanks.filter((t) => !isRawTankFe(t)).length, repairCount: repairTanks.filter((t) => !isRawTankFe(t)).length, excludedCap: specialTanks.filter((t) => !isRawTankFe(t)).reduce((s, t) => s + t.workingVol, 0) }
           ];
       const fpMetrics = window.StockMSFilterPaper?.computeMetrics?.() || null;
       const tgtDegLabel = getTargetDegreeLabel(recon.day?.blending?.targetDegree || '40');
       const blendRecvTankCnt = (recon.blendingPlan?.agingTankSummaries || []).length;
+      const blendRecvTanksList = (recon.blendingPlan?.agingTankSummaries || []).map((s) => s.tankId);
+      const blendSrcTanksList = Object.keys(recon.blendingPlan?.source70Out || {}).filter((k) => (recon.blendingPlan.source70Out[k] || 0) > 0);
+      const dispatchActiveRows = (recon.day?.dispatchesToBottling || []).filter((dp) => (Number(dp.toPrep1) || 0) + (Number(dp.toPrep2) || 0) > 0);
+      const pIdsHero = getPrepTankIds();
+      const p1RowHero = recon.tankRows[pIdsHero.p1] || { ending: 0, workingVol: 16000 };
+      const p2RowHero = pIdsHero.hasPrep2 ? (recon.tankRows[pIdsHero.p2] || { ending: 0, workingVol: 16000 }) : null;
+      const b113CapHero = (Number(p1RowHero.workingVol) || 0) + (p2RowHero ? (Number(p2RowHero.workingVol) || 0) : 0);
+      const b113PctHero = b113CapHero > 0 ? Math.min(100, (recon.summary113.ending / b113CapHero) * 100) : 0;
 
       el.innerHTML = `
-        <!-- Hero Forest Green Summary Card + KPI Strip -->
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 resp-hero-grid">
+        <!-- Hero Forest Green Summary Card + Compact 4 KPI Cards -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start resp-hero-grid">
           <div class="xl:col-span-5 resp-hero-span5 liquid-hero-blue rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 min-w-0">
-            <!-- Top: Grand Total + Capacity Bar + Live Status Pills -->
+            <!-- Top: Grand Total + Large Clear 2-Decimal Capacity % -->
             <div class="space-y-3 relative z-10">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
@@ -6072,20 +6238,20 @@
                   </div>
                 </div>
                 <div class="text-right shrink-0">
-                  <div class="px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 backdrop-blur-md">
+                  <div class="px-3 py-1.5 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-md">
                     <div class="text-[10px] font-semibold text-[#E4EFE8]">ใช้พื้นที่รวม</div>
-                    <div class="text-base sm:text-lg font-extrabold tabular-nums text-[#54D9AB]">${overallPct.toFixed(1)}%</div>
+                    <div class="text-xl sm:text-2xl font-black tabular-nums text-[#54D9AB] leading-tight">${overallPct.toFixed(2)}%</div>
                   </div>
                 </div>
               </div>
 
               <!-- Overall Working Volume Progress Bar -->
               <div class="space-y-1">
-                <div class="w-full h-2 rounded-full bg-white/15 overflow-hidden">
-                  <div class="h-full rounded-full bg-gradient-to-r from-[#54D9AB] via-[#1F8A65] to-[#FF3EA5]" style="width:${overallPct.toFixed(1)}%"></div>
+                <div class="w-full h-2.5 rounded-full bg-white/15 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-[#54D9AB] via-[#1F8A65] to-[#FF3EA5]" style="width:${overallPct.toFixed(2)}%"></div>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#E4EFE8]/90">
-                  <span>ความจุใช้งานรวม: <b class="text-white tabular-nums">${fmtNum(grandCap, 0)} L</b> (${fmtInt(tanks.length)} ถัง)</span>
+                <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#E4EFE8]/95">
+                  <span>ความจุใช้งานสุทธิ: <b class="text-white tabular-nums">${fmtNum(grandCap, 0)} L</b> (${fmtInt(activeTanksForCap.length)}/${fmtInt(storageTanks.length)} ถัง · ไม่รวมถังปรุง 1-2${excludedSpecialCap > 0 ? ` และหักปรับปรุง/ทัณฑ์บน ${fmtNum(excludedSpecialCap, 0)} L` : ''})</span>
                   <span>ว่างรับได้: <b class="text-[#54D9AB] tabular-nums">${fmtNum(grandFreeSpace, 0)} L</b></span>
                 </div>
               </div>
@@ -6103,8 +6269,8 @@
                     <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-[#E0248B]"></i> &lt;20K: ${fmtInt(lowHeelCount)} ถัง
                   </span>
                 ` : ''}
-                ${bondedCount > 0 ? `<span class="badge-single-line px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/25 text-amber-100 border border-amber-300/40">ทัณฑ์บน ${bondedCount}</span>` : ''}
-                ${repairCount > 0 ? `<span class="badge-single-line px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/35 text-rose-100 border border-rose-300/40">ซ่อม ${repairCount}</span>` : ''}
+                ${bondedCount > 0 ? `<span class="badge-single-line px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-500/80 text-white border border-purple-200/70">🔒 ทัณฑ์บน ${bondedCount} ถัง</span>` : ''}
+                ${repairCount > 0 ? `<span class="badge-single-line px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/85 text-white border border-rose-200/70">🔧 ปรับปรุง ${repairCount} ถัง</span>` : ''}
                 ${fpMetrics ? `
                   <button type="button" onclick="openFrontendFilterPaper()" class="badge-single-line gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${(fpMetrics.alertCount || 0) > 0 ? 'bg-rose-500 text-white' : 'bg-cyan-400/20 text-cyan-100 border border-cyan-300/35'} hover:opacity-90">
                     <i data-lucide="filter" class="w-3 h-3"></i> กระดาษกรอง: ${fmtInt(fpMetrics.totalStockQty || 0)} แผ่น
@@ -6113,28 +6279,49 @@
               </div>
             </div>
 
-            <!-- Middle: Per-Degree / Spirit Group Breakdown (Dynamic from Master Setup) -->
-            <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-white/20 relative z-10">
+            <!-- Middle: Per-Degree / Spirit Group Breakdown with Large Clear 2-Decimal Percentages -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-white/20 relative z-10">
               ${degCards.map((dg) => {
                 const dgPct = dg.workingVol > 0 ? Math.min(100, (dg.ending / dg.workingVol) * 100) : 0;
+                const spRemoved = (dg.bondedCount || 0) + (dg.repairCount || 0);
                 return `
-                  <div class="rounded-2xl bg-white/10 border border-white/15 p-2.5 min-w-0 space-y-1">
-                    <div class="flex items-center justify-between gap-1 text-[11px] font-semibold text-[#E4EFE8]">
-                      <span class="flex items-center gap-1.5 truncate">
+                  <div class="rounded-2xl bg-white/12 border border-white/20 p-3 min-w-0 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1.5">
+                      <span class="flex items-center gap-1.5 text-xs font-bold text-[#E4EFE8] truncate">
                         <span class="w-2.5 h-2.5 rounded-full inline-block shrink-0 border border-white/80" style="background:${escHtml(dg.color || '#1F8A65')}"></span>
                         <span class="truncate">${escHtml(dg.shortName || dg.name)}</span>
                       </span>
-                      <span class="tabular-nums text-[10px] text-[#54D9AB] shrink-0">${dgPct.toFixed(0)}%</span>
+                      <span class="px-2 py-0.5 rounded-lg bg-black/25 border border-white/20 tabular-nums text-base sm:text-lg font-black text-[#54D9AB] shrink-0 leading-none">${dgPct.toFixed(2)}%</span>
                     </div>
                     <div class="text-base sm:text-lg font-extrabold tabular-nums truncate text-[#FFFDF7]">${fmtNum(dg.ending)} L</div>
-                    <div class="w-full h-1 rounded-full bg-white/15 overflow-hidden">
-                      <div class="h-full rounded-full" style="width:${dgPct.toFixed(1)}%; background:${escHtml(dg.color || '#1F8A65')}"></div>
+                    <div class="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div class="h-full rounded-full" style="width:${dgPct.toFixed(2)}%; background:${escHtml(dg.color || '#1F8A65')}"></div>
                     </div>
-                    <div class="text-[10px] text-[#E4EFE8]/75 truncate">${fmtInt(dg.tankCount)} ถัง · ความจุ ${fmtNum(dg.workingVol, 0)} L</div>
+                    <div class="text-[10.5px] text-[#E4EFE8]/85 truncate">
+                      ${fmtInt(dg.usableTankCount ?? dg.tankCount)} ถังใช้งาน · ความจุ ${fmtNum(dg.workingVol, 0)} L
+                    </div>
+                    ${spRemoved > 0 ? `<div class="text-[10px] font-bold text-amber-200 truncate">หักปรับปรุง/ทัณฑ์บน ${spRemoved} ถัง (-${fmtNum(dg.excludedCap || 0, 0)} L)</div>` : ''}
                   </div>
                 `;
               }).join('')}
             </div>
+
+            ${specialTanks.length > 0 ? `
+              <!-- Synced Special Tank Alert Strip (ปรับปรุง / ทัณฑ์บน from index.html) -->
+              <div class="rounded-2xl bg-black/25 border border-amber-300/40 p-2.5 space-y-1.5 relative z-10">
+                <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-200">
+                  <span>ถังปรับปรุง / ทัณฑ์บน (ดึงจาก Stock Control · หักความจุแล้ว)</span>
+                  <span class="tabular-nums">-${fmtNum(excludedSpecialCap, 0)} L</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${specialTanks.map((st) => `
+                    <button type="button" onclick="openTankDetailModal('${escJsAttr(st.id)}')" class="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold border transition hover:brightness-110 ${st.status === 'bonded' ? 'bg-purple-600/90 text-white border-purple-200/70' : 'bg-rose-600/90 text-white border-rose-200/70'}">
+                      ${st.status === 'bonded' ? '🔒' : '🔧'} ${escHtml(st.id)} (${st.degree}° · -${fmtNum(st.workingVol, 0)} L)
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
 
             <!-- Bottom: Per-Building Utilization Mini-Strip + Daily Net Flow -->
             <div class="pt-3 border-t border-white/15 space-y-2 relative z-10">
@@ -6155,111 +6342,80 @@
               <div class="flex flex-wrap gap-1.5 text-[10.5px]">
                 ${bStats.map((bs) => `
                   <span class="px-2 py-0.5 rounded-lg bg-black/20 border border-white/10 text-[#E4EFE8] tabular-nums">
-                    ${escHtml(bs.shortName)}: <b class="text-white">${bs.pct.toFixed(0)}%</b> (${bs.list.length})
+                    ${escHtml(bs.shortName)}: <b class="text-white">${bs.pct.toFixed(2)}%</b> (${bs.usableList.length}/${bs.list.length})
                   </span>
                 `).join('')}
               </div>
             </div>
           </div>
 
-          <!-- 4 Operational KPI Cards -->
-          <div class="xl:col-span-7 resp-hero-span7 grid grid-cols-2 gap-3 sm:gap-4 min-w-0">
-            <div class="liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
+          <!-- 4 Compact Operational KPI Cards (No Awkward Whitespace + Responsive Mobile) -->
+          <div class="xl:col-span-7 resp-hero-span7 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+            <div class="liquid-glass rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm sm:text-base font-bold text-[#1B3B2B] leading-snug">ปรุงสุราวันนี้ (${escHtml(tgtDegLabel)})</span>
-                <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center shrink-0"><i data-lucide="flask-conical" class="w-5 h-5"></i></span>
+                <span class="text-sm font-bold text-[#1B3B2B] leading-snug">ปรุงสุราวันนี้ (${escHtml(tgtDegLabel)})</span>
+                <span class="w-8 h-8 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center shrink-0"><i data-lucide="flask-conical" class="w-4 h-4"></i></span>
               </div>
-              <div class="mt-2.5">
-                <div class="text-xl sm:text-2xl lg:text-[1.75rem] font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.blendingPlan.total40)} <span class="text-xs sm:text-sm font-bold text-[#436152]">L (${escHtml(tgtDegLabel)})</span></div>
-                <div class="text-xs sm:text-sm font-semibold text-[#436152] mt-1.5">ใช้ 70°: <b class="text-[#1F8A65]">${fmtNum(recon.blendingPlan.total70)} L</b> · <b>${fmtInt(recon.blendingPlan.N)}</b> ถังปรุง${blendRecvTankCnt > 0 ? ` (${blendRecvTankCnt} ถังบ่ม)` : ''}</div>
-              </div>
+              <div class="text-xl sm:text-2xl font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.blendingPlan.total40)} <span class="text-xs font-bold text-[#436152]">L (${escHtml(tgtDegLabel)})</span></div>
+              <div class="text-xs font-semibold text-[#436152]">ใช้ 70°: <b class="text-[#1F8A65]">${fmtNum(recon.blendingPlan.total70)} L</b> · <b>${fmtInt(recon.blendingPlan.N)}</b> ถังปรุง${blendRecvTankCnt > 0 ? ` (${blendRecvTankCnt} ถังบ่ม)` : ''}</div>
+              ${(blendSrcTanksList.length > 0 || blendRecvTanksList.length > 0) ? `
+                <div class="pt-1.5 border-t border-[#1B3B2B]/10 flex flex-wrap gap-1 text-[10.5px] font-bold">
+                  ${blendSrcTanksList.length > 0 ? `<span class="px-1.5 py-0.5 rounded-md bg-[#E4EFE8] text-[#1B3B2B]">70°: ${escHtml(blendSrcTanksList.join(', '))}</span>` : ''}
+                  ${blendRecvTanksList.length > 0 ? `<span class="px-1.5 py-0.5 rounded-md bg-[#FFE3F2] text-[#9D115D]">ลงถัง: ${escHtml(blendRecvTanksList.join(', '))}</span>` : ''}
+                </div>
+              ` : ''}
             </div>
 
-            <div class="liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
+            <div class="liquid-glass rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm sm:text-base font-bold text-[#1B3B2B] leading-snug">จ่ายบรรจุสุรา (อ.113)</span>
-                <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center shrink-0"><i data-lucide="package-check" class="w-5 h-5"></i></span>
+                <span class="text-sm font-bold text-[#1B3B2B] leading-snug">จ่ายบรรจุสุรา (อ.113)</span>
+                <span class="w-8 h-8 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center shrink-0"><i data-lucide="package-check" class="w-4 h-4"></i></span>
               </div>
-              <div class="mt-2.5">
-                <div class="text-xl sm:text-2xl lg:text-[1.75rem] font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.summary113.colH)} <span class="text-xs sm:text-sm font-bold text-[#436152]">L</span></div>
-                <div class="text-xs sm:text-sm font-semibold text-[#436152] mt-1.5">รับ อ.111: <b class="text-[#E0248B]">${fmtNum(recon.summary113.colF)} L</b> · ตกพื้น <b>${fmtNum(recon.summary113.colG)} L</b></div>
-              </div>
+              <div class="text-xl sm:text-2xl font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.summary113.colH)} <span class="text-xs font-bold text-[#436152]">L</span></div>
+              <div class="text-xs font-semibold text-[#436152]">รับ อ.111: <b class="text-[#E0248B]">${fmtNum(recon.summary113.colF)} L</b> · ตกพื้น <b>${fmtNum(recon.summary113.colG)} L</b></div>
+              ${dispatchActiveRows.length > 0 ? `
+                <div class="pt-1.5 border-t border-[#1B3B2B]/10 flex flex-wrap gap-1 text-[10.5px] font-bold">
+                  <span class="px-1.5 py-0.5 rounded-md bg-[#EFE6D1] text-[#1B3B2B]">ส่งจาก ${dispatchActiveRows.length} รายการ: ${escHtml([...new Set(dispatchActiveRows.map((d) => d.tankId))].join(', '))}</span>
+                </div>
+              ` : ''}
             </div>
 
-            <div class="liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
+            <div class="liquid-glass rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm sm:text-base font-bold text-[#1B3B2B] leading-snug">รับกลั่น 70° (D1–D4 อ.109)</span>
-                <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#E4EFE8] text-[#1F8A65] flex items-center justify-center shrink-0"><i data-lucide="flame" class="w-5 h-5"></i></span>
+                <span class="text-sm font-bold text-[#1B3B2B] leading-snug">รับกลั่น 70° (D1–D4 อ.109)</span>
+                <span class="w-8 h-8 rounded-xl bg-[#E4EFE8] text-[#1F8A65] flex items-center justify-center shrink-0"><i data-lucide="flame" class="w-4 h-4"></i></span>
               </div>
-              <div class="mt-2.5">
-                <div class="text-xl sm:text-2xl lg:text-[1.75rem] font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.distTotal)} <span class="text-xs sm:text-sm font-bold text-[#436152]">L</span></div>
-                <div class="text-xs sm:text-sm font-semibold text-[#436152] mt-1.5">ลงถังโรงบ่ม: <b class="text-[#1F8A65]">${escHtml(distTargetsLabel)}</b></div>
-                ${(() => {
-                  const mList = getMolassesSuppliersList(recon.day.distillation);
-                  return `
-                    <div class="mt-1.5 pt-1.5 border-t border-[#1B3B2B]/10 text-[11px] text-[#3E5A4C]">
-                      <div class="font-bold mb-1">กากน้ำตาล${mList.length > 1 ? ` (ผสม ${mList.length} แหล่ง)` : ''}:</div>
-                      <div class="flex flex-wrap gap-1">
-                        ${mList.map((m) => `<span class="px-1.5 py-0.5 rounded-md bg-[#FFE3F2]/75 text-[#9D115D] border border-[#FF3EA5]/25 font-bold leading-tight">${escHtml(m)}</span>`).join('')}
-                      </div>
-                    </div>
-                  `;
-                })()}
-              </div>
+              <div class="text-xl sm:text-2xl font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.distTotal)} <span class="text-xs font-bold text-[#436152]">L</span></div>
+              <div class="text-xs font-semibold text-[#436152]">ลงถังโรงบ่ม: <b class="text-[#1F8A65]">${escHtml(distTargetsLabel)}</b></div>
+              ${(() => {
+                const mList = getMolassesSuppliersList(recon.day.distillation);
+                if (!mList.length) return '';
+                return `
+                  <div class="pt-1.5 border-t border-[#1B3B2B]/10 text-[10.5px] text-[#3E5A4C] flex flex-wrap items-center gap-1">
+                    <span class="font-bold">กากน้ำตาล:</span>
+                    ${mList.map((m) => `<span class="px-1.5 py-0.5 rounded-md bg-[#FFE3F2]/75 text-[#9D115D] border border-[#FF3EA5]/25 font-bold leading-tight">${escHtml(m)}</span>`).join('')}
+                  </div>
+                `;
+              })()}
             </div>
 
-            <div class="liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0">
+            <div class="liquid-glass rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm sm:text-base font-bold text-[#1B3B2B] leading-snug">ถังรอบรรจุคงเหลือ (อ.113)</span>
-                <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center shrink-0"><i data-lucide="gauge" class="w-5 h-5"></i></span>
+                <span class="text-sm font-bold text-[#1B3B2B] leading-snug">ถังรอบรรจุคงเหลือ (อ.113)</span>
+                <span class="w-8 h-8 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center shrink-0"><i data-lucide="gauge" class="w-4 h-4"></i></span>
               </div>
-              <div class="mt-2.5">
-                <div class="text-xl sm:text-2xl lg:text-[1.75rem] font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.summary113.ending)} <span class="text-xs sm:text-sm font-bold text-[#436152]">L</span></div>
-                ${(() => {
-                  const pIds = getPrepTankIds();
-                  const e1 = recon.tankRows[pIds.p1]?.ending || 0;
-                  const e2 = pIds.hasPrep2 ? (recon.tankRows[pIds.p2]?.ending || 0) : null;
-                  return `<div class="text-xs sm:text-sm font-semibold text-[#436152] mt-1.5">${escHtml(pIds.p1)}: <b>${fmtNum(e1)} L</b>${e2 !== null ? ` · ${escHtml(pIds.p2)}: <b>${fmtNum(e2)} L</b>` : ''}</div>`;
-                })()}
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="text-xl sm:text-2xl font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.summary113.ending)} <span class="text-xs font-bold text-[#436152]">L</span></div>
+                <span class="text-xs font-extrabold tabular-nums text-[#1F8A65] shrink-0">${b113PctHero.toFixed(2)}%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-[#EFE6D1] overflow-hidden">
+                <div class="h-full rounded-full bg-[#1F8A65]" style="width:${b113PctHero.toFixed(2)}%"></div>
+              </div>
+              <div class="text-xs font-semibold text-[#436152]">
+                ${escHtml(pIdsHero.p1)}: <b>${fmtNum(p1RowHero.ending || 0)} L</b>${p2RowHero ? ` · ${escHtml(pIdsHero.p2)}: <b>${fmtNum(p2RowHero.ending || 0)} L</b>` : ''}
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Quick-Action 8-Squircle Grid -->
-        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-2.5 resp-squircle-grid no-print">
-          <button type="button" onclick="navigateTo('form')" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center"><i data-lucide="clipboard-plus" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">กรอกรายวัน</span>
-          </button>
-          <button type="button" onclick="navigateTo('rawdata')" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center"><i data-lucide="table" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">RawData</span>
-          </button>
-          <button type="button" onclick="navigateTo('report')" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center"><i data-lucide="calculator" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">คำนวณ</span>
-          </button>
-          <button type="button" onclick="navigateTo('trace')" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center"><i data-lucide="qr-code" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">สอบกลับขวด</span>
-          </button>
-          <button type="button" onclick="exportToExcel()" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">Export .xlsx</span>
-          </button>
-          <button type="button" onclick="exportCleanPdfA4()" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFE3F2] text-[#E0248B] flex items-center justify-center"><i data-lucide="file-text" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">PDF A4</span>
-          </button>
-          <button type="button" onclick="openFrontendFilterPaper()" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-100 text-cyan-800 flex items-center justify-center"><i data-lucide="filter" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">กระดาษกรอง</span>
-          </button>
-          <button type="button" onclick="createNextDayDialog()" class="squircle-btn min-w-0 px-1.5 py-2.5 sm:px-2 flex flex-col items-center gap-1.5 text-center">
-            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#E4EFE8] text-[#1B3B2B] flex items-center justify-center"><i data-lucide="calendar-plus" class="w-4 h-4 sm:w-5 sm:h-5"></i></span>
-            <span class="text-[10px] sm:text-[11px] font-bold text-[#1B3B2B] leading-tight break-words w-full">เปิดวันใหม่</span>
-          </button>
         </div>
 
         ${renderFrontendFilterPaperCardHtml()}
@@ -6344,35 +6500,46 @@
     function renderTankMiniCard(t) {
       const pct = Math.min(100, Math.max(0, t.pct));
       const sp = getSpiritColorSpec(t.spiritType, t.degree);
-      const fillStyle = t.isHeld ? 'background-color:#E11D48;' : `background-color:${sp.hex};`;
-      const cardBorder = t.isHeld
-        ? 'border-rose-400 bg-rose-50/50'
-        : (t.warnings.length > 0 ? 'border-[#FF3EA5] bg-[#FFF0F8]/50' : '');
+      const isBonded = t.status === 'bonded';
+      const isRepair = t.status === 'repair';
+      const fillStyle = isBonded
+        ? 'background:repeating-linear-gradient(45deg,#7C3AED,#7C3AED 6px,#6D28D9 6px,#6D28D9 12px);'
+        : (isRepair
+          ? 'background:repeating-linear-gradient(45deg,#E11D48,#E11D48 6px,#BE123C 6px,#BE123C 12px);'
+          : (t.isHeld ? 'background-color:#E11D48;' : `background-color:${sp.hex};`));
+      const cardBorder = isBonded
+        ? '!border-purple-500 !bg-purple-50/85 ring-2 ring-purple-300/70'
+        : (isRepair
+          ? '!border-rose-500 !bg-rose-50/85 ring-2 ring-rose-300/70'
+          : (t.isHeld
+            ? 'border-rose-400 bg-rose-50/50'
+            : (t.warnings.length > 0 ? 'border-[#FF3EA5] bg-[#FFF0F8]/50' : '')));
 
       return `
         <button type="button" onclick="openTankDetailModal('${escHtml(t.id)}')" class="tank-card p-3 text-left flex flex-col justify-between gap-2 min-w-0 ${cardBorder}">
           <div class="flex items-start justify-between gap-1">
             <div class="min-w-0">
-              <div class="text-sm font-bold text-[#1B3B2B] truncate">${escHtml(t.id)}</div>
+              <div class="text-sm font-bold text-[#1B3B2B] truncate">${isBonded ? '🔒 ' : (isRepair ? '🔧 ' : '')}${escHtml(t.id)}</div>
               <div class="text-[10px] text-[#436152] truncate">SAP ${escHtml(t.sapLoc)} · ${t.degree}°</div>
             </div>
-            <span class="text-xs font-bold shrink-0 ${t.pct > 100 ? 'text-[#E0248B]' : 'text-[#1B3B2B]'}">${t.pct.toFixed(2)}%</span>
+            <span class="text-xs font-extrabold shrink-0 ${isBonded ? 'text-purple-700' : (isRepair ? 'text-rose-700' : (t.pct > 100 ? 'text-[#E0248B]' : 'text-[#1B3B2B]'))}">${t.pct.toFixed(2)}%</span>
           </div>
 
           <div>
             <div class="text-xs sm:text-sm font-bold tabular-nums text-[#1B3B2B] truncate">${fmtNum(t.ending)} <span class="text-[10px] font-normal text-[#436152]">L</span></div>
             <div class="tank-liquid-bar h-2 mt-1.5">
-              <div class="tank-liquid-fill" style="width: ${pct.toFixed(1)}%; ${fillStyle}"></div>
+              <div class="tank-liquid-fill" style="width: ${isBonded || isRepair ? '100' : pct.toFixed(1)}%; ${fillStyle}"></div>
             </div>
-            <div class="text-[10px] text-[#436152] mt-1 truncate">WV ${fmtNum(t.workingVol)} L</div>
+            <div class="text-[10px] text-[#436152] mt-1 truncate">WV ${fmtNum(t.workingVol)} L${isBonded || isRepair ? ' (ไม่รวมความจุ)' : ''}</div>
+            ${(isBonded || isRepair) && t.statusNote ? `<div class="text-[9.5px] font-bold ${isBonded ? 'text-purple-800' : 'text-rose-800'} truncate mt-0.5">${escHtml(t.statusNote)}</div>` : ''}
           </div>
 
           <div class="flex flex-wrap gap-1 pt-1">
-            ${t.status === 'bonded' ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-700 text-white">ทัณฑ์บน</span>` : ''}
-            ${t.status === 'repair' ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-600 text-white">ซ่อมบำรุง</span>` : ''}
+            ${isBonded ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-700 text-white">🔒 ทัณฑ์บน</span>` : ''}
+            ${isRepair ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">🔧 ปรับปรุง</span>` : ''}
             ${t.isHeld ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">Hold</span>` : ''}
             ${t.badges.map((b) => getBadgeHtml(b, t.degree, t.spiritType)).join('')}
-            ${!t.isHeld && t.status === 'normal' && t.badges.length === 0 ? renderSpiritBadge(t.spiritType, t.degree, sp.short) : ''}
+            ${!t.isHeld && !isBonded && !isRepair && t.badges.length === 0 ? renderSpiritBadge(t.spiritType, t.degree, sp.short) : ''}
           </div>
         </button>
       `;
@@ -6394,6 +6561,16 @@
           </div>
           <button type="button" onclick="closeTankModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
+
+        ${t.status === 'bonded' || t.status === 'repair' ? `
+          <div class="mt-3 p-3 rounded-2xl border-2 text-xs space-y-1 ${t.status === 'bonded' ? 'bg-purple-50 border-purple-400 text-purple-950' : 'bg-rose-50 border-rose-400 text-rose-950'}">
+            <div class="font-extrabold flex items-center gap-1.5">
+              <span>${t.status === 'bonded' ? '🔒 สถานะพิเศษจาก Stock Control: สินค้าทัณฑ์บน (Bonded)' : '🔧 สถานะพิเศษจาก Stock Control: ถังปรับปรุง / ซ่อมแซม (Repair)'}</span>
+            </div>
+            <div>ความจุถัง <b>${fmtNum(t.workingVol, 0)} L</b> ถูกหักออกจากความจุใช้งานของน้ำสุรา <b>${t.degree}°</b> และคำนวณเปอร์เซ็นต์คงโรงใหม่แล้ว</div>
+            ${t.statusNote ? `<div><b>หมายเหตุ:</b> ${escHtml(t.statusNote)}</div>` : ''}
+          </div>
+        ` : ''}
 
         <div class="grid grid-cols-2 gap-3 my-4">
           <div class="rounded-2xl bg-slate-50 p-3">
@@ -6583,7 +6760,14 @@
         const basePayload = window.StockMSStorage.readActivePayload();
         if (basePayload) {
           const nextPayload = window.StockMSBridge.commitTankSpecToPayload(basePayload, tankId, wv, spiritType, degree, opt?.id);
-          window.StockMSStorage.commitActivePayload(nextPayload);
+          window.StockMSStorage.commitActivePayload(nextPayload, {
+            sourceApp: 'Frontend',
+            action: 'FRONTEND_TANK_SPEC',
+            category: 'settings',
+            actionLabel: `แก้ไขสเปคถัง ${tankId}`,
+            summaryText: `ถัง ${tankId}: WV ${fmtNum(wv)} L · ${spiritType}`,
+            forceAudit: true
+          });
           const fId = window.StockMSAuth?.getActiveFactoryId?.();
           if (fId) hydrateFromStockMSPayload(fId, nextPayload);
         }
@@ -6606,7 +6790,14 @@
         const basePayload = window.StockMSStorage.readActivePayload();
         if (basePayload) {
           const nextPayload = window.StockMSBridge.commitTankHoldToPayload(basePayload, tankId, !currentlyHeld, reason);
-          window.StockMSStorage.commitActivePayload(nextPayload);
+          window.StockMSStorage.commitActivePayload(nextPayload, {
+            sourceApp: 'Frontend',
+            action: 'FRONTEND_TANK_HOLD',
+            category: 'settings',
+            actionLabel: !currentlyHeld ? `ติด Hold ถัง ${tankId}` : `ปลด Hold ถัง ${tankId}`,
+            summaryText: !currentlyHeld ? `ถัง ${tankId}: ${reason}` : `ปลดสถานะ Hold ถัง ${tankId}`,
+            forceAudit: true
+          });
         }
       }
       closeTankModal();
@@ -7052,7 +7243,8 @@
                         <select data-fk="dp-${idx}-tankId" class="field-input text-xs font-bold py-1.5 min-w-[215px]" onchange="updateDispatchRow(${idx}, 'tankId', this.value)">
                           ${b111Tanks.map((t) => {
                             const tr = recon.tankRows[t.id] || { opening: 0, ending: 0 };
-                            return `<option value="${escHtml(t.id)}" ${t.id === dp.tankId ? 'selected' : ''}>${t.id} (ยกมา ${fmtNum(tr.opening)} · เหลือ ${fmtNum(tr.ending)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`;
+                            const stTag = t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '');
+                            return `<option value="${escHtml(t.id)}" ${t.id === dp.tankId ? 'selected' : ''}>${t.id}${stTag} (ยกมา ${fmtNum(tr.opening)} · เหลือ ${fmtNum(tr.ending)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`;
                           }).join('')}
                         </select>
                         ${(ageStr || hiAgeStr) ? `<div class="mt-1 flex flex-wrap gap-1 text-[10px] leading-tight">
@@ -7280,8 +7472,9 @@
                         <select data-fk="recv40-${idx}" class="field-input text-xs font-bold py-1.5 max-w-[235px]" onchange="updateReceive40Tank(${idx}, this.value)">
                           ${b111Tanks.map((t) => {
             const held = appState.holdTanks[t.id]?.held;
+            const stTag = t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '');
             const bTag = t.building !== 'b111' ? ` [${bNameLookup[t.building] || t.building}]` : (t.degreeKey && t.degreeKey !== '40' ? ` [${t.degreeKey}°]` : '');
-            return `<option value="${escHtml(t.id)}" ${t.id === tid ? 'selected' : ''}>${escHtml(t.id)}${escHtml(bTag)} (ยกมา ${fmtNum(recon.tankRows[t.id]?.opening || 0)} L)${held ? ' [Hold-ข้าม]' : ''}</option>`;
+            return `<option value="${escHtml(t.id)}" ${t.id === tid ? 'selected' : ''}>${escHtml(t.id)}${escHtml(bTag)}${stTag} (ยกมา ${fmtNum(recon.tankRows[t.id]?.opening || 0)} L)${held ? ' [Hold-ข้าม]' : ''}</option>`;
           }).join('')}
                         </select>
                         <span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold ${isLast ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}">
@@ -7447,8 +7640,9 @@
                         <select data-fk="src70-${idx}-tankId" class="field-input text-xs font-bold py-1.5" onchange="updateSource70Row(${idx}, 'tankId', this.value)">
                           ${b110Tanks.map((t) => {
             const held = appState.holdTanks[t.id]?.held;
+            const stTag = t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '');
             const bTag = t.building !== 'b110' ? ` [${bNameLookup[t.building] || t.building}]` : '';
-            return `<option value="${escHtml(t.id)}" ${t.id === s.tankId ? 'selected' : ''}>${escHtml(t.id)}${escHtml(bTag)} (ยกมา ${fmtNum(recon.tankRows[t.id]?.opening || 0)} L)${held ? ' [Hold-ข้าม]' : ''}</option>`;
+            return `<option value="${escHtml(t.id)}" ${t.id === s.tankId ? 'selected' : ''}>${escHtml(t.id)}${escHtml(bTag)}${stTag} (ยกมา ${fmtNum(recon.tankRows[t.id]?.opening || 0)} L)${held ? ' [Hold-ข้าม]' : ''}</option>`;
           }).join('')}
                         </select>
                       </div>
@@ -7628,7 +7822,8 @@
             const tr = recon.tankRows[t.id];
             const remBefore = tr ? Math.max(0, tr.workingVol - (tr.opening - tr.colI)) : 0;
             const bTag = t.building === 'b110' ? ' [อ.110]' : '';
-            return `<option value="${t.id}" ${t.id === dt.tankId ? 'selected' : ''}>${t.id}${bTag} (ว่างรับได้ ${fmtNum(remBefore)} L)</option>`;
+            const stTag = t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '');
+            return `<option value="${t.id}" ${t.id === dt.tankId ? 'selected' : ''}>${t.id}${bTag}${stTag} (ว่างรับได้ ${fmtNum(remBefore)} L)</option>`;
           }).join('')}
                             </select>
                           </div>
@@ -7694,13 +7889,13 @@
                     <div class="col-span-3">
                       <label class="block text-[10px] font-bold text-slate-500">จากถัง 70° ต้นทาง</label>
                       <select data-fk="tr70-${idx}-fromTankId" class="field-input text-xs font-bold py-1" onchange="updateTransfer70Row(${idx}, 'fromTankId', this.value)">
-                        ${all70Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.fromTankId ? 'selected' : ''}>${t.id} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
+                        ${all70Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.fromTankId ? 'selected' : ''}>${t.id}${t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '')} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
                       </select>
                     </div>
                     <div class="col-span-3">
                       <label class="block text-[10px] font-bold text-slate-500">เข้าถัง 70° ปลายทาง</label>
                       <select data-fk="tr70-${idx}-toTankId" class="field-input text-xs font-bold py-1" onchange="updateTransfer70Row(${idx}, 'toTankId', this.value)">
-                        ${all70Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.toTankId ? 'selected' : ''}>${t.id} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
+                        ${all70Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.toTankId ? 'selected' : ''}>${t.id}${t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '')} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
                       </select>
                     </div>
                     <div class="col-span-3">
@@ -7758,13 +7953,13 @@
                       <div class="sm:col-span-3">
                         <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">จากถังต้นทาง 40° (อ.111)</label>
                         <select data-fk="tr40-${idx}-fromTankId" class="field-input text-xs font-bold py-1.5" onchange="updateTransfer40Row(${idx}, 'fromTankId', this.value)">
-                          ${b111Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.fromTankId ? 'selected' : ''}>${t.id} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
+                          ${b111Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.fromTankId ? 'selected' : ''}>${t.id}${t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '')} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
                         </select>
                       </div>
                       <div class="sm:col-span-3">
                         <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">เข้าถังปลายทาง 40° (อ.111)</label>
                         <select data-fk="tr40-${idx}-toTankId" class="field-input text-xs font-bold py-1.5" onchange="updateTransfer40Row(${idx}, 'toTankId', this.value)">
-                          ${b111Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.toTankId ? 'selected' : ''}>${t.id} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
+                          ${b111Tanks.map((t) => `<option value="${t.id}" ${t.id === tr.toTankId ? 'selected' : ''}>${t.id}${t.status === 'bonded' ? ' [🔒ทัณฑ์บน]' : (t.status === 'repair' ? ' [🔧ปรับปรุง]' : '')} (เหลือ ${fmtNum(recon.tankRows[t.id]?.ending || 0)} L)${appState.holdTanks[t.id]?.held ? ' [Hold]' : ''}</option>`).join('')}
                         </select>
                       </div>
                       <div class="sm:col-span-2">
@@ -9140,10 +9335,12 @@
 
       const allTanks = Object.values(recon.tankRows).filter((t) => {
         if (filterB === 'moved' && t.badges.length === 0) return false;
-        if (filterB !== 'all' && filterB !== 'moved' && t.building !== filterB) return false;
+        if (filterB === 'special' && t.status !== 'bonded' && t.status !== 'repair') return false;
+        if (filterB !== 'all' && filterB !== 'moved' && filterB !== 'special' && t.building !== filterB) return false;
         if (searchQ && !t.id.toLowerCase().includes(searchQ) && !t.sapLoc.toLowerCase().includes(searchQ)) return false;
         return true;
       });
+      const rawSpecialCnt = Object.values(recon.tankRows).filter((t) => t.status === 'bonded' || t.status === 'repair').length;
 
       el.innerHTML = `
         <!-- Part 1A: User Entered RawData Transactions Table -->
@@ -9209,12 +9406,13 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${[
-          { id: 'all', label: 'ทั้งหมด (53)' },
+          { id: 'all', label: `ทั้งหมด (${Object.values(recon.tankRows).length})` },
           { id: 'moved', label: 'เฉพาะถังเคลื่อนไหววันนี้' },
-          { id: 'aging', label: 'โรงบ่ม 70° (24)' },
-          { id: 'b110', label: 'อ.110 70° (13)' },
-          { id: 'b111', label: 'อ.111 40° (14)' },
-          { id: 'b113', label: 'อ.113 รอบรรจุ (2)' }
+          ...(rawSpecialCnt > 0 ? [{ id: 'special', label: `ปรับปรุง/ทัณฑ์บน (${rawSpecialCnt})` }] : []),
+          { id: 'aging', label: 'โรงบ่ม 70°' },
+          { id: 'b110', label: 'อ.110 70°' },
+          { id: 'b111', label: 'อ.111 40°' },
+          { id: 'b113', label: 'อ.113 รอบรรจุ' }
         ].map((tab) => `
                 <button type="button" onclick="setRawBuildingFilter('${tab.id}')"
                   class="btn-pill px-3 py-1.5 text-xs ${filterB === tab.id ? 'bg-[#1B3B2B] text-[#FFFDF7]' : 'bg-[#FFFDF7] text-[#1B3B2B] border border-[#1B3B2B]/20'}">
@@ -9250,8 +9448,8 @@
                 ${allTanks.length === 0 ? `
                   <tr><td colspan="13" class="py-6 text-center text-slate-600">ไม่พบถังที่ตรงตามตัวกรอง/คำค้นหา</td></tr>
                 ` : allTanks.map((t) => `
-                  <tr class="${t.badges.length > 0 ? 'bg-blue-50/30 font-semibold' : 'bg-white'} hover:bg-blue-50/60 cursor-pointer" onclick="openTankDetailModal('${escHtml(t.id)}')">
-                    <td class="py-2 px-2.5 font-bold text-slate-900 whitespace-nowrap">${escHtml(t.id)}</td>
+                  <tr class="${t.status === 'bonded' ? 'bg-purple-50/85 font-semibold' : (t.status === 'repair' ? 'bg-rose-50/85 font-semibold' : (t.badges.length > 0 ? 'bg-blue-50/30 font-semibold' : 'bg-white'))} hover:bg-blue-50/60 cursor-pointer" onclick="openTankDetailModal('${escHtml(t.id)}')">
+                    <td class="py-2 px-2.5 font-bold text-slate-900 whitespace-nowrap">${t.status === 'bonded' ? '🔒 ' : (t.status === 'repair' ? '🔧 ' : '')}${escHtml(t.id)}</td>
                     <td class="py-2 px-2 text-center text-slate-500 whitespace-nowrap">${escHtml(t.sapLoc)}</td>
                     <td class="py-2 px-2 whitespace-nowrap">
                       ${renderSpiritBadge(t.spiritType, t.degree)}
@@ -9267,6 +9465,8 @@
                     <td class="py-2 px-2 text-right tabular-nums text-[#436152] whitespace-nowrap">${t.pct.toFixed(2)}%</td>
                     <td class="py-2 px-2.5 whitespace-nowrap">
                       <div class="inline-flex items-center gap-1 flex-nowrap whitespace-nowrap">
+                        ${t.status === 'bonded' ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-700 text-white">🔒 ทัณฑ์บน</span>` : ''}
+                        ${t.status === 'repair' ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">🔧 ปรับปรุง</span>` : ''}
                         ${t.isHeld ? `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">Hold</span>` : ''}
                         ${t.badges.map((b) => getBadgeHtml(b, t.degree, t.spiritType)).join('')}
                         ${t.warnings.map((w) => `<span class="badge-single-line px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">${escHtml(w)}</span>`).join('')}
@@ -9814,15 +10014,23 @@
         const tankMatDoc = (r.building === 'b111' || !['aging', 'b110', 'b113'].includes(r.building))
           ? (b111AutoMap[r.id] || day.blending?.tankMatDocs?.[r.id] || '')
           : '';
-        const baseRemark = r.isHeld ? 'Hold' : r.badges.join(', ');
+        const statusPrefix = r.status === 'bonded'
+          ? `ทัณฑ์บน${r.statusNote ? `(${r.statusNote})` : ''}`
+          : (r.status === 'repair' ? `ปรับปรุง${r.statusNote ? `(${r.statusNote})` : ''}` : '');
+        const baseRemark = [statusPrefix, r.isHeld ? 'Hold' : '', r.badges.join(', ')].filter(Boolean).join(' · ');
         const t40Parts = [
           ...(r.transfers40Out || []).map((tr) => `โอน40°→${tr.toTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`),
           ...(r.transfers40In || []).map((tr) => `รับโอน40°←${tr.fromTankId}(${tr.reasonShort}${tr.refiltered ? '/กรองซ้ำ' : ''})`)
         ];
-        const remWithMat = tankMatDoc ? `${baseRemark ? `${baseRemark}, ` : ''}ใบตัด(261) ${tankMatDoc}` : baseRemark;
+        const remWithMat = tankMatDoc ? `${baseRemark ? `${baseRemark}, ` : ''}261:${tankMatDoc}` : baseRemark;
         const fullRemark = t40Parts.length ? `${remWithMat ? `${remWithMat} · ` : ''}${t40Parts.join(', ')}` : remWithMat;
+        const remLen = fullRemark.length;
+        const remCompactCls = remLen > 58 ? 'remark-compact-lg' : (remLen > 30 ? 'remark-compact-md' : '');
+        const rowTintCls = r.status === 'bonded'
+          ? 'bg-purple-50/80 font-semibold'
+          : (r.status === 'repair' ? 'bg-rose-50/80 font-semibold' : (r.badges.length > 0 ? 'bg-amber-50/70 font-semibold' : ''));
         return `
-        <tr class="${r.badges.length > 0 ? 'bg-amber-50/70 font-semibold' : ''}">
+        <tr class="${rowTintCls}">
           <td class="text-center font-bold">${escHtml(r.id)}</td>
           <td class="text-center text-slate-600">${escHtml(r.sapLoc)}</td>
           <td class="text-left">${escHtml(r.spiritType)}</td>
@@ -9833,7 +10041,7 @@
           <td class="text-right tabular-nums text-blue-800">${r.colH > 0 ? fmtNum(r.colH, 3) : '-'}</td>
           <td class="text-right tabular-nums text-orange-800">${r.colI > 0 ? fmtNum(r.colI, 3) : '-'}</td>
           <td class="text-right tabular-nums font-bold">${fmtNum(r.ending, 3)}</td>
-          <td class="factory-form2-remark-cell text-left text-[10px]">${escHtml(fullRemark)}</td>
+          <td class="factory-form2-remark-cell ${remCompactCls} text-left text-[10px]">${escHtml(fullRemark)}</td>
         </tr>
       `;
       }).join('');
@@ -9913,7 +10121,7 @@
                     <td class="text-right">-</td>
                     <td class="text-right tabular-nums text-orange-800">${rr.val > 0 ? fmtNum(rr.val, 3) : '0.000'}</td>
                     <td class="text-right tabular-nums font-bold">0.000</td>
-                    <td class="factory-form2-remark-cell text-[10px]">โอนเข้า ${escHtml(rr.target)}</td>
+                    <td class="factory-form2-remark-cell ${('โอนเข้า ' + rr.target).length > 58 ? 'remark-compact-lg' : (('โอนเข้า ' + rr.target).length > 30 ? 'remark-compact-md' : '')} text-[10px]">โอนเข้า ${escHtml(rr.target)}</td>
                   </tr>
                 `).join('')}
 
@@ -10014,11 +10222,14 @@
       const o8CvdMonths = o11AvgBlend70 > 0 ? (netUsable70ForCvd / o11AvgBlend70) : 0;
       const cvdDays = o8CvdMonths * 30;
 
-      // 100% Capacity Breakdown Sections (Auto-calculated + Only 1 & 2; Items 3, 4, 5 removed)
-      const list70 = Object.values(recon.tankRows).filter((r) => r.building === 'aging' || r.building === 'b110');
-      const list40 = Object.values(recon.tankRows).filter((r) => r.building === 'b111' || r.building === 'b113');
-      const e14Cap70 = list70.reduce((s, r) => s + (Number(r.workingVol) || 0), 0) || 16180000;
-      const e17Cap40 = list40.reduce((s, r) => s + (Number(r.workingVol) || 0), 0) || 1560000;
+      // 100% Capacity Breakdown Sections (Exclude mixing vessels 1-2 & bonded/repair tanks)
+      const isBlendV = (tid) => window.StockMSBridge?.isBlendingVesselId ? window.StockMSBridge.isBlendingVesselId(tid) : /ปรุงสุรา|^ถังปรุง/.test(String(tid || ''));
+      const list70All = Object.values(recon.tankRows).filter((r) => !isBlendV(r.id) && (r.building === 'aging' || r.building === 'b110' || isRawTankFe(r)));
+      const list40All = Object.values(recon.tankRows).filter((r) => !isBlendV(r.id) && (r.building === 'b111' || r.building === 'b113' || !isRawTankFe(r)));
+      const list70 = list70All.filter((r) => r.status !== 'bonded' && r.status !== 'repair');
+      const list40 = list40All.filter((r) => r.status !== 'bonded' && r.status !== 'repair');
+      const e14Cap70 = list70.reduce((s, r) => s + (Number(r.workingVol) || 0), 0);
+      const e17Cap40 = list40.reduce((s, r) => s + (Number(r.workingVol) || 0), 0);
       const autoCap100 = (e14Cap70 * 70 / 40) + e17Cap40;
 
       const cutoffDate = recon.dateKey || appState.activeDate;
@@ -10057,11 +10268,21 @@
         const heelPerTank = (r.building === 'b110' && r.workingVol < 150000) ? 8000 : 20000;
         return s + Math.min(Math.max(0, r.ending), heelPerTank);
       }, 0);
-      const autoSlow70 = list70
-        .filter((r) => r.isHeld || r.spiritType !== 'สุราขาว 70 ดีกรี')
+      const isStandard70Tank = (r) => {
+        const degVal = Number(r.degree);
+        const dk = String(r.degreeKey || '');
+        if (degVal === 70 || dk === '70' || r.groupId === 'High') {
+          const sp = String(r.spiritType || '');
+          return !/หัวหาง|75|95|slow/i.test(sp);
+        }
+        return false;
+      };
+      const autoSlow70 = list70All
+        .filter((r) => r.isHeld || r.status === 'bonded' || !isStandard70Tank(r))
         .reduce((s, r) => s + Math.max(0, r.ending), 0);
       const autoAvgBlend70 = sumBlend70 > 0 ? (sumBlend70 / dayCount) * 30 : o11AvgBlend70;
-      const autoNetUsable70 = Math.max(0, e3Actual70 - autoHeel70 - autoSlow70);
+      const usableActual70 = list70All.filter((r) => r.status !== 'bonded').reduce((s, r) => s + Math.max(0, r.ending), 0);
+      const autoNetUsable70 = Math.max(0, usableActual70 - autoHeel70 - autoSlow70);
       const autoCvdMonths = autoAvgBlend70 > 0 ? (autoNetUsable70 / autoAvgBlend70) : 0;
       const autoCvdDays = autoCvdMonths * 30;
 
@@ -10803,15 +11024,56 @@
       return ws;
     }
 
+    function fitForm2ToSingleA4Page() {
+      const sheet = document.querySelector('.factory-form2-sheet');
+      if (!sheet) return;
+      sheet.style.zoom = '';
+      sheet.style.transform = '';
+      sheet.style.transformOrigin = '';
+      const table = sheet.querySelector('.factory-form2-table');
+      if (!table) return;
+      // Target printable A4 height (297mm - 3mm vertical margins ≈ 1100px at 96dpi)
+      const targetMaxPx = 1065;
+      const rowCount = table.querySelectorAll('tr').length || 65;
+      let curFontPt = rowCount > 70 ? 4.6 : 5.3;
+      table.style.fontSize = `${curFontPt}pt`;
+      let h = sheet.scrollHeight;
+      while (h > targetMaxPx && curFontPt > 3.6) {
+        curFontPt = Number((curFontPt - 0.25).toFixed(2));
+        table.style.fontSize = `${curFontPt}pt`;
+        h = sheet.scrollHeight;
+      }
+      if (h > targetMaxPx) {
+        const scale = Math.max(0.58, Number((targetMaxPx / h).toFixed(3)));
+        sheet.style.zoom = String(scale);
+      }
+    }
+
+    function resetForm2PrintFit() {
+      const sheet = document.querySelector('.factory-form2-sheet');
+      if (!sheet) return;
+      sheet.style.zoom = '';
+      sheet.style.transform = '';
+      const table = sheet.querySelector('.factory-form2-table');
+      if (table) table.style.fontSize = '';
+    }
+
+    window.addEventListener('beforeprint', fitForm2ToSingleA4Page);
+    window.addEventListener('afterprint', resetForm2PrintFit);
+
     function exportCleanPdfA4() {
-      // Switch to Report View so A4 print captures the complete formatted calculation & factory table cleanly
       if (appState.activeView !== 'report') {
         navigateTo('report');
       }
-      showToast('เตรียมพิมพ์ / บันทึก PDF ขนาด A4', 'เลือก Destination เป็น "Save as PDF" (ขนาด A4) ได้ทันที', 'info');
+      if (appState.reportSubTab !== 'excelform') {
+        appState.reportSubTab = 'excelform';
+        renderCurrentView();
+      }
+      showToast('เตรียมพิมพ์ / บันทึก PDF ขนาด A4 (พอดี 1 หน้า)', 'ปรับขนาดอัตโนมัติสำหรับแบบฟอร์ม OSP-EFM-BD-01-01/00 แล้ว', 'info');
       setTimeout(() => {
+        fitForm2ToSingleA4Page();
         window.print();
-      }, 250);
+      }, 280);
     }
 
     // =========================================================================
@@ -11869,7 +12131,7 @@
           ${BUILDINGS.map((b) => {
             const list = MASTER_TANKS.filter((t) => t.building === b.id);
             const sumOpen = list.reduce((s, t) => s + (Number(appState.openingBalances[t.id]) || 0), 0);
-            const sumCap = list.reduce((s, t) => s + t.workingVol, 0);
+            const sumCap = list.filter((t) => t.status !== 'bonded' && t.status !== 'repair').reduce((s, t) => s + t.workingVol, 0);
             return `
               <div class="rounded-2xl bg-white/95 border border-slate-200 p-4 sm:p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
@@ -11888,10 +12150,10 @@
               const val = Number(appState.openingBalances[t.id]) || 0;
               const held = appState.holdTanks[t.id]?.held;
               return `
-                      <div class="p-3 rounded-xl border ${held ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/70'} space-y-2 min-w-0">
+                      <div class="p-3 rounded-xl border ${t.status === 'bonded' ? 'border-purple-400 bg-purple-50/70' : (t.status === 'repair' ? 'border-rose-400 bg-rose-50/70' : (held ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/70'))} space-y-2 min-w-0">
                         <div class="flex items-center justify-between gap-1">
-                          <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">ถัง ${escHtml(t.id)}</span>
-                          <span class="text-[10px] font-semibold text-slate-500 shrink-0">SAP ${escHtml(t.sapLoc)}</span>
+                          <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${t.status === 'bonded' ? '🔒 ' : (t.status === 'repair' ? '🔧 ' : '')}ถัง ${escHtml(t.id)}</span>
+                          <span class="text-[10px] font-semibold text-slate-500 shrink-0">${t.status === 'bonded' ? 'ทัณฑ์บน' : (t.status === 'repair' ? 'ปรับปรุง' : `SAP ${escHtml(t.sapLoc)}`)}</span>
                         </div>
 
                         <div>
@@ -11975,7 +12237,14 @@
         const basePayload = window.StockMSStorage.readActivePayload();
         if (basePayload) {
           const nextPayload = window.StockMSBridge.commitTankSpecToPayload(basePayload, tankId, cur.workingVol, cur.spiritType, cur.degree);
-          window.StockMSStorage.commitActivePayload(nextPayload);
+          window.StockMSStorage.commitActivePayload(nextPayload, {
+            sourceApp: 'Frontend',
+            action: 'FRONTEND_TANK_SPEC',
+            category: 'settings',
+            actionLabel: `แก้ไขสเปคถัง ${tankId}`,
+            summaryText: `ถัง ${tankId}: ${field === 'workingVol' ? 'WV ' + fmtNum(cur.workingVol) + ' L' : cur.spiritType}`,
+            forceAudit: true
+          });
           if (factoryProfile?.tankById?.[tankId]) {
             if (cur.workingVol) factoryProfile.tankById[tankId].workingVol = cur.workingVol;
             if (cur.spiritType) factoryProfile.tankById[tankId].spiritType = cur.spiritType;
@@ -12000,7 +12269,14 @@
           const baselineBe = getSortedDates()[0] || appState.activeDate;
           const res = window.StockMSBridge.commitOpeningBalancesToPayload(basePayload, appState.openingBalances, baselineBe, factoryProfile);
           if (res.changed) {
-            await window.StockMSStorage.commitActivePayload(res.payload);
+            await window.StockMSStorage.commitActivePayload(res.payload, {
+              sourceApp: 'Frontend',
+              action: 'FRONTEND_OPENING_SETUP',
+              category: 'data',
+              actionLabel: 'ตั้งค่ายอดยกมาเริ่มต้น (Frontend)',
+              summaryText: `บันทึกยอดยกมาเริ่มต้น ${MASTER_TANKS.length} ถัง`,
+              forceAudit: true
+            });
             hydrateFromStockMSPayload(window.StockMSAuth.getActiveFactoryId(), res.payload);
           }
         }

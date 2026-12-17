@@ -767,8 +767,8 @@
                             <input type="date" id="filterDate" onchange="resetAndRender()" class="glass-input rounded-xl p-1 text-xs cursor-pointer flex-1 sm:flex-none min-w-0" title="กรองด้วยวันที่">
 
                             <!-- Action Buttons -->
-                            <button type="button" onclick="openDispatchedAgingModal()" class="btn-glass flex items-center gap-1.5 px-3 py-1.5 bg-teal-600/15 hover:bg-teal-600/25 text-teal-800 dark:text-teal-300 border border-teal-400/50 rounded-xl text-xs font-bold transition shadow-sm whitespace-nowrap" title="ดูประวัติวันเก็บบ่มของถังสำเร็จรูปที่จ่ายบรรจุแล้ว และตัวแทนวันบ่ม 70° ต้นทาง">
-                                <i class="fas fa-clock"></i> <span>วันบ่มจ่ายบรรจุ / 70°</span>
+                            <button type="button" onclick="openDispatchedAgingModal()" class="btn-glass flex items-center gap-1.5 px-3 py-1.5 bg-teal-600/15 hover:bg-teal-600/25 text-teal-800 dark:text-teal-300 border border-teal-400/50 rounded-xl text-xs font-bold transition shadow-sm whitespace-nowrap" title="ดูอายุเก็บบ่มน้ำสุรา 40° และ 70° แยกรายถัง">
+                                <i class="fas fa-clock"></i> <span>อายุเก็บบ่ม 40°/70°</span>
                             </button>
                             <button onclick="clearFilters()" class="btn-glass p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-700 dark:text-slate-400 rounded-xl text-xs transition shadow-sm border border-slate-200/80 dark:border-slate-700/60" title="ล้างตัวกรองทั้งหมด">
                                 <i class="fas fa-eraser"></i>
@@ -1026,25 +1026,25 @@
                 </div>
             </div>
 
-            <!-- Tank Mode Controls + Interactive Network & Timeline View -->
+            <!-- Tank Mode Controls + Archify Workflow Diagram & Timeline View -->
             <div id="auditTankControls" class="hidden p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                         <button type="button" id="tankAuditBackBtn" onclick="tankAuditGoBack()" disabled class="btn-glass px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
                             <i class="fas fa-arrow-left"></i> <span>ย้อนกลับ</span>
                         </button>
-                        <div class="flex items-center gap-2 glass-input px-3 py-1.5 rounded-xl">
-                            <span class="text-xs font-bold text-fuchsia-700 dark:text-fuchsia-300">เลขถังโฟกัส:</span>
-                            <select id="auditTankSelect" onchange="focusAuditTank(this.value)" class="bg-transparent text-xs font-extrabold text-slate-800 dark:text-slate-100 outline-none cursor-pointer max-w-[190px]"></select>
+                        <div class="flex items-center gap-2 glass-input px-3 py-1.5 rounded-xl flex-1 sm:flex-none min-w-[200px]">
+                            <span class="text-xs font-bold text-fuchsia-700 dark:text-fuchsia-300 whitespace-nowrap">เลขถังเริ่มต้น:</span>
+                            <select id="auditTankSelect" onchange="focusAuditTank(this.value)" class="bg-transparent text-xs font-extrabold text-slate-800 dark:text-slate-100 outline-none cursor-pointer flex-1 min-w-0 sm:max-w-[210px]"></select>
                         </div>
-                        <div class="flex items-center gap-1.5 glass-input px-2.5 py-1 rounded-xl">
-                            <span class="text-[11px] font-bold text-slate-500">ช่วงเวลา:</span>
-                            <input type="date" id="auditTankFrom" onchange="renderTankAuditNetwork()" class="bg-transparent text-xs font-semibold outline-none cursor-pointer">
+                        <div class="flex items-center gap-1.5 glass-input px-2.5 py-1 rounded-xl flex-wrap sm:flex-nowrap w-full sm:w-auto">
+                            <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">ช่วงเวลา:</span>
+                            <input type="date" id="auditTankFrom" onchange="renderTankAuditNetwork()" class="bg-transparent text-xs font-semibold outline-none cursor-pointer min-w-0 flex-1 sm:flex-none">
                             <span class="text-xs text-slate-400">–</span>
-                            <input type="date" id="auditTankTo" onchange="renderTankAuditNetwork()" class="bg-transparent text-xs font-semibold outline-none cursor-pointer">
+                            <input type="date" id="auditTankTo" onchange="renderTankAuditNetwork()" class="bg-transparent text-xs font-semibold outline-none cursor-pointer min-w-0 flex-1 sm:flex-none">
                         </div>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
                         <button type="button" id="tankAuditClearFilterBtn" onclick="clearTankAuditPointFilter()" class="hidden btn-glass px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
                             <i class="fas fa-filter-circle-xmark mr-1"></i> แสดงทุกจุดเชื่อมโยง
                         </button>
@@ -1084,22 +1084,30 @@
         </div>
     </div>
 
-    <!-- Retrospective Dispatched Finished & High-Degree Aging Modal -->
+    <!-- Retrospective Aging 40° / 70° Modal -->
     <div id="dispatchedAgingModal" class="fixed inset-0 bg-slate-950/75 hidden z-[75] flex items-center justify-center backdrop-blur-md p-2 sm:p-5">
         <div class="glass-card rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border border-white/60 dark:border-slate-800/80">
-            <div class="flex justify-between items-center p-4 border-b border-slate-200/70 dark:border-slate-800/70 gap-2">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow"><i class="fas fa-calendar-check"></i></div>
-                    <div>
-                        <h2 class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-white">ประวัติวันที่เก็บบ่มถังน้ำสุราสำเร็จรูปที่จ่ายบรรจุแล้ว &amp; ตัวแทนวันบ่ม 70°</h2>
-                        <p class="text-[11px] text-slate-500">ตรวจสอบย้อนหลังได้แม้ถังสำเร็จรูปจ่ายบรรจุออกไปแล้ว พร้อมวันที่ตัวแทนของถังดีกรีสูงที่นำมาปรุง</p>
+            <div class="flex justify-between items-center p-3.5 sm:p-4 border-b border-slate-200/70 dark:border-slate-800/70 gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow shrink-0"><i class="fas fa-calendar-check"></i></div>
+                    <div class="min-w-0">
+                        <h2 class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-white truncate">อายุเก็บบ่ม 40°/70°</h2>
+                        <p class="text-[11px] text-slate-500 truncate">เลือกดีกรี 40° หรือ 70° เพื่อกรองเลขถัง และดูรายละเอียดอายุเก็บบ่มรายถังอย่างแม่นยำ</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeDispatchedAgingModal()" class="btn-glass w-9 h-9 flex items-center justify-center rounded-full hover:bg-red-50 hover:text-red-600 text-slate-400"><i class="fas fa-times"></i></button>
+                <button type="button" onclick="closeDispatchedAgingModal()" class="btn-glass w-9 h-9 shrink-0 flex items-center justify-center rounded-full hover:bg-red-50 hover:text-red-600 text-slate-400"><i class="fas fa-times"></i></button>
             </div>
             <div class="p-3 border-b border-slate-200/60 flex flex-wrap items-center gap-2 bg-white/60 dark:bg-slate-900/60">
-                <input type="text" id="dispatchedAgingSearch" oninput="renderDispatchedAgingModalBody()" placeholder="ค้นหาเลขถัง, Batch, รหัสวันบ่ม..." class="glass-input px-3 py-1.5 rounded-xl text-xs w-full sm:w-72 outline-none">
-                <span id="dispatchedAgingCountPill" class="text-xs font-bold text-teal-800 bg-teal-50 px-3 py-1 rounded-full border border-teal-200 ml-auto">0 รายการ</span>
+                <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1">
+                    <button type="button" id="agingDegBtn-40" onclick="setAgingModalDegree('40')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-amber-500 text-white shadow-sm">40 ดีกรี</button>
+                    <button type="button" id="agingDegBtn-70" onclick="setAgingModalDegree('70')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-600 dark:text-slate-300 hover:bg-white/70">70 ดีกรี</button>
+                </div>
+                <div class="flex items-center gap-1.5 glass-input px-2.5 py-1 rounded-xl flex-1 sm:flex-none min-w-[180px]">
+                    <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">เลขถัง:</span>
+                    <select id="dispatchedAgingTankSelect" onchange="renderDispatchedAgingModalBody()" class="bg-transparent text-xs font-extrabold text-slate-800 dark:text-slate-100 outline-none cursor-pointer flex-1 min-w-0"></select>
+                </div>
+                <input type="text" id="dispatchedAgingSearch" oninput="renderDispatchedAgingModalBody()" placeholder="ค้นหา Batch, รหัสวันบ่ม..." class="glass-input px-3 py-1.5 rounded-xl text-xs flex-1 sm:flex-none sm:w-52 min-w-[140px] outline-none">
+                <span id="dispatchedAgingCountPill" class="text-xs font-bold text-teal-800 bg-teal-50 px-3 py-1 rounded-full border border-teal-200 ml-auto whitespace-nowrap">0 รายการ</span>
             </div>
             <div id="dispatchedAgingBody" class="p-3 sm:p-5 overflow-y-auto flex-1"></div>
         </div>
@@ -4083,7 +4091,7 @@ function updateDashboard() {
                                             <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${esc(color)}"></span>
                                             <span class="truncate">${esc(grp.shortName || grp.name)}</span>
                                         </span>
-                                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-sans tabular-nums flex-shrink-0" style="background:${badgeBg};color:${esc(color)}">${pctNum.toFixed(isFirstRaw ? 2 : 1)}%</span>
+                                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-sans tabular-nums flex-shrink-0" style="background:${badgeBg};color:${esc(color)}">${pctNum.toFixed(2)}%</span>
                                     </div>
                                     <div class="text-xl sm:text-2xl font-extrabold font-sans tabular-nums text-slate-800 dark:text-slate-100 truncate">
                                         ${entry.currentVol.toLocaleString(undefined, { maximumFractionDigits: 2 })} <span class="text-[10px] font-normal text-slate-400">L</span>
@@ -4473,6 +4481,7 @@ const bgColors = filteredTanks.map(t => {
             }
 
             const datasets = [];
+            const histByDeg = {};
             activeEntries.forEach((entry, idx) => {
                 const grp = entry.group;
                 const deg = grp.degreeKey;
@@ -4483,6 +4492,7 @@ const bgColors = filteredTanks.map(t => {
                     hist[d] = runVal;
                     runVal = Math.max(0, runVal - ((fullNetByDeg[d] && fullNetByDeg[d][deg]) || 0));
                 });
+                histByDeg[deg] = hist;
                 datasets.push({
                     label: `${grp.shortName || deg + '°'} Stock (L)`,
                     data: dates.map(d => hist[d] !== undefined ? hist[d] : 0),
@@ -4510,6 +4520,7 @@ const bgColors = filteredTanks.map(t => {
                     categoryPercentage: 0.8
                 });
             });
+            window._lastTrendSnapshot = { dates, activeEntries, nets, histByDeg, dailyNetByDeg, filterVal, datasets };
 
             const isDark = document.documentElement.classList.contains('dark');
             const textColor = isDark ? '#94a3b8' : '#475569';
@@ -4663,23 +4674,23 @@ return matchTank && matchType && matchDegree && matchDate && matchNote;
 
                 if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'OUT' || tx.type === 'BLEND_IN' || tx.type === 'BLEND_OUT') {
                     if (tx.type.includes('OUT') && tx.agingAlert) {
-                        statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-red-100 text-red-700 px-2 py-1 rounded text-[10px] font-bold border border-red-200 shadow-sm whitespace-nowrap"><i class="fas fa-exclamation-triangle mr-1"></i>Aging Alert</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-slate-800 text-white text-[10px] rounded p-2 text-center shadow-lg">เกณฑ์การบ่มไม่ถึงมาตรฐาน<br><span class="text-red-300">บ่มได้ ${esc(tx.failedAgedDays)} วัน (เกณฑ์ ${esc(tx.requiredAgedDays)} วัน)</span></div></div>`;
+                        statusBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight bg-red-100 text-red-700 px-2 py-1 rounded-md text-[10px] font-bold border border-red-200 shadow-sm whitespace-nowrap"><i class="fas fa-exclamation-triangle mr-1"></i>Aging Alert</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-slate-800 text-white text-[10px] rounded p-2 text-center shadow-lg">เกณฑ์การบ่มไม่ถึงมาตรฐาน<br><span class="text-red-300">บ่มได้ ${esc(tx.failedAgedDays)} วัน (เกณฑ์ ${esc(tx.requiredAgedDays)} วัน)</span></div></div>`;
                         rowClass = 'bg-red-50 hover:bg-red-100 border-b border-red-100'; 
                     } else if (tx.qcStatus === 'INC') {
                         let qcList = tx.qcData ? `Degree: ${esc(tx.qcData.degree||'-')}<br>pH: ${esc(tx.qcData.ph||'-')}<br>Acid: ${esc(tx.qcData.acid||'-')}<br>Turbidity: ${esc(tx.qcData.turbidity||'-')}<br>Aldehyde: ${esc(tx.qcData.aldehyde||'-')}<br>Fusel: ${esc(tx.qcData.fusel||'-')}` : 'ไม่มีการลงข้อมูลผลวิเคราะห์';
-                        statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-slate-100 text-slate-700 px-2 py-1 rounded text-[10px] font-bold border border-slate-300 shadow-sm whitespace-nowrap"><i class="fas fa-clipboard-list mr-1"></i>QC Inc</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-auto min-w-[140px] bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="font-bold block border-b border-slate-600 mb-1 pb-1">ข้อมูลที่บันทึก:</span>${qcList}</div></div>`;
+                        statusBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight bg-slate-100 text-slate-700 px-2 py-1 rounded-md text-[10px] font-bold border border-slate-300 shadow-sm whitespace-nowrap"><i class="fas fa-clipboard-list mr-1"></i>QC Inc</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-auto min-w-[140px] bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="font-bold block border-b border-slate-600 mb-1 pb-1">ข้อมูลที่บันทึก:</span>${qcList}</div></div>`;
                     } else if (tx.qcStatus === 'ISSUE') {
                         const failureList = (tx.qcFailures || []).map(f => `• ${esc(f)}`).join('<br>');
-                        statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-orange-50 text-orange-700 px-2 py-1 rounded text-[10px] font-bold border border-orange-200 shadow-sm whitespace-nowrap"><i class="fas fa-exclamation-circle mr-1"></i>QC Issue</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="text-orange-300 font-bold block mb-1">Failed Parameters:</span>${failureList}</div></div>`;
+                        statusBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight bg-orange-50 text-orange-700 px-2 py-1 rounded-md text-[10px] font-bold border border-orange-200 shadow-sm whitespace-nowrap"><i class="fas fa-exclamation-circle mr-1"></i>QC Issue</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="text-orange-300 font-bold block mb-1">Failed Parameters:</span>${failureList}</div></div>`;
                         rowClass = 'bg-orange-50 hover:bg-orange-100 border-b border-orange-100';
                     } else if (tx.type.includes('OUT') && !tx.allLayersQCPass) {
                         let issuesHtml = tx.layerQCIssues && tx.layerQCIssues.length > 0 ? tx.layerQCIssues.map(i => `• ${esc(i)}`).join('<br>') : 'มีเลเยอร์ที่ไม่ผ่านเกณฑ์';
-                        statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-orange-100 text-orange-700 px-2 py-1 rounded text-[10px] font-bold border border-orange-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC Issue (Layer)</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="text-orange-300 font-bold block mb-1">Layer Issues:</span>${issuesHtml}</div></div>`;
+                        statusBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[10px] font-bold border border-orange-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC Issue (Layer)</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg"><span class="text-orange-300 font-bold block mb-1">Layer Issues:</span>${issuesHtml}</div></div>`;
                         rowClass = 'bg-orange-50 hover:bg-orange-100 border-b border-orange-100';
                     } else if (tx.type === 'OUT' && !isRawGroup(bType)) {
-                        statusBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-[10px] font-bold border border-emerald-200 shadow-sm whitespace-nowrap"><i class="fas fa-check-circle mr-1"></i>Pass</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-32 bg-slate-800 text-white text-[10px] rounded p-2 text-center shadow-lg">บ่มครบกำหนด (Ready to Bottle)</div></div>`;
+                        statusBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight bg-emerald-100 text-emerald-700 px-2 py-1 rounded-md text-[10px] font-bold border border-emerald-200 shadow-sm whitespace-nowrap"><i class="fas fa-check-circle mr-1"></i>Pass</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-32 bg-slate-800 text-white text-[10px] rounded p-2 text-center shadow-lg">บ่มครบกำหนด (Ready to Bottle)</div></div>`;
                     } else if (tx.qcStatus === 'OK') {
-                        statusBadge = `<span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold border border-blue-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC OK</span>`;
+                        statusBadge = `<span class="inline-flex items-center leading-tight bg-blue-50 text-blue-700 px-2 py-1 rounded-md text-[10px] font-bold border border-blue-200 shadow-sm whitespace-nowrap"><i class="fas fa-flask mr-1"></i>QC OK</span>`;
                     }
                 } 
 
@@ -4689,17 +4700,20 @@ return matchTank && matchType && matchDegree && matchDate && matchNote;
                     if (tx.type.includes('IN')) {
                         let transferDetails = `${pathInfo}<br><hr class="border-slate-600 my-1"><b>Layers Received:</b><br>`;
                         if (tx.sourceLayers) tx.sourceLayers.forEach(l => { transferDetails += `- ${esc(l.fromTank || l.tankId || '')} Date: ${esc(l.date)}, Vol: ${parseFloat(l.volume).toLocaleString()}<br>`; });
-                        linkBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="${tx.type.includes('BLEND') ? 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' : 'bg-indigo-100 text-indigo-700 border-indigo-200'} px-2 py-1 rounded text-[10px] font-bold border shadow-sm whitespace-nowrap"><i class="${tx.type.includes('BLEND') ? 'fas fa-vial' : 'fas fa-link'} mr-1"></i>Linked In</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg">${transferDetails}</div></div>`;
+                        linkBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight ${tx.type.includes('BLEND') ? 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' : 'bg-indigo-100 text-indigo-700 border-indigo-200'} px-2 py-1 rounded-md text-[10px] font-bold border shadow-sm whitespace-nowrap"><i class="${tx.type.includes('BLEND') ? 'fas fa-vial' : 'fas fa-link'} mr-1"></i>Linked In</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg">${transferDetails}</div></div>`;
                     } else if (tx.type.includes('OUT')) {
                         let transferDetails = `${pathInfo}<br><hr class="border-slate-600 my-1"><b>Destinations:</b><br>`;
                         const relatedIns = transactions.filter(t => t.relatedGroup === tx.relatedGroup && t.type.includes('IN'));
                         relatedIns.forEach(l => { transferDetails += `- To: ${esc(l.tankId)}, Vol: ${parseFloat(l.volume).toLocaleString()}<br>`; });
-                        linkBadge = `<div class="group relative inline-block cursor-help tooltip-container z-10 hover:z-50"><span class="${tx.type.includes('BLEND') ? 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' : 'bg-indigo-100 text-indigo-700 border-indigo-200'} px-2 py-1 rounded text-[10px] font-bold border shadow-sm whitespace-nowrap"><i class="${tx.type.includes('BLEND') ? 'fas fa-vial' : 'fas fa-link'} mr-1"></i>Linked Out</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg">${transferDetails}</div></div>`;
+                        linkBadge = `<div class="group relative inline-flex cursor-help tooltip-container z-10 hover:z-50"><span class="inline-flex items-center leading-tight ${tx.type.includes('BLEND') ? 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' : 'bg-indigo-100 text-indigo-700 border-indigo-200'} px-2 py-1 rounded-md text-[10px] font-bold border shadow-sm whitespace-nowrap"><i class="${tx.type.includes('BLEND') ? 'fas fa-vial' : 'fas fa-link'} mr-1"></i>Linked Out</span><div class="tooltip-text invisible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 bg-slate-800 text-white text-[10px] rounded p-2 text-left shadow-lg">${transferDetails}</div></div>`;
                     }
                     if (linkBadge) {
-                        statusBadge = (statusBadge && statusBadge !== '-') ? `<div class="flex flex-wrap items-center justify-center gap-1">${statusBadge}${linkBadge}</div>` : linkBadge;
+                        statusBadge = (statusBadge && statusBadge !== '-') ? `${statusBadge}${linkBadge}` : linkBadge;
                     }
                 }
+                const statusCellHtml = (statusBadge && statusBadge !== '-')
+                    ? `<div class="inline-flex flex-wrap items-center justify-center gap-1.5 py-0.5 max-w-[190px]">${statusBadge}</div>`
+                    : '-';
 
                 const txAg = window._stockmsAgingState?.txAgingMap?.[String(tx.id)];
                 let agingSubPill = '';
@@ -4729,7 +4743,7 @@ return matchTank && matchType && matchDegree && matchDate && matchNote;
                     <td class="px-3.5 py-3 text-xs font-sans tabular-nums text-slate-500 dark:text-slate-400 align-middle">${displayBatch}${agingSubPill}</td>
                     <td class="px-3.5 py-3 text-right font-black font-sans tabular-nums text-slate-800 dark:text-slate-100 text-xs whitespace-nowrap align-middle">${parseFloat(tx.volume).toLocaleString(undefined, {minimumFractionDigits: 3, maximumFractionDigits: 3})}</td>
                     <td class="px-3.5 py-3 text-right text-xs text-slate-400 dark:text-slate-500 font-sans tabular-nums hidden md:table-cell whitespace-nowrap align-middle">${snapVal}</td>
-                    <td class="px-3.5 py-3 text-center align-middle hidden sm:table-cell overflow-visible">${statusBadge}</td>
+                    <td class="px-3 py-2.5 text-center align-middle hidden sm:table-cell overflow-visible min-w-[115px]">${statusCellHtml}</td>
                     <td class="px-3.5 py-3 text-center whitespace-nowrap align-middle">
                         <div class="flex flex-row gap-1.5 justify-center items-center">
                             ${tx.type !== 'INITIAL_IN' ? `<button onclick="editTransaction(${Number(tx.id)})" title="แก้ไขรายการ" class="btn-glass w-7 h-7 flex items-center justify-center rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border border-amber-300/60 dark:border-amber-700/60 shadow-sm"><i class="fas fa-pencil-alt text-xs"></i></button>` : `<button onclick="openMasterSettingsModal('${esc(tx.tankId)}')" class="btn-glass w-7 h-7 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600" title="แก้ไขที่หน้า Master Setup"><i class="fas fa-cogs text-xs"></i></button>`}
@@ -5869,17 +5883,24 @@ function loadDailyReportData() {
 
             let totalHighCap = 0;
             let total40Cap = 0;
+            let excludedHighCap = 0;
+            let excluded40Cap = 0;
             TANK_DEFINITIONS.forEach(t => {
-                if (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair') {
-                    const grpT = resolveTankGroupMeta(t);
-                    if (grpT?.category === 'raw') totalHighCap += (t.cap || 0);
-                    else if (!isBlendingTank(t.id)) total40Cap += (t.cap || 0);
+                if (isBlendingTank(t.id)) return;
+                const grpT = resolveTankGroupMeta(t);
+                const st = tankConfig[t.id]?.status;
+                if (st === 'bonded' || st === 'repair') {
+                    if (grpT?.category === 'raw') excludedHighCap += (t.cap || 0);
+                    else excluded40Cap += (t.cap || 0);
+                    return;
                 }
+                if (grpT?.category === 'raw') totalHighCap += (t.cap || 0);
+                else total40Cap += (t.cap || 0);
             });
             const rawGroups = groups.filter(g => g.category === 'raw');
             const finGroups = groups.filter(g => g.category !== 'raw');
-            let dynamicCapHigh = (globalSettings.cap70 && globalSettings.cap70 > 0) ? globalSettings.cap70 : totalHighCap;
-            let dynamicCap40 = (globalSettings.cap40 && globalSettings.cap40 > 0) ? globalSettings.cap40 : total40Cap;
+            let dynamicCapHigh = (globalSettings.cap70 && globalSettings.cap70 > 0) ? Math.max(0, globalSettings.cap70 - excludedHighCap) : totalHighCap;
+            let dynamicCap40 = (globalSettings.cap40 && globalSettings.cap40 > 0) ? Math.max(0, globalSettings.cap40 - excluded40Cap) : total40Cap;
             if (finGroups.length === 0) dynamicCap40 = total40Cap;
 
             const visibleGroups = visibilityList.filter(e => e.isVisible);
@@ -6200,15 +6221,15 @@ function renderInfographicLayout(targetDate) {
             innerGrid.style.display = 'grid';
             innerGrid.className = 'gap-x-1.5 gap-y-4 w-full';
             
-            // คัดกรองโดยเช็กประเภทเจาะจงของถังก่อน (t.type) หากไม่มีค่อยดึงจากประเภทอาคารหลัก (BUILDINGS[t.b].type)
-            // สำหรับ 40Deg ให้รวมถังปรุงสุรา 1 และ ถังปรุงสุรา 2 แสดงในรายงานประจำวันด้วยเสมอ
+            // คัดกรองโดยเช็กประเภทเจาะจงของถังก่อน (t.type) ไม่รวมถังปรุงสุรา 1/2 และถังทัณฑ์บน/ปรับปรุงในความจุใช้งาน
             let tanks = TANK_DEFINITIONS.filter(t => {
+                if (isBlendingTank(t.id)) return false;
                 if (tankConfig[t.id]?.status === 'bonded') return false;
                 const grpT = resolveTankGroupMeta(t);
                 if (typeFilter === '70') {
-                    return grpT?.category === 'raw' && !isBlendingTank(t.id);
+                    return grpT?.category === 'raw';
                 } else {
-                    return grpT?.category !== 'raw' || isBlendingTank(t.id);
+                    return grpT?.category !== 'raw';
                 }
             });
             tanks.sort((a,b) => a.id.localeCompare(b.id, undefined, {numeric: true}));
@@ -6245,7 +6266,7 @@ function renderInfographicLayout(targetDate) {
             if(gaugeFill) {
                 const pct = totalCap > 0 ? (totalBal / totalCap) * 100 : 0;
                 gaugeFill.style.width = `${pct}%`;
-                document.getElementById(`${gaugeIdPrefix}_pct`).innerText = `${pct.toFixed(1)}%`;
+                document.getElementById(`${gaugeIdPrefix}_pct`).innerText = `${pct.toFixed(2)}%`;
                 document.getElementById(`${gaugeIdPrefix}_text_val`).innerText = totalBal.toLocaleString(undefined, {minimumFractionDigits: 3});
                 document.getElementById(`${gaugeIdPrefix}_cap`).innerText = totalCap.toLocaleString(undefined, {minimumFractionDigits: 3});
             }
@@ -6633,13 +6654,17 @@ function exportHistoryPDF() {
             const sel = document.getElementById('auditTankSelect');
             if (!sel) return;
             const setIds = new Set();
-            (TANK_DEFINITIONS || []).forEach(t => { if (t?.id) setIds.add(t.id); });
-            (transactions || []).forEach(tx => { if (tx?.tankId) setIds.add(tx.tankId); });
+            (TANK_DEFINITIONS || []).forEach(t => {
+                if (t?.id && !(typeof isBlendingTank === 'function' && isBlendingTank(t.id))) setIds.add(t.id);
+            });
+            (transactions || []).forEach(tx => {
+                if (tx?.tankId && !(typeof isBlendingTank === 'function' && isBlendingTank(tx.tankId))) setIds.add(tx.tankId);
+            });
             const list = [...setIds].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-            const cur = _tankAuditState.focusTankId && list.includes(_tankAuditState.focusTankId) ? _tankAuditState.focusTankId : (list[0] || '');
+            const cur = _tankAuditState.focusTankId && list.includes(_tankAuditState.focusTankId) ? _tankAuditState.focusTankId : '';
             _tankAuditState.focusTankId = cur;
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
-            sel.innerHTML = list.map(tid => {
+            sel.innerHTML = `<option value="" ${!cur ? 'selected' : ''}>-- กรุณาเลือกถังเริ่มต้น --</option>` + list.map(tid => {
                 const vol = tankStates[tid]?.currentVolume || 0;
                 const d = (TANK_DEFINITIONS || []).find(x => x.id === tid);
                 const bName = d && BUILDINGS[d.b]?.name ? ` [${BUILDINGS[d.b].name}]` : '';
@@ -6687,7 +6712,7 @@ function exportHistoryPDF() {
             const sbEl = document.getElementById('auditSortBy');
             if (sbEl) sbEl.value = 'time';
             _tankAuditHistoryStack = [];
-            _tankAuditState = { focusTankId: _tankAuditState.focusTankId || '', filterKind: null, filterKey: null, fromDate: '', toDate: '' };
+            _tankAuditState = { focusTankId: '', filterKind: null, filterKey: null, fromDate: '', toDate: '' };
             populateAuditTankSelect();
             setAuditMode('pick');
         }
@@ -6882,7 +6907,14 @@ function exportHistoryPDF() {
         }
 
         function focusAuditTank(tankId, pushHistory = true) {
-            if (!tankId || tankId.startsWith('__')) return;
+            if (tankId && tankId.startsWith('__')) return;
+            if (!tankId) {
+                _tankAuditState.focusTankId = '';
+                _tankAuditState.filterKind = null;
+                _tankAuditState.filterKey = null;
+                renderTankAuditNetwork();
+                return;
+            }
             if (pushHistory && _tankAuditState.focusTankId && (_tankAuditState.focusTankId !== tankId || _tankAuditState.filterKind)) {
                 pushTankAuditHistory();
             }
@@ -7005,114 +7037,439 @@ function exportHistoryPDF() {
             if (tip) tip.classList.add('hidden');
         }
 
+        // --- ARCHIFY WORKFLOW DIAGRAM ENGINE (Typed IR -> Barycenter Layout -> Channel Routing -> Collision-Free Labels) ---
+        window._archifyState = { theme: 'light', zoom: 1, search: '' };
+
+        function setArchifyTheme(theme) {
+            window._archifyState.theme = ['light', 'dark', 'blueprint'].includes(theme) ? theme : 'light';
+            if (window._tankAuditModel) {
+                renderTankAuditNetwork();
+                if (window._vizExpandCurrentMode === 'tankNetwork') openVizExpandModal('tankNetwork');
+            }
+        }
+
+        function setArchifyZoom(nextZoom) {
+            const z = Math.max(0.55, Math.min(2.2, Number(nextZoom) || 1));
+            window._archifyState.zoom = Number(z.toFixed(2));
+            document.querySelectorAll('.archify-svg-stage').forEach(el => {
+                const baseW = Number(el.dataset.baseW) || 960;
+                const baseH = Number(el.dataset.baseH) || 380;
+                el.style.width = `${Math.round(baseW * z)}px`;
+                el.style.height = `${Math.round(baseH * z)}px`;
+            });
+            document.querySelectorAll('.archify-zoom-label').forEach(el => {
+                el.textContent = `${Math.round(z * 100)}%`;
+            });
+        }
+
+        function setArchifySearch(val) {
+            window._archifyState.search = String(val || '').trim().toLowerCase();
+            const q = window._archifyState.search;
+            document.querySelectorAll('.archify-node-g').forEach(g => {
+                const hay = String(g.dataset.search || '').toLowerCase();
+                if (!q) {
+                    g.style.opacity = '1';
+                } else {
+                    g.style.opacity = hay.includes(q) ? '1' : '0.22';
+                }
+            });
+        }
+
+        function downloadArchifySvg() {
+            const svg = document.querySelector('#auditTankBody svg.archify-svg-stage, #vizExpandBody svg.archify-svg-stage');
+            if (!svg) return;
+            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Archify_TankAudit_${(_tankAuditState.focusTankId || 'workflow').replace(/[^a-zA-Z0-9_-]/g, '_')}.svg`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
         function buildTankAuditSvgHtml(m) {
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const themeKey = window._archifyState?.theme || 'light';
+            const zoom = window._archifyState?.zoom || 1;
+            const palettes = {
+                light: {
+                    bg: '#f8fafc', grid: '#e2e8f0', laneBg: 'rgba(255,255,255,0.85)', laneFocusBg: 'rgba(253,242,248,0.85)',
+                    laneStroke: '#cbd5e1', laneFocusStroke: '#f472b6', headerText: '#334155', headerFocus: '#be185d',
+                    cardBg: '#ffffff', cardFocusBg: '#fff1f2', cardVirtBg: '#f1f5f9', titleText: '#0f172a', subText: '#475569',
+                    pillBg: '#ffffff', pillText: '#0f172a', shadow: 'rgba(15,23,42,0.08)'
+                },
+                dark: {
+                    bg: '#0b1120', grid: 'rgba(148,163,184,0.12)', laneBg: 'rgba(15,23,42,0.75)', laneFocusBg: 'rgba(80,7,36,0.45)',
+                    laneStroke: '#334155', laneFocusStroke: '#ec4899', headerText: '#cbd5e1', headerFocus: '#f9a8d4',
+                    cardBg: '#1e293b', cardFocusBg: '#2e1065', cardVirtBg: '#0f172a', titleText: '#f8fafc', subText: '#cbd5e1',
+                    pillBg: '#0f172a', pillText: '#f8fafc', shadow: 'rgba(0,0,0,0.45)'
+                },
+                blueprint: {
+                    bg: '#0c2340', grid: 'rgba(125,211,252,0.15)', laneBg: 'rgba(15,41,74,0.72)', laneFocusBg: 'rgba(30,58,138,0.55)',
+                    laneStroke: 'rgba(125,211,252,0.35)', laneFocusStroke: '#38bdf8', headerText: '#bae6fd', headerFocus: '#7dd3fc',
+                    cardBg: '#102d52', cardFocusBg: '#163d6e', cardVirtBg: '#0a1c34', titleText: '#f0f9ff', subText: '#bae6fd',
+                    pillBg: '#081b33', pillText: '#e0f2fe', shadow: 'rgba(2,12,27,0.5)'
+                }
+            };
+            const pal = palettes[themeKey] || palettes.light;
+
+            // 1) Typed Archify Workflow IR: active stage columns
             const tiers = [-2, -1, 0, 1, 2];
             const activeTiers = tiers.filter(tr => m.nodes.some(n => n.tier === tr));
-            const colWidth = 245;
-            const nodeW = 205;
-            const nodeH = 92;
-            const padX = 24;
-            const padY = 48;
+            const tierIndex = {};
+            activeTiers.forEach((tr, i) => { tierIndex[tr] = i; });
+
+            // 2) Sugiyama barycenter ordering per column to minimize edge crossings
+            const colMap = {};
+            activeTiers.forEach(tr => {
+                colMap[tr] = m.nodes.filter(n => n.tier === tr).sort((a, b) => a.tankId.localeCompare(b.tankId, undefined, { numeric: true }));
+            });
+            for (let pass = 0; pass < 3; pass++) {
+                activeTiers.forEach((tr, cIdx) => {
+                    if (cIdx === 0) return;
+                    const prevCol = colMap[activeTiers[cIdx - 1]];
+                    const prevRank = new Map(prevCol.map((n, i) => [n.tankId, i]));
+                    colMap[tr].sort((a, b) => {
+                        const avg = (nid) => {
+                            const inc = m.edges.filter(e => e.to === nid && prevRank.has(e.from)).map(e => prevRank.get(e.from));
+                            return inc.length ? inc.reduce((s, v) => s + v, 0) / inc.length : 999;
+                        };
+                        return avg(a.tankId) - avg(b.tankId) || a.tankId.localeCompare(b.tankId, undefined, { numeric: true });
+                    });
+                });
+            }
+
+            // 3) Strict non-overlapping geometry with wide routing gutters & top/bottom skip highways
+            const nodeW = 232;
+            const nodeH = 104;
+            const gapY = 34;
+            const gutterW = 156;
+            const colStep = nodeW + gutterW;
+            const padX = 36;
+            const headerH = 54;
+
+            // Identify skip-stage or backward edges that need top/bottom highway channels (never cut across boxes!)
+            const highwayTop = [];
+            const highwayBot = [];
+            const adjacentEdges = [];
+            m.edges.forEach((ed) => {
+                const n1 = m.nodes.find(n => n.tankId === ed.from);
+                const n2 = m.nodes.find(n => n.tankId === ed.to);
+                if (!n1 || !n2) return;
+                const c1 = tierIndex[n1.tier];
+                const c2 = tierIndex[n2.tier];
+                if (c2 === c1 + 1) {
+                    adjacentEdges.push({ ed, c1, c2 });
+                } else if (c2 > c1 + 1) {
+                    highwayTop.push({ ed, c1, c2 });
+                } else {
+                    highwayBot.push({ ed, c1, c2 });
+                }
+            });
+
+            const highwayLaneH = 30;
+            const topBandH = highwayTop.length > 0 ? (highwayTop.length * highwayLaneH + 22) : 14;
+            const botBandH = highwayBot.length > 0 ? (highwayBot.length * highwayLaneH + 26) : 24;
+
+            const maxInCol = Math.max(1, ...activeTiers.map(tr => colMap[tr].length));
+            const nodesAreaH = maxInCol * nodeH + Math.max(0, maxInCol - 1) * gapY;
+            const contentTopY = headerH + topBandH;
+            const W = Math.max(820, padX * 2 + activeTiers.length * nodeW + Math.max(0, activeTiers.length - 1) * gutterW);
+            const H = Math.max(360, contentTopY + nodesAreaH + botBandH + 20);
+
             const colX = {};
-            activeTiers.forEach((tr, i) => { colX[tr] = padX + i * colWidth; });
-            const maxInCol = Math.max(1, ...activeTiers.map(tr => m.nodes.filter(n => n.tier === tr).length));
-            const W = Math.max(760, activeTiers.length * colWidth + padX);
-            const H = Math.max(300, maxInCol * (nodeH + 26) + padY * 2);
+            activeTiers.forEach((tr, i) => { colX[tr] = padX + i * colStep; });
 
             const pos = {};
             activeTiers.forEach(tr => {
-                const colNodes = m.nodes.filter(n => n.tier === tr);
-                const totalColH = colNodes.length * nodeH + Math.max(0, colNodes.length - 1) * 24;
-                const startY = Math.max(padY, (H - totalColH) / 2);
+                const colNodes = colMap[tr];
+                const totalColH = colNodes.length * nodeH + Math.max(0, colNodes.length - 1) * gapY;
+                const startY = contentTopY + Math.max(0, (nodesAreaH - totalColH) / 2);
                 colNodes.forEach((n, idx) => {
-                    pos[n.tankId] = { x: colX[tr], y: startY + idx * (nodeH + 24), w: nodeW, h: nodeH, node: n };
+                    pos[n.tankId] = { x: colX[tr], y: startY + idx * (nodeH + gapY), w: nodeW, h: nodeH, node: n, colIdx: tierIndex[tr] };
                 });
             });
 
-            const tierTitle = (tr) => tr < 0 ? `ต้นทาง (ขั้น ${tr})` : (tr === 0 ? 'ถังโฟกัสหลัก' : `ปลายทาง (ขั้น +${tr})`);
-            const tierHeaders = activeTiers.map(tr => `<text x="${colX[tr] + nodeW / 2}" y="26" text-anchor="middle" font-size="11.5" font-weight="800" fill="${tr === 0 ? '#be185d' : '#475569'}">${tierTitle(tr)}</text>`).join('');
+            // 4) Per-node evenly distributed output & input ports (sorted by peer Y -> zero tangling!)
+            const outEdgesByNode = {};
+            const inEdgesByNode = {};
+            m.edges.forEach(ed => {
+                if (!pos[ed.from] || !pos[ed.to]) return;
+                (outEdgesByNode[ed.from] = outEdgesByNode[ed.from] || []).push(ed);
+                (inEdgesByNode[ed.to] = inEdgesByNode[ed.to] || []).push(ed);
+            });
+            const portOutY = {};
+            const portInY = {};
+            Object.entries(outEdgesByNode).forEach(([nid, list]) => {
+                list.sort((a, b) => (pos[a.to].y - pos[b.to].y) || (a.idx - b.idx));
+                const p = pos[nid];
+                list.forEach((ed, i) => {
+                    portOutY[ed.id] = p.y + 22 + ((i + 1) * (p.h - 44)) / (list.length + 1);
+                });
+            });
+            Object.entries(inEdgesByNode).forEach(([nid, list]) => {
+                list.sort((a, b) => (pos[a.from].y - pos[b.from].y) || (a.idx - b.idx));
+                const p = pos[nid];
+                list.forEach((ed, i) => {
+                    portInY[ed.id] = p.y + 22 + ((i + 1) * (p.h - 44)) / (list.length + 1);
+                });
+            });
 
-            const edgesSvg = m.edges.map(ed => {
-                const p1 = pos[ed.from];
-                const p2 = pos[ed.to];
-                if (!p1 || !p2) return '';
-                const x1 = p1.x + p1.w;
-                const y1 = p1.y + p1.h / 2;
-                const x2 = p2.x;
-                const y2 = p2.y + p2.h / 2;
-                const dx = Math.max(45, Math.abs(x2 - x1) * 0.45);
-                const pathD = x2 >= x1
-                    ? `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
-                    : `M ${x1} ${y1} C ${x1 + 60} ${y1 - 80}, ${x2 - 60} ${y2 - 80}, ${x2} ${y2}`;
-                const midX = (x1 + x2) / 2;
-                const midY = (y1 + y2) / 2 - (x2 < x1 ? 38 : 6);
+            // 5) Dedicated orthogonal channel routing + collision-resolved edge badges
+            const gutterGroups = {};
+            adjacentEdges.forEach(item => {
+                (gutterGroups[item.c1] = gutterGroups[item.c1] || []).push(item);
+            });
+            Object.values(gutterGroups).forEach(arr => {
+                arr.sort((a, b) => ((portOutY[a.ed.id] + portInY[a.ed.id]) - (portOutY[b.ed.id] + portInY[b.ed.id])));
+            });
+
+            const placedPills = [];
+            const pillW = 108;
+            const pillH = 20;
+            const reservePillSlot = (idealX, idealY, minY, maxY) => {
+                let y = Math.max(minY, Math.min(maxY, idealY));
+                const collides = (cx, cy) => placedPills.some(r =>
+                    Math.abs(cx - r.x) < (pillW + 8) && Math.abs(cy - r.y) < (pillH + 5)
+                );
+                if (collides(idealX, y)) {
+                    for (let step = 1; step <= 16; step++) {
+                        const up = y - step * 14;
+                        const dn = y + step * 14;
+                        if (up >= minY && !collides(idealX, up)) { y = up; break; }
+                        if (dn <= maxY && !collides(idealX, dn)) { y = dn; break; }
+                    }
+                }
+                placedPills.push({ x: idealX, y });
+                return { x: idealX, y };
+            };
+
+            const edgeColor = (ed, isSel) => isSel ? '#ec4899'
+                : (ed.type === 'BLEND' ? '#c026d3' : (ed.type === 'TRANSFER' ? '#6366f1' : (ed.type === 'OUT' ? '#2563eb' : '#059669')));
+
+            const activeNodeIds = new Set();
+            const activeEdgeIds = new Set();
+            const hasPointFilter = Boolean(_tankAuditState.filterKind && _tankAuditState.filterKey);
+            if (_tankAuditState.filterKind === 'edge') {
+                const selEd = m.edges.find(e => e.id === _tankAuditState.filterKey);
+                if (selEd) { activeEdgeIds.add(selEd.id); activeNodeIds.add(selEd.from); activeNodeIds.add(selEd.to); }
+            } else if (_tankAuditState.filterKind === 'node') {
+                const nid = _tankAuditState.filterKey;
+                activeNodeIds.add(nid);
+                m.edges.forEach(e => {
+                    if (e.from === nid || e.to === nid) { activeEdgeIds.add(e.id); activeNodeIds.add(e.from); activeNodeIds.add(e.to); }
+                });
+            }
+
+            const renderRoutedEdge = (ed, pathD, badgeX, badgeY) => {
                 const isSel = _tankAuditState.filterKind === 'edge' && _tankAuditState.filterKey === ed.id;
-                const stroke = isSel ? '#be185d' : (ed.type === 'BLEND' ? '#d946ef' : (ed.type === 'TRANSFER' ? '#6366f1' : (ed.type === 'OUT' ? '#2563eb' : '#059669')));
-                const sw = isSel ? 4.5 : 2.6;
+                const dimmed = hasPointFilter && !activeEdgeIds.has(ed.id);
+                const stroke = edgeColor(ed, isSel);
+                const sw = isSel ? 3.8 : 2.3;
+                const typeTag = ed.type === 'BLEND' ? 'ปรุง' : (ed.type === 'TRANSFER' ? 'โอน' : (ed.type === 'OUT' ? 'จ่าย' : 'รับ'));
+                const volLabel = ed.totalVol >= 1000 ? `${(ed.totalVol / 1000).toFixed(1)}k L` : `${Math.round(ed.totalVol)} L`;
                 return `
-                    <g class="cursor-pointer group">
-                        <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${sw}" marker-end="url(#tankAuditArrow)" opacity="${isSel ? '1' : '0.82'}" />
-                        <path d="${pathD}" fill="none" stroke="transparent" stroke-width="18"
+                    <g class="cursor-pointer transition-opacity" style="opacity:${dimmed ? 0.22 : 1};">
+                        <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#archifyArrow-${ed.type})" />
+                        <path d="${pathD}" fill="none" stroke="transparent" stroke-width="16"
                             onmouseenter="showTankAuditTooltip(event, 'edge', ${ed.idx})"
                             onmousemove="showTankAuditTooltip(event, 'edge', ${ed.idx})"
                             onmouseleave="hideTankAuditTooltip()"
                             onclick="selectTankAuditFilter('edge', ${ed.idx})" />
-                        <g transform="translate(${midX}, ${midY})" class="cursor-pointer"
+                        <g transform="translate(${badgeX.toFixed(1)}, ${badgeY.toFixed(1)})" class="cursor-pointer"
                             onmouseenter="showTankAuditTooltip(event, 'edge', ${ed.idx})"
                             onmousemove="showTankAuditTooltip(event, 'edge', ${ed.idx})"
                             onmouseleave="hideTankAuditTooltip()"
                             onclick="selectTankAuditFilter('edge', ${ed.idx})">
-                            <rect x="-48" y="-11" width="96" height="19" rx="9" fill="${isSel ? '#be185d' : '#ffffff'}" stroke="${stroke}" stroke-width="1.2" />
-                            <text x="0" y="2" text-anchor="middle" font-size="9.5" font-weight="800" fill="${isSel ? '#ffffff' : '#1e293b'}">${ed.type}: ${(ed.totalVol / 1000).toFixed(1)}k L</text>
+                            <rect x="${-pillW / 2}" y="${-pillH / 2}" width="${pillW}" height="${pillH}" rx="10" fill="${isSel ? stroke : pal.pillBg}" stroke="${stroke}" stroke-width="1.4" />
+                            <text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="800" fill="${isSel ? '#ffffff' : pal.pillText}">${typeTag}: ${volLabel}</text>
                         </g>
+                    </g>
+                `;
+            };
+
+            const edgesSvgParts = [];
+
+            // Adjacent column orthogonal step-channel edges
+            Object.entries(gutterGroups).forEach(([c1Str, arr]) => {
+                const c1 = Number(c1Str);
+                const gutterLeft = padX + c1 * colStep + nodeW;
+                const usableW = gutterW - 32;
+                const count = arr.length;
+                arr.forEach((item, k) => {
+                    const ed = item.ed;
+                    const p1 = pos[ed.from];
+                    const p2 = pos[ed.to];
+                    const x1 = p1.x + p1.w;
+                    const y1 = portOutY[ed.id];
+                    const x2 = p2.x - 4;
+                    const y2 = portInY[ed.id];
+                    const trackX = gutterLeft + 16 + ((k + 1) * usableW) / (count + 1);
+                    const r = Math.min(10, Math.abs(y2 - y1) / 2, 12);
+                    let dStr;
+                    if (Math.abs(y2 - y1) < 2) {
+                        dStr = `M ${x1} ${y1} L ${x2} ${y2}`;
+                    } else {
+                        const dir = y2 > y1 ? 1 : -1;
+                        dStr = `M ${x1} ${y1} L ${trackX - r} ${y1} Q ${trackX} ${y1} ${trackX} ${y1 + dir * r} L ${trackX} ${y2 - dir * r} Q ${trackX} ${y2} ${trackX + r} ${y2} L ${x2} ${y2}`;
+                    }
+                    const slot = reservePillSlot(gutterLeft + gutterW / 2, (y1 + y2) / 2, contentTopY + 10, contentTopY + nodesAreaH - 10);
+                    edgesSvgParts.push(renderRoutedEdge(ed, dStr, slot.x, slot.y));
+                });
+            });
+
+            // Multi-column forward skip edges routed cleanly through TOP highway (zero box crossing!)
+            highwayTop.forEach((item, idx) => {
+                const ed = item.ed;
+                const p1 = pos[ed.from];
+                const p2 = pos[ed.to];
+                const x1 = p1.x + p1.w;
+                const y1 = portOutY[ed.id];
+                const x2 = p2.x - 4;
+                const y2 = portInY[ed.id];
+                const stubOut = x1 + 18 + (idx % 3) * 8;
+                const stubIn = x2 - 18 - (idx % 3) * 8;
+                const laneY = headerH + 16 + idx * highwayLaneH;
+                const dStr = `M ${x1} ${y1} L ${stubOut} ${y1} L ${stubOut} ${laneY} L ${stubIn} ${laneY} L ${stubIn} ${y2} L ${x2} ${y2}`;
+                const slot = reservePillSlot((stubOut + stubIn) / 2, laneY, headerH + 10, contentTopY - 6);
+                edgesSvgParts.push(renderRoutedEdge(ed, dStr, slot.x, slot.y));
+            });
+
+            // Same-column / backward edges routed cleanly through BOTTOM highway (zero box crossing!)
+            highwayBot.forEach((item, idx) => {
+                const ed = item.ed;
+                const p1 = pos[ed.from];
+                const p2 = pos[ed.to];
+                const x1 = p1.x + p1.w;
+                const y1 = portOutY[ed.id];
+                const x2 = p2.x - 4;
+                const y2 = portInY[ed.id];
+                const stubOut = x1 + 18 + (idx % 3) * 8;
+                const stubIn = x2 - 18 - (idx % 3) * 8;
+                const laneY = contentTopY + nodesAreaH + 22 + idx * highwayLaneH;
+                const dStr = `M ${x1} ${y1} L ${stubOut} ${y1} L ${stubOut} ${laneY} L ${stubIn} ${laneY} L ${stubIn} ${y2} L ${x2} ${y2}`;
+                const slot = reservePillSlot((stubOut + stubIn) / 2, laneY, contentTopY + nodesAreaH + 12, H - 14);
+                edgesSvgParts.push(renderRoutedEdge(ed, dStr, slot.x, slot.y));
+            });
+
+            // 6) Stage Swimlanes + Headers
+            const tierMeta = (tr) => tr < 0
+                ? { title: `ต้นทาง (ขั้น ${tr})`, badge: `STAGE ${tr}` }
+                : (tr === 0 ? { title: 'ถังโฟกัสหลัก (Focus)', badge: 'FOCUS' } : { title: `ปลายทาง (ขั้น +${tr})`, badge: `STAGE +${tr}` });
+
+            const swimlanesSvg = activeTiers.map(tr => {
+                const meta = tierMeta(tr);
+                const isF = tr === 0;
+                const lx = colX[tr] - 12;
+                const lw = nodeW + 24;
+                const ly = 10;
+                const lh = H - 20;
+                return `
+                    <g>
+                        <rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="18" fill="${isF ? pal.laneFocusBg : pal.laneBg}" stroke="${isF ? pal.laneFocusStroke : pal.laneStroke}" stroke-width="${isF ? 1.8 : 1.1}" stroke-dasharray="${isF ? '' : '4 4'}" />
+                        <rect x="${lx + 10}" y="${ly + 8}" width="${lw - 20}" height="28" rx="10" fill="${isF ? '#db2777' : (themeKey === 'light' ? '#e2e8f0' : 'rgba(148,163,184,0.18)')}" />
+                        <text x="${colX[tr] + nodeW / 2}" y="${ly + 26}" text-anchor="middle" font-size="11" font-weight="800" fill="${isF ? '#ffffff' : pal.headerText}">${meta.title}</text>
                     </g>
                 `;
             }).join('');
 
+            // 7) Archify Typed Workflow Nodes (zero text overlap, crisp hierarchy)
             const nodesSvg = m.nodes.map(n => {
                 const p = pos[n.tankId];
                 if (!p) return '';
                 const isFocus = n.tankId === m.focusTankId;
                 const isSel = _tankAuditState.filterKind === 'node' && _tankAuditState.filterKey === n.tankId;
+                const dimmed = hasPointFilter && !activeNodeIds.has(n.tankId);
                 const ta = n.aging;
-                const repTxt = ta?.repDate ? `ตัวแทนบ่ม: ${ta.repShortTH} (${ta.repAgeDays}วัน)` : (n.isVirtual ? '' : (ta?.lastDispatched?.finishedRepDate ? `จ่ายล่าสุดบ่ม: ${ta.lastDispatched.finishedRepShortTH}` : 'ไม่มีค้างถัง'));
-                const hiTxt = ta?.highDegRepDate ? `70°: ${ta.highDegRepShortTH} (${ta.highDegRepCode})` : '';
+                const repTxt = ta?.repDate ? `ตัวแทนบ่ม: ${ta.repShortTH} (${ta.repAgeDays}วัน)` : (n.isVirtual ? 'จุดเริ่มต้น / ปลายทางกระบวนการ' : (ta?.lastDispatched?.finishedRepDate ? `จ่ายล่าสุด: ${ta.lastDispatched.finishedRepShortTH}` : 'ไม่มีน้ำสุราค้างถัง'));
+                const hiTxt = ta?.highDegRepDate ? `70° ต้นทาง: ${ta.highDegRepShortTH} (${ta.highDegRepCode})` : '';
                 const bCount = (ta?.layers || []).length;
-                const border = isFocus ? '#db2777' : (isSel ? '#4f46e5' : n.color);
-                const fill = isFocus ? '#fdf2f8' : (n.isVirtual ? '#f1f5f9' : '#ffffff');
+                const tCfg = (!n.isVirtual && tankConfig) ? tankConfig[n.tankId] : null;
+                const statusTag = tCfg?.status === 'bonded' ? 'ทัณฑ์บน' : (tCfg?.status === 'repair' ? 'ปรับปรุง' : '');
+                const border = isFocus ? '#db2777' : (isSel ? '#4f46e5' : (tCfg?.status === 'bonded' ? '#7c3aed' : (tCfg?.status === 'repair' ? '#e11d48' : n.color)));
+                const fill = isFocus ? pal.cardFocusBg : (n.isVirtual ? pal.cardVirtBg : pal.cardBg);
                 const safeTidAttr = esc(n.tankId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const searchKey = `${n.tankId} ${n.label} ${n.degree} ${statusTag} ${(ta?.layers || []).map(l => l.batch).join(' ')}`;
+                const pct = (!n.isVirtual && n.cap > 0) ? Math.min(100, (n.currentVol / n.cap) * 100) : 0;
+
                 return `
-                    <g transform="translate(${p.x}, ${p.y})" class="cursor-pointer"
+                    <g transform="translate(${p.x}, ${p.y})" class="archify-node-g cursor-pointer transition-opacity" data-search="${esc(searchKey)}" style="opacity:${dimmed ? 0.25 : 1};"
                         onmouseenter="showTankAuditTooltip(event, 'node', '${safeTidAttr}')"
                         onmousemove="showTankAuditTooltip(event, 'node', '${safeTidAttr}')"
                         onmouseleave="hideTankAuditTooltip()"
                         onclick="selectTankAuditFilter('node', '${safeTidAttr}')"
                         ondblclick="focusAuditTank('${safeTidAttr}')">
-                        <rect width="${p.w}" height="${p.h}" rx="14" fill="${fill}" stroke="${border}" stroke-width="${isFocus || isSel ? 3 : 1.6}" />
-                        <rect width="6" height="${p.h}" rx="3" fill="${border}" />
-                        <text x="14" y="22" font-size="12.5" font-weight="800" fill="#0f172a">${esc(n.label.slice(0, 22))}</text>
-                        <text x="14" y="38" font-size="10.5" font-weight="700" fill="${border}">${n.isVirtual ? 'กระบวนการ' : `${esc(n.degree)}° · ${n.currentVol.toLocaleString()} L`}${bCount ? ` (${bCount} Batch)` : ''}</text>
-                        ${repTxt ? `<text x="14" y="55" font-size="10" font-weight="700" fill="#0f766e">${esc(repTxt)}</text>` : ''}
-                        ${hiTxt ? `<text x="14" y="70" font-size="9.5" font-weight="700" fill="#b45309">${esc(hiTxt)}</text>` : ''}
-                        ${!n.isVirtual && !isFocus ? `<text x="14" y="84" font-size="9" font-weight="700" fill="#6366f1">คลิกฟิลเตอร์ หรือดับเบิลคลิกโฟกัสถัง</text>` : (isFocus ? `<text x="14" y="84" font-size="9" font-weight="800" fill="#be185d">★ ถังที่เลือกโฟกัส</text>` : '')}
+                        <rect width="${p.w}" height="${p.h}" rx="14" fill="${fill}" stroke="${border}" stroke-width="${isFocus || isSel ? 2.8 : 1.6}" filter="url(#archifyShadow)" />
+                        <rect x="0" y="0" width="7" height="${p.h}" rx="3.5" fill="${border}" />
+                        <text x="16" y="23" font-size="13" font-weight="900" fill="${pal.titleText}">${esc(n.label.slice(0, 21))}</text>
+                        ${statusTag ? `<g transform="translate(${p.w - 60}, 8)"><rect width="52" height="16" rx="8" fill="${tCfg?.status === 'bonded' ? '#7c3aed' : '#e11d48'}" /><text x="26" y="11" text-anchor="middle" font-size="8.5" font-weight="800" fill="#ffffff">${statusTag}</text></g>` : (!n.isVirtual ? `<g transform="translate(${p.w - 50}, 8)"><rect width="42" height="16" rx="8" fill="${border}" opacity="0.16" /><text x="21" y="11" text-anchor="middle" font-size="9" font-weight="800" fill="${border}">${esc(n.degree)}°</text></g>` : '')}
+                        <text x="16" y="42" font-size="10.5" font-weight="700" fill="${pal.subText}">${n.isVirtual ? 'Workflow Endpoint' : `${n.currentVol.toLocaleString()} L (${pct.toFixed(1)}%)${bCount ? ` · ${bCount} Batch` : ''}`}</text>
+                        ${!n.isVirtual ? `<rect x="16" y="48" width="${p.w - 28}" height="5" rx="2.5" fill="${themeKey === 'light' ? '#e2e8f0' : 'rgba(255,255,255,0.14)'}" /><rect x="16" y="48" width="${Math.max(2, ((p.w - 28) * pct) / 100).toFixed(1)}" height="5" rx="2.5" fill="${border}" />` : ''}
+                        <text x="16" y="68" font-size="9.8" font-weight="700" fill="${themeKey === 'light' ? '#0f766e' : '#5eead4'}">${esc(repTxt.slice(0, 34))}</text>
+                        ${hiTxt ? `<text x="16" y="82" font-size="9.2" font-weight="700" fill="${themeKey === 'light' ? '#b45309' : '#fcd34d'}">${esc(hiTxt.slice(0, 34))}</text>` : ''}
+                        <text x="16" y="96" font-size="8.8" font-weight="700" fill="${isFocus ? '#ec4899' : '#6366f1'}">${isFocus ? '★ ถังที่เลือกโฟกัส' : (!n.isVirtual ? 'คลิกกรอง · ดับเบิลคลิกโฟกัส' : '')}</text>
                     </g>
                 `;
             }).join('');
 
+            const arrowDefs = [
+                { id: 'IN', color: '#059669' },
+                { id: 'INITIAL_IN', color: '#059669' },
+                { id: 'TRANSFER', color: '#6366f1' },
+                { id: 'BLEND', color: '#c026d3' },
+                { id: 'OUT', color: '#2563eb' }
+            ].map(a => `<marker id="archifyArrow-${a.id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="${a.color}" /></marker>`).join('');
+
             return `
-                <div class="relative rounded-2xl border border-slate-200 bg-white dark:bg-slate-900/90 p-3 overflow-x-auto">
-                    <svg viewBox="0 0 ${W} ${H}" style="min-width:${W}px;" class="w-full h-auto select-none">
-                        <defs>
-                            <marker id="tankAuditArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569" />
-                            </marker>
-                        </defs>
-                        ${tierHeaders}
-                        ${edgesSvg}
-                        ${nodesSvg}
-                    </svg>
-                    <div id="tankAuditSvgTooltip" class="hidden pointer-events-none absolute z-30 w-72 rounded-2xl bg-slate-900/95 text-white p-3 shadow-2xl border border-fuchsia-400/50 backdrop-blur-md"></div>
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                    <!-- Archify Interactive Controls Bar -->
+                    <div class="px-3 py-2 bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white font-extrabold text-[10px] tracking-wide">Archify Workflow</span>
+                            <span class="hidden sm:inline-flex items-center gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300 ml-1">
+                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-1 rounded bg-emerald-600"></span>รับเข้า</span>
+                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-1 rounded bg-indigo-500"></span>โอน</span>
+                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-1 rounded bg-fuchsia-600"></span>ปรุง</span>
+                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-1 rounded bg-blue-600"></span>จ่ายบรรจุ</span>
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <input type="text" value="${esc(window._archifyState.search || '')}" oninput="setArchifySearch(this.value)" placeholder="ค้นหาถัง/Batch..." class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px] w-28 sm:w-36 outline-none">
+                            <div class="inline-flex rounded-lg overflow-hidden border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900">
+                                <button type="button" onclick="setArchifyTheme('light')" class="px-2 py-1 font-bold ${themeKey === 'light' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">Light</button>
+                                <button type="button" onclick="setArchifyTheme('dark')" class="px-2 py-1 font-bold ${themeKey === 'dark' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">Dark</button>
+                                <button type="button" onclick="setArchifyTheme('blueprint')" class="px-2 py-1 font-bold ${themeKey === 'blueprint' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">Blueprint</button>
+                            </div>
+                            <div class="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900">
+                                <button type="button" onclick="setArchifyZoom((window._archifyState.zoom||1)-0.15)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800" title="ย่อ"><i class="fas fa-minus text-[10px]"></i></button>
+                                <span class="archify-zoom-label px-1.5 font-bold tabular-nums text-[10px]">${Math.round(zoom * 100)}%</span>
+                                <button type="button" onclick="setArchifyZoom((window._archifyState.zoom||1)+0.15)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800" title="ขยาย"><i class="fas fa-plus text-[10px]"></i></button>
+                                <button type="button" onclick="setArchifyZoom(1)" class="px-2 py-1 border-l border-slate-200 dark:border-slate-700 font-bold text-[10px]" title="รีเซ็ตขนาด">Fit</button>
+                            </div>
+                            <button type="button" onclick="downloadArchifySvg()" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50" title="บันทึกภาพ SVG"><i class="fas fa-download mr-1"></i>SVG</button>
+                        </div>
+                    </div>
+                    <!-- Scrollable Zero-Overlap Canvas -->
+                    <div class="relative overflow-auto p-3" style="background:${pal.bg}; -webkit-overflow-scrolling:touch; max-height:62vh;">
+                        <svg viewBox="0 0 ${W} ${H}" data-base-w="${W}" data-base-h="${H}" style="width:${Math.round(W * zoom)}px; height:${Math.round(H * zoom)}px; min-width:${Math.round(W * zoom)}px;" class="archify-svg-stage block mx-auto select-none">
+                            <defs>
+                                <pattern id="archifyDotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+                                    <circle cx="2" cy="2" r="1" fill="${pal.grid}" />
+                                </pattern>
+                                <filter id="archifyShadow" x="-10%" y="-10%" width="120%" height="125%">
+                                    <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="${pal.shadow}" />
+                                </filter>
+                                ${arrowDefs}
+                            </defs>
+                            <rect width="${W}" height="${H}" fill="url(#archifyDotGrid)" />
+                            ${swimlanesSvg}
+                            ${edgesSvgParts.join('')}
+                            ${nodesSvg}
+                        </svg>
+                        <div id="tankAuditSvgTooltip" class="hidden pointer-events-none absolute z-30 w-72 rounded-2xl bg-slate-900/95 text-white p-3 shadow-2xl border border-fuchsia-400/50 backdrop-blur-md"></div>
+                    </div>
                 </div>
             `;
         }
@@ -7145,7 +7502,56 @@ function exportHistoryPDF() {
             }
 
             if (!focusId) {
-                bodyEl.innerHTML = '<div class="text-center text-slate-500 py-10">ยังไม่มีถังในระบบ</div>';
+                window._tankAuditModel = null;
+                const byBldg = new Map();
+                (TANK_DEFINITIONS || []).forEach(t => {
+                    if (!t?.id || (typeof isBlendingTank === 'function' && isBlendingTank(t.id))) return;
+                    const bKey = t.b || 'OTHER';
+                    if (!byBldg.has(bKey)) byBldg.set(bKey, []);
+                    byBldg.get(bKey).push(t);
+                });
+                const renderPickerGroup = ([bKey, list]) => {
+                    const bName = BUILDINGS[bKey]?.name || bKey;
+                    const sortedList = [...list].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+                    return `
+                        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                            <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                                <span><i class="fas fa-warehouse text-indigo-500 mr-1.5"></i>${esc(bName)}</span>
+                                <span class="text-[10px] text-slate-400">${sortedList.length} ถัง</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
+                                ${sortedList.map(t => {
+                                    const vol = tankStates[t.id]?.currentVolume || 0;
+                                    const st = tankConfig[t.id]?.status || 'normal';
+                                    const safeId = esc(t.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                    const cls = st === 'bonded'
+                                        ? 'border-purple-300 bg-purple-50/70 hover:border-purple-500'
+                                        : (st === 'repair' ? 'border-rose-300 bg-rose-50/70 hover:border-rose-500' : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 hover:border-fuchsia-500 hover:bg-fuchsia-50/50');
+                                    return `<button type="button" data-audit-pick="${esc(t.id.toLowerCase())}" onclick="focusAuditTank('${safeId}')" class="text-left p-2 rounded-xl border transition ${cls}">
+                                        <div class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${esc(t.id)}</div>
+                                        <div class="text-[10px] text-slate-500 tabular-nums">${vol.toLocaleString()} L</div>
+                                        ${st !== 'normal' ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold ${st === 'bonded' ? 'bg-purple-600 text-white' : 'bg-rose-600 text-white'}">${st === 'bonded' ? 'ทัณฑ์บน' : 'ปรับปรุง'}</span>` : ''}
+                                    </button>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
+                };
+                bodyEl.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="rounded-2xl bg-gradient-to-r from-fuchsia-50 via-white to-indigo-50 dark:from-slate-900 dark:to-slate-800 border border-fuchsia-200 dark:border-slate-700 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                                    <i class="fas fa-project-diagram text-fuchsia-600"></i>
+                                    <span>เลือกถังเริ่มต้นสำหรับแสดงแผนผัง Archify Workflow</span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5">เลือกจาก Dropdown ด้านบน หรือคลิกเลขถังที่ต้องการตรวจสอบย้อนกลับด้านล่าง</p>
+                            </div>
+                            <input type="text" placeholder="พิมพ์ค้นหาเลขถัง..." oninput="(function(q){document.querySelectorAll('[data-audit-pick]').forEach(b=>b.classList.toggle('hidden', q && !b.dataset.auditPick.includes(q)));})(this.value.trim().toLowerCase())" class="glass-input px-3 py-2 rounded-xl text-xs w-full sm:w-56 outline-none">
+                        </div>
+                        <div class="space-y-3">${[...byBldg.entries()].map(renderPickerGroup).join('')}</div>
+                    </div>
+                `;
                 return;
             }
 
@@ -7271,6 +7677,9 @@ function exportHistoryPDF() {
         // --- EXPAND VISUALIZATION FULLSCREEN MODAL ---
         window._vizExpandChartInstance = null;
         window._vizExpandZoom = 1;
+        window._vizExpandTankScale = 1;
+        window._vizExpandSelectedTank = '';
+        window._vizExpandSelectedBuilding = '';
         window._vizExpandCurrentMode = null;
 
         function closeVizExpandModal() {
@@ -7284,8 +7693,280 @@ function exportHistoryPDF() {
         }
 
         function resizeVizExpandCanvas(factor) {
-            window._vizExpandZoom = Math.max(0.7, Math.min(2.6, (window._vizExpandZoom || 1) * factor));
+            if (window._vizExpandCurrentMode === 'tank') {
+                const next = Math.max(1, Math.min(50, Math.round((window._vizExpandTankScale || 1) * factor * 10) / 10));
+                setVizExpandTankScale(next);
+                return;
+            }
+            window._vizExpandZoom = Math.max(0.7, Math.min(3.5, (window._vizExpandZoom || 1) * factor));
             if (window._vizExpandCurrentMode) openVizExpandModal(window._vizExpandCurrentMode, window._vizExpandZoom);
+        }
+
+        function setVizExpandTankScale(scaleVal) {
+            const clamped = Math.max(1, Math.min(50, Number(scaleVal) || 1));
+            window._vizExpandTankScale = Number(clamped.toFixed(1));
+            if (window._vizExpandCurrentMode === 'tank') {
+                renderTankExpandModalBody();
+            }
+        }
+
+        function setVizExpandTankFilter(tankId) {
+            window._vizExpandSelectedTank = String(tankId || '');
+            if (window._vizExpandCurrentMode === 'tank') {
+                renderTankExpandModalBody();
+            }
+        }
+
+        function setVizExpandBuildingFilter(bKey) {
+            window._vizExpandSelectedBuilding = String(bKey || 'all');
+            window._vizExpandSelectedTank = '';
+            if (window._vizExpandCurrentMode === 'tank') {
+                renderTankExpandModalBody();
+            }
+        }
+
+        function renderTankExpandModalBody() {
+            const bodyEl = document.getElementById('vizExpandBody');
+            if (!bodyEl) return;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const agMap = window._stockmsAgingState?.tankAgingMap || {};
+            const agEngine = window.StockMSAging;
+            const scale = Math.max(1, Math.min(50, Number(window._vizExpandTankScale) || 1));
+            const bFilter = window._vizExpandSelectedBuilding || document.getElementById('buildingFilter')?.value || 'all';
+            const selTank = window._vizExpandSelectedTank || '';
+
+            let allInBuilding = (TANK_DEFINITIONS || []).filter(t => {
+                if (!t?.id || (typeof isBlendingTank === 'function' && isBlendingTank(t.id))) return false;
+                return bFilter === 'all' || !bFilter || t.b === bFilter;
+            });
+            if (bFilter === 'all' || !bFilter) {
+                const bOrder = {};
+                Object.keys(BUILDINGS || {}).forEach((k, idx) => { bOrder[k] = idx; });
+                allInBuilding.sort((a, b) => (bOrder[a.b] ?? 999) - (bOrder[b.b] ?? 999) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+            } else {
+                allInBuilding.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+            }
+
+            const shownTanks = selTank ? allInBuilding.filter(t => t.id === selTank) : allInBuilding;
+            const effMaxCap = shownTanks.length > 0
+                ? Math.max(...shownTanks.map(t => Math.max(Number(t.cap) || 0, Number(tankStates[t.id]?.currentVolume) || 0)), 10000)
+                : 100000;
+            const basePlotH = 420;
+            const scaledPlotH = Math.round(basePlotH * scale);
+            const tickCount = Math.min(40, Math.max(5, Math.round(5 * Math.min(scale, 8))));
+            const yTicks = [];
+            for (let i = 0; i <= tickCount; i++) {
+                yTicks.push((effMaxCap * i) / tickCount);
+            }
+
+            const renderTankBar = (t) => {
+                const st = tankStates[t.id] || { currentVolume: 0, layers: [] };
+                const cfg = tankConfig[t.id] || {};
+                const status = cfg.status || 'normal';
+                const cap = Number(t.cap) || 0;
+                const vol = Number(st.currentVolume) || 0;
+                const pct = cap > 0 ? Math.min(100, (vol / cap) * 100) : 0;
+                const layers = Array.isArray(st.layers) ? st.layers : [];
+                const tType = t.type || BUILDINGS[t.b]?.type || 'High';
+                const tankTotalH = Math.max(24, (Math.max(cap, vol) / effMaxCap) * scaledPlotH);
+                const emptyVol = Math.max(0, cap - vol);
+                const emptyH = (emptyVol / effMaxCap) * scaledPlotH;
+                const safeIdAttr = esc(t.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+                const layersHtml = status === 'bonded'
+                    ? `<div style="height:${tankTotalH.toFixed(1)}px; background:repeating-linear-gradient(45deg,#ede9fe,#ede9fe 8px,#ddd6fe 8px,#ddd6fe 16px);" class="w-full flex items-center justify-center text-[10px] font-extrabold text-purple-800 border border-purple-400">🔒 ทัณฑ์บน</div>`
+                    : (layers.map((l, idx) => {
+                        const lVol = Number(l.volume) || 0;
+                        const lH = Math.max(scale >= 10 ? 3 : 1.5, (lVol / effMaxCap) * scaledPlotH);
+                        const style = getDegStyle(l.targetDegree, tType);
+                        const ageDays = l.date ? Math.max(0, Math.floor((Date.now() - new Date(l.date).getTime()) / 86400000)) : 0;
+                        const showFullTxt = lH >= 28;
+                        const showCompactTxt = !showFullTxt && lH >= 15;
+                        const txId = l.originalTxId ? Number(l.originalTxId) : 0;
+                        return `<div style="height:${lH.toFixed(2)}px; background:${style.fill};"
+                            class="w-full border-t border-white/60 text-white px-1 flex flex-col justify-center overflow-hidden cursor-pointer hover:brightness-110 transition"
+                            title="ถัง ${esc(t.id)} · Layer ${idx + 1}&#10;Batch: ${esc(l.batch || '-')}&#10;วันที่: ${esc(l.date || '-')} (${ageDays} วัน)&#10;ปริมาณ: ${lVol.toLocaleString(undefined, { maximumFractionDigits: 2 })} L"
+                            onclick="${txId ? `closeVizExpandModal(); highlightTransactionInTable(${txId})` : `setVizExpandTankFilter('${safeIdAttr}')`}">
+                            ${showFullTxt ? `<div class="text-[10px] font-extrabold leading-tight truncate">${esc(l.batch || `L${idx + 1}`)} · ${lVol.toLocaleString(undefined, { maximumFractionDigits: 0 })} L</div><div class="text-[9px] opacity-90 leading-tight truncate">${esc(l.date || '-')} (${ageDays} วัน)</div>` : (showCompactTxt ? `<div class="text-[9px] font-bold leading-none truncate">${esc(l.batch || `L${idx + 1}`)} (${(lVol / 1000).toFixed(1)}k)</div>` : '')}
+                        </div>`;
+                    }).reverse().join(''));
+
+                const emptyHtml = status === 'bonded' ? '' : (status === 'repair'
+                    ? `<div style="height:${Math.max(18, emptyH).toFixed(1)}px; background:repeating-linear-gradient(45deg,#ffe4e6,#ffe4e6 8px,#fecdd3 8px,#fecdd3 16px);" class="w-full flex items-center justify-center text-[10px] font-extrabold text-rose-800">🔧 ปรับปรุง</div>`
+                    : (emptyH > 2 ? `<div style="height:${emptyH.toFixed(1)}px;" class="w-full bg-slate-100/90 dark:bg-slate-800/70 flex items-center justify-center text-[9px] text-slate-400 overflow-hidden">${emptyH >= 18 ? `ว่าง ${(emptyVol / 1000).toFixed(0)}k` : ''}</div>` : ''));
+
+                const colW = selTank ? 'min-w-[180px] max-w-[260px] mx-auto' : 'w-[76px] shrink-0';
+                const borderCls = status === 'bonded' ? 'border-purple-500 ring-2 ring-purple-300' : (status === 'repair' ? 'border-rose-500 ring-2 ring-rose-300' : 'border-slate-300 dark:border-slate-600');
+                return `
+                    <div class="flex flex-col items-center justify-end ${colW}">
+                        <div class="text-[10px] font-extrabold text-slate-700 dark:text-slate-200 mb-1 text-center leading-tight">
+                            ${vol.toLocaleString(undefined, { maximumFractionDigits: 0 })} L
+                            <div class="text-[9px] text-slate-500">${pct.toFixed(2)}% · ${layers.length} ชั้น</div>
+                        </div>
+                        <div class="w-full rounded-t-xl overflow-hidden border-2 ${borderCls} flex flex-col justify-end bg-white dark:bg-slate-900 shadow-sm" style="height:${tankTotalH.toFixed(1)}px;">
+                            ${emptyHtml}
+                            ${layersHtml}
+                        </div>
+                        <button type="button" onclick="setVizExpandTankFilter('${selTank === t.id ? '' : safeIdAttr}')" class="mt-1.5 px-1.5 py-0.5 rounded-lg text-[10.5px] font-extrabold transition truncate max-w-full ${selTank === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-indigo-100'}">${esc(t.id)}</button>
+                        <div class="text-[9px] text-slate-400 truncate max-w-full">${esc(BUILDINGS[t.b]?.name || t.b)}</div>
+                    </div>
+                `;
+            };
+
+            // Optional Single-Tank Detail Panel when a specific tank is filtered
+            let tankDetailHtml = '';
+            if (selTank && shownTanks.length === 1) {
+                const t = shownTanks[0];
+                const st = tankStates[t.id] || { currentVolume: 0, layers: [] };
+                const ta = agMap[t.id];
+                const cfg = tankConfig[t.id] || {};
+                const status = cfg.status || 'normal';
+                const cap = Number(t.cap) || 0;
+                const vol = Number(st.currentVolume) || 0;
+                const pct = cap > 0 ? (vol / cap) * 100 : 0;
+                const statusBadge = status === 'bonded'
+                    ? `<span class="px-2.5 py-1 rounded-full bg-purple-600 text-white text-xs font-extrabold">🔒 สินค้าทัณฑ์บน ${cfg.note ? `(${esc(cfg.note)})` : ''}</span>`
+                    : (status === 'repair'
+                        ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold">🔧 ปรับปรุง / ซ่อมแซม ${cfg.note ? `(${esc(cfg.note)})` : ''}</span>`
+                        : `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">พร้อมใช้งานปกติ</span>`);
+                const layers = Array.isArray(st.layers) ? st.layers : [];
+                tankDetailHtml = `
+                    <div class="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 bg-indigo-50/40 dark:bg-slate-900 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <div class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                                    <span>รายละเอียดถัง ${esc(t.id)}</span>
+                                    ${statusBadge}
+                                </div>
+                                <div class="text-xs text-slate-500 mt-0.5">${esc(BUILDINGS[t.b]?.name || t.b)} · ความจุ ${cap.toLocaleString()} L · คงเหลือ <b>${vol.toLocaleString(undefined, { maximumFractionDigits: 2 })} L (${pct.toFixed(2)}%)</b> · ทั้งหมด <b>${layers.length} เลเยอร์</b></div>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="setVizExpandTankFilter('')" class="btn-glass px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 text-slate-700 dark:text-slate-200">ดูทุกถัง</button>
+                                <button type="button" onclick="closeVizExpandModal(); openAuditReport(); setAuditMode('tank'); focusAuditTank('${esc(t.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', false)" class="btn-glass px-3 py-1.5 rounded-xl text-xs font-bold bg-fuchsia-600 text-white shadow">เปิด Audit Workflow ถังนี้</button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                            <div class="p-3 rounded-xl bg-white dark:bg-slate-800 border border-teal-200">
+                                <div class="text-[10px] font-bold text-teal-700">ตัวแทนวันเก็บบ่มคงถัง</div>
+                                <div class="text-sm font-extrabold text-teal-950 dark:text-teal-200 mt-0.5">${ta?.repDate ? `${esc(ta.repFullTH || ta.repShortTH)} (${ta.repAgeDays} วัน · ${esc(ta.repCode)})` : '-'}</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white dark:bg-slate-800 border border-amber-200">
+                                <div class="text-[10px] font-bold text-amber-700">ตัวแทนวันบ่ม 70° ดีกรีสูงต้นทาง</div>
+                                <div class="text-sm font-extrabold text-amber-950 dark:text-amber-200 mt-0.5">${ta?.highDegRepDate ? `${esc(ta.highDegRepShortTH)} (${esc(ta.highDegRepCode)})` : '-'}</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200">
+                                <div class="text-[10px] font-bold text-indigo-700">พื้นที่ว่างรับได้อีก</div>
+                                <div class="text-sm font-extrabold text-indigo-950 dark:text-indigo-200 mt-0.5">${Math.max(0, cap - vol).toLocaleString(undefined, { maximumFractionDigits: 2 })} L (${(100 - pct).toFixed(2)}%)</div>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                            <table class="w-full text-xs text-left border-collapse">
+                                <thead class="bg-slate-100 dark:bg-slate-800 text-[10.5px] uppercase text-slate-600">
+                                    <tr><th class="py-2 px-3">ชั้น (FIFO)</th><th class="py-2 px-3">Batch</th><th class="py-2 px-3">วันที่รับ/บ่ม</th><th class="py-2 px-3 text-right">อายุ (วัน)</th><th class="py-2 px-3 text-right">ปริมาณ (L)</th><th class="py-2 px-3 text-right">% ของถัง</th><th class="py-2 px-3">ดีกรี</th></tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                    ${layers.length === 0 ? `<tr><td colspan="7" class="py-5 text-center text-slate-400">ถังนี้ยังไม่มีน้ำสุราคงเหลือ</td></tr>` : layers.map((l, i) => {
+                                        const lv = Number(l.volume) || 0;
+                                        const lp = cap > 0 ? (lv / cap) * 100 : 0;
+                                        const fmtD = agEngine?.formatDateTH ? agEngine.formatDateTH(l.date).shortTH : (l.date || '-');
+                                        const age = agEngine?.diffDaysBetween ? agEngine.diffDaysBetween(l.date, agEngine.normCeDate(new Date())) : 0;
+                                        const deg = l.targetDegree || (t.type === 'High' ? '70' : '40');
+                                        return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                            <td class="py-1.5 px-3 font-bold">Layer ${i + 1}</td>
+                                            <td class="py-1.5 px-3 font-extrabold text-indigo-700 dark:text-indigo-300">${esc(l.batch || '-')}</td>
+                                            <td class="py-1.5 px-3 whitespace-nowrap">${esc(fmtD)}</td>
+                                            <td class="py-1.5 px-3 text-right font-bold tabular-nums text-teal-700">${age ?? 0} วัน</td>
+                                            <td class="py-1.5 px-3 text-right font-bold tabular-nums">${lv.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                            <td class="py-1.5 px-3 text-right tabular-nums">${lp.toFixed(2)}%</td>
+                                            <td class="py-1.5 px-3 font-bold">${esc(deg)}°</td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const bldgOpts = `<option value="all" ${bFilter === 'all' ? 'selected' : ''}>ทุกอาคาร</option>` + Object.entries(BUILDINGS || {}).map(([k, v]) => `<option value="${esc(k)}" ${bFilter === k ? 'selected' : ''}>${esc(v.name || k)}</option>`).join('');
+            const tankOpts = `<option value="" ${!selTank ? 'selected' : ''}>-- แสดงทุกถัง (${allInBuilding.length} ถัง) --</option>` + allInBuilding.map(t => {
+                const st = tankStates[t.id] || { currentVolume: 0, layers: [] };
+                const cfg = tankConfig[t.id];
+                const tag = cfg?.status === 'bonded' ? ' [ทัณฑ์บน]' : (cfg?.status === 'repair' ? ' [ปรับปรุง]' : '');
+                return `<option value="${esc(t.id)}" ${selTank === t.id ? 'selected' : ''}>${esc(t.id)}${tag} · ${(st.currentVolume || 0).toLocaleString()} L (${(st.layers || []).length} ชั้น)</option>`;
+            }).join('');
+
+            const presetScales = [1, 2, 5, 10, 25, 50];
+
+            bodyEl.innerHTML = `
+                <!-- Filter & 1x-50x Scale Control Bar -->
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/80 p-3 flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                        <select onchange="setVizExpandBuildingFilter(this.value)" class="glass-input px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
+                            ${bldgOpts}
+                        </select>
+                        <select id="vizExpandTankFilter" onchange="setVizExpandTankFilter(this.value)" class="glass-input px-2.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer flex-1 sm:flex-none min-w-[190px] max-w-[300px]">
+                            ${tankOpts}
+                        </select>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">Scale ความสูงเลเยอร์:</span>
+                        <div class="inline-flex flex-wrap items-center gap-1">
+                            ${presetScales.map(sv => `<button type="button" onclick="setVizExpandTankScale(${sv})" class="px-2 py-1 rounded-lg text-[11px] font-extrabold border transition ${Math.abs(scale - sv) < 0.05 ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-indigo-50'}">${sv}x</button>`).join('')}
+                        </div>
+                        <input type="range" min="1" max="50" step="1" value="${Math.round(scale)}" oninput="setVizExpandTankScale(this.value)" class="w-24 sm:w-32 accent-indigo-600 cursor-pointer" title="ปรับ Scale 1x - 50x">
+                        <span class="px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-black tabular-nums">${scale}x</span>
+                    </div>
+                </div>
+
+                ${tankDetailHtml}
+
+                <!-- High-Precision Scalable Layer Visualization (Supports 1x to 50x without Canvas Limit) -->
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 overflow-auto" style="max-height:60vh; -webkit-overflow-scrolling:touch;">
+                    <div class="flex items-end gap-3" style="min-width:${Math.max(640, shownTanks.length * 88 + 90)}px; padding-top:20px; padding-bottom:12px;">
+                        <!-- Y-Axis Scale -->
+                        <div class="w-14 shrink-0 relative border-r border-slate-200 dark:border-slate-700 pr-2 mb-9 select-none" style="height:${scaledPlotH}px;">
+                            ${yTicks.map(tv => {
+                                const botPct = (tv / effMaxCap) * 100;
+                                return `<div class="absolute right-1.5 text-[10px] font-bold text-slate-500 tabular-nums -translate-y-1/2" style="bottom:${botPct.toFixed(2)}%;">${tv >= 1000 ? `${(tv / 1000).toFixed(tv % 1000 === 0 ? 0 : 1)}k` : Math.round(tv)}</div>`;
+                            }).join('')}
+                        </div>
+                        <!-- Tank Columns -->
+                        <div class="flex-1 flex items-end gap-3 relative" style="min-height:${scaledPlotH + 46}px;">
+                            ${shownTanks.map(renderTankBar).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Summary Table -->
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="bg-slate-100 dark:bg-slate-800 text-[10.5px] uppercase text-slate-600">
+                            <tr><th class="py-2 px-3">ถัง</th><th class="py-2 px-3">อาคาร</th><th class="py-2 px-3 text-right">คงเหลือ (L)</th><th class="py-2 px-3 text-right">ความจุ (L)</th><th class="py-2 px-3">สถานะ</th><th class="py-2 px-3">ตัวแทนวันเก็บบ่มคงถัง</th><th class="py-2 px-3">ตัวแทนวันบ่ม 70° ต้นทาง</th><th class="py-2 px-3">Batch ปัจจุบัน</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            ${shownTanks.map(t => {
+                                const st = tankStates[t.id] || { currentVolume: 0, layers: [] };
+                                const ta = agMap[t.id];
+                                const cfg = tankConfig[t.id];
+                                const stLbl = cfg?.status === 'bonded'
+                                    ? '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[10px]">ทัณฑ์บน</span>'
+                                    : (cfg?.status === 'repair' ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">ปรับปรุง</span>' : '<span class="text-slate-400 text-[10px]">ปกติ</span>');
+                                return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer" onclick="setVizExpandTankFilter('${esc(t.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">
+                                    <td class="py-1.5 px-3 font-bold">${esc(t.id)}</td>
+                                    <td class="py-1.5 px-3 text-slate-500">${esc(BUILDINGS[t.b]?.name || t.b)}</td>
+                                    <td class="py-1.5 px-3 text-right font-bold tabular-nums">${(st.currentVolume || 0).toLocaleString()}</td>
+                                    <td class="py-1.5 px-3 text-right tabular-nums">${(t.cap || 0).toLocaleString()}</td>
+                                    <td class="py-1.5 px-3">${stLbl}</td>
+                                    <td class="py-1.5 px-3 font-semibold text-teal-800">${ta?.repDate ? `${esc(ta.repShortTH)} (${ta.repAgeDays} วัน · ${esc(ta.repCode)})` : (ta?.lastDispatched?.finishedRepDate ? `จ่ายล่าสุด: ${esc(ta.lastDispatched.finishedRepShortTH)}` : '-')}</td>
+                                    <td class="py-1.5 px-3 font-semibold text-amber-800">${ta?.highDegRepDate ? `${esc(ta.highDegRepShortTH)} (${esc(ta.highDegRepCode)})` : '-'}</td>
+                                    <td class="py-1.5 px-3 text-[11px]">${esc(st.layers.map(l => l.batch).filter(Boolean).join(', ') || '-')}</td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
         }
 
         function openVizExpandModal(mode, keepZoom = null) {
@@ -7296,7 +7977,14 @@ function exportHistoryPDF() {
             const zoomEl = document.getElementById('vizExpandZoomControls');
             if (!modal || !bodyEl) return;
             window._vizExpandCurrentMode = mode;
-            if (!keepZoom) window._vizExpandZoom = 1;
+            if (!keepZoom) {
+                window._vizExpandZoom = 1;
+                if (mode === 'tank') {
+                    window._vizExpandTankScale = 1;
+                    window._vizExpandSelectedTank = '';
+                    window._vizExpandSelectedBuilding = document.getElementById('buildingFilter')?.value || 'all';
+                }
+            }
             const z = window._vizExpandZoom || 1;
             if (window._vizExpandChartInstance) {
                 try { window._vizExpandChartInstance.destroy(); } catch (e) { }
@@ -7307,96 +7995,213 @@ function exportHistoryPDF() {
 
             if (mode === 'tank') {
                 if (zoomEl) zoomEl.classList.remove('hidden');
-                if (titleEl) titleEl.textContent = 'Layer Visualization & Tank Inventory (ขยายเต็มจอครบทุกถัง)';
-                if (subEl) subEl.textContent = 'แสดงชั้นน้ำสุรา, วันเก็บบ่มตัวแทนของถัง และตัวแทนวันบ่ม 70° ต้นทางครบทุกถัง';
-                const filter = document.getElementById('buildingFilter')?.value || 'all';
-                let filteredTanks = (TANK_DEFINITIONS || []).filter(t => filter === 'all' || !filter || t.b === filter);
-                if (filter === 'all' || !filter) {
-                    const bOrder = {};
-                    Object.keys(BUILDINGS || {}).forEach((k, idx) => { bOrder[k] = idx; });
-                    filteredTanks.sort((a, b) => (bOrder[a.b] ?? 999) - (bOrder[b.b] ?? 999));
-                }
-                const wPx = Math.round(Math.max(1150, filteredTanks.length * 46) * z);
-                const agMap = window._stockmsAgingState?.tankAgingMap || {};
-                bodyEl.innerHTML = `
-                    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 overflow-x-auto">
-                        <div style="width:${wPx}px; height:480px; position:relative;">
-                            <canvas id="vizExpandCanvas" width="${wPx}" height="480"></canvas>
-                        </div>
+                if (titleEl) titleEl.textContent = 'Layer Visualization & Tank Inventory (ขยายเต็มจอ + ฟิลเตอร์ถัง + Scale 50x)';
+                if (subEl) subEl.textContent = 'เลือกถังเพื่อดูรายละเอียดรายชั้น และปรับ Scale ความสูงได้สูงสุด 50 เท่าเพื่อเห็นทุกเลเยอร์ครบถ้วน';
+                renderTankExpandModalBody();
+            } else if (mode === 'trend') {
+                if (zoomEl) zoomEl.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Stock Trend & Daily Net Analytics (ขยายเต็มจอพร้อมรายละเอียด)';
+                if (subEl) subEl.textContent = 'แสดงแนวโน้มสต็อกคงเหลือ ยอดรับ-จ่ายสุทธิ และตารางตัวเลขรายวันครบถ้วน';
+                if (!window._lastTrendSnapshot) renderCombinedTrendChart();
+                const snap = window._lastTrendSnapshot;
+                const trendC = (typeof combinedTrendChartInstance !== 'undefined' && combinedTrendChartInstance) ? combinedTrendChartInstance : Chart.getChart('combinedTrendChart');
+                const labels = snap?.dates ? snap.dates.map(d => d.slice(5)) : (trendC?.data?.labels ? [...trendC.data.labels] : []);
+                const cleanDatasets = (snap?.datasets || trendC?.data?.datasets || []).map(ds => ({
+                    label: ds.label,
+                    data: Array.isArray(ds.data) ? [...ds.data] : [],
+                    type: ds.type || 'bar',
+                    borderColor: ds.borderColor,
+                    backgroundColor: ds.backgroundColor,
+                    fill: Boolean(ds.fill),
+                    yAxisID: ds.yAxisID || 'y',
+                    tension: ds.tension ?? 0.35,
+                    pointRadius: ds.type === 'line' ? 3 : 0,
+                    pointHoverRadius: 6,
+                    borderWidth: ds.borderWidth ?? 2,
+                    borderRadius: ds.borderRadius ?? 4,
+                    order: ds.order,
+                    barPercentage: ds.barPercentage ?? 0.55,
+                    categoryPercentage: ds.categoryPercentage ?? 0.8
+                }));
+                const lblCount = Math.max(labels.length, 15);
+                const wPx = Math.round(Math.max(1150, lblCount * 56) * z);
+                const isDark = document.documentElement.classList.contains('dark');
+                const textColor = isDark ? '#cbd5e1' : '#475569';
+                const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(226,232,240,0.85)';
+                const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(100,116,139,${a})`);
+
+                const activeEntries = snap?.activeEntries || [];
+                const nets = snap?.nets || {};
+                const summaryCardsHtml = activeEntries.length > 0 ? `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        ${activeEntries.map(entry => {
+                            const grp = entry.group;
+                            const deg = grp.degreeKey;
+                            const n = nets[deg] || { in: 0, out: 0 };
+                            const netDiff = n.in - n.out;
+                            const color = grp.color || '#64748b';
+                            return `<div class="rounded-2xl p-3 border" style="background:${hexRgba(color, 0.08)};border-color:${hexRgba(color, 0.35)}">
+                                <div class="flex items-center justify-between text-xs font-extrabold" style="color:${esc(color)}">
+                                    <span>${esc(grp.shortName || grp.name)}</span>
+                                    <span class="tabular-nums">${(entry.currentVol || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} L</span>
+                                </div>
+                                <div class="mt-1.5 flex items-center justify-between text-[11px] font-bold tabular-nums">
+                                    <span class="text-emerald-700 dark:text-emerald-400">รับ IN: +${n.in.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                                    <span class="text-rose-600 dark:text-rose-400">จ่าย OUT: -${n.out.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                                </div>
+                                <div class="mt-1 text-[10.5px] font-extrabold tabular-nums ${netDiff >= 0 ? 'text-emerald-700' : 'text-rose-700'}">สุทธิช่วงนี้: ${netDiff >= 0 ? '+' : ''}${netDiff.toLocaleString(undefined, { maximumFractionDigits: 2 })} L</div>
+                            </div>`;
+                        }).join('')}
                     </div>
+                ` : '';
+
+                const dailyTableHtml = (snap?.dates && activeEntries.length > 0) ? `
                     <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
                         <table class="w-full text-xs text-left border-collapse">
-                            <thead class="bg-slate-100 dark:bg-slate-800 text-[10.5px] uppercase text-slate-600">
-                                <tr><th class="py-2 px-3">ถัง</th><th class="py-2 px-3">อาคาร</th><th class="py-2 px-3 text-right">คงเหลือ (L)</th><th class="py-2 px-3 text-right">ความจุ (L)</th><th class="py-2 px-3">ตัวแทนวันเก็บบ่มคงถัง</th><th class="py-2 px-3">ตัวแทนวันบ่ม 70° ต้นทาง</th><th class="py-2 px-3">Batch ปัจจุบัน</th></tr>
+                            <thead class="bg-slate-100 dark:bg-slate-800 text-[10.5px] uppercase text-slate-600 dark:text-slate-300">
+                                <tr>
+                                    <th class="py-2 px-3 whitespace-nowrap">วันที่</th>
+                                    ${activeEntries.map(e => `<th class="py-2 px-3 text-right whitespace-nowrap">${esc(e.group.shortName || e.group.degreeKey + '°')} คงเหลือ (L)</th><th class="py-2 px-3 text-right whitespace-nowrap">สุทธิ ${esc(e.group.degreeKey)}°/วัน</th>`).join('')}
+                                </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                                ${filteredTanks.map(t => {
-                                    const st = tankStates[t.id] || { currentVolume: 0, layers: [] };
-                                    const ta = agMap[t.id];
-                                    return `<tr class="hover:bg-slate-50 cursor-pointer" onclick="closeVizExpandModal(); openAuditReport(); setAuditMode('tank'); focusAuditTank('${esc(t.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', false)">
-                                        <td class="py-1.5 px-3 font-bold">${esc(t.id)}</td>
-                                        <td class="py-1.5 px-3 text-slate-500">${esc(BUILDINGS[t.b]?.name || t.b)}</td>
-                                        <td class="py-1.5 px-3 text-right font-bold tabular-nums">${(st.currentVolume || 0).toLocaleString()}</td>
-                                        <td class="py-1.5 px-3 text-right tabular-nums">${(t.cap || 0).toLocaleString()}</td>
-                                        <td class="py-1.5 px-3 font-semibold text-teal-800">${ta?.repDate ? `${esc(ta.repShortTH)} (${ta.repAgeDays} วัน · ${esc(ta.repCode)})` : (ta?.lastDispatched?.finishedRepDate ? `จ่ายล่าสุด: ${esc(ta.lastDispatched.finishedRepShortTH)}` : '-')}</td>
-                                        <td class="py-1.5 px-3 font-semibold text-amber-800">${ta?.highDegRepDate ? `${esc(ta.highDegRepShortTH)} (${esc(ta.highDegRepCode)})` : '-'}</td>
-                                        <td class="py-1.5 px-3 text-[11px]">${esc(st.layers.map(l => l.batch).filter(Boolean).join(', ') || '-')}</td>
-                                    </tr>`;
-                                }).join('')}
+                                ${[...snap.dates].reverse().map(d => `
+                                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                        <td class="py-1.5 px-3 font-bold whitespace-nowrap">${esc(d)}</td>
+                                        ${activeEntries.map(e => {
+                                            const deg = e.group.degreeKey;
+                                            const stockV = snap.histByDeg?.[deg]?.[d] ?? 0;
+                                            const moveV = snap.dailyNetByDeg?.[d]?.[deg] ?? 0;
+                                            return `<td class="py-1.5 px-3 text-right font-bold tabular-nums">${Number(stockV).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
+                                                <td class="py-1.5 px-3 text-right font-bold tabular-nums ${moveV > 0 ? 'text-emerald-700' : (moveV < 0 ? 'text-rose-600' : 'text-slate-400')}">${moveV > 0 ? '+' : ''}${Number(moveV).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>`;
+                                        }).join('')}
+                                    </tr>
+                                `).join('')}
                             </tbody>
                         </table>
                     </div>
+                ` : '';
+
+                bodyEl.innerHTML = `
+                    ${summaryCardsHtml}
+                    <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 overflow-x-auto" style="-webkit-overflow-scrolling:touch;">
+                        ${cleanDatasets.length === 0
+                            ? '<div class="py-12 text-center text-sm font-bold text-slate-400">ยังไม่มีข้อมูลเคลื่อนไหวสำหรับแสดงกราฟในช่วงนี้</div>'
+                            : `<div style="width:${wPx}px; height:460px; position:relative;"><canvas id="vizExpandCanvas" width="${wPx}" height="460"></canvas></div>`}
+                    </div>
+                    ${dailyTableHtml}
                 `;
-                if (typeof tankChartInstance !== 'undefined' && tankChartInstance) {
-                    const cCtx = document.getElementById('vizExpandCanvas').getContext('2d');
-                    window._vizExpandChartInstance = new Chart(cCtx, {
-                        type: 'bar',
-                        data: {
-                            labels: [...tankChartInstance.data.labels],
-                            datasets: tankChartInstance.data.datasets.map(ds => ({ ...ds, data: [...ds.data] }))
-                        },
-                        options: {
-                            responsive: false, maintainAspectRatio: false,
-                            scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, max: tankChartInstance.options.scales.y.max, ticks: { callback: val => (val / 1000) + 'k' } } },
-                            plugins: { legend: { display: true, position: 'top' }, tooltip: tankChartInstance.options.plugins.tooltip }
-                        }
-                    });
-                }
-            } else if (mode === 'trend') {
-                if (zoomEl) zoomEl.classList.remove('hidden');
-                if (titleEl) titleEl.textContent = 'Stock Trend & Daily Net Analytics (ขยายเต็มจอ)';
-                if (subEl) subEl.textContent = 'แสดงตัวเลขทุกวันครบถ้วนไม่มีการซ่อนจุดข้อมูล';
-                const trendC = window.combinedTrendChartInstance || (typeof combinedTrendChartInstance !== 'undefined' ? combinedTrendChartInstance : null);
-                const lblCount = trendC?.data?.labels?.length || 30;
-                const wPx = Math.round(Math.max(1220, lblCount * 54) * z);
-                bodyEl.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white dark:bg-slate-900 p-3 overflow-x-auto"><div style="width:${wPx}px; height:470px; position:relative;"><canvas id="vizExpandCanvas" width="${wPx}" height="470"></canvas></div></div>`;
-                if (trendC) {
-                    const cCtx = document.getElementById('vizExpandCanvas').getContext('2d');
-                    window._vizExpandChartInstance = new Chart(cCtx, {
-                        type: 'bar',
-                        plugins: typeof window.createSmartDataLabelsPlugin === 'function' ? [window.createSmartDataLabelsPlugin({ id: 'stockmsIndexExpandTrendLabels', mode: 'trend-mixed', noSkip: true })] : [],
-                        data: { labels: [...trendC.data.labels], datasets: trendC.data.datasets.map(ds => ({ ...ds, data: [...ds.data] })) },
-                        options: {
-                            responsive: false, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-                            scales: trendC.options.scales, plugins: { legend: trendC.options.plugins.legend, tooltip: trendC.options.plugins.tooltip }
-                        }
-                    });
+                if (cleanDatasets.length > 0) {
+                    const canvasEl = document.getElementById('vizExpandCanvas');
+                    if (canvasEl) {
+                        window._vizExpandChartInstance = new Chart(canvasEl.getContext('2d'), {
+                            type: 'bar',
+                            plugins: typeof window.createSmartDataLabelsPlugin === 'function'
+                                ? [window.createSmartDataLabelsPlugin({ id: 'stockmsIndexExpandTrendLabels', mode: 'trend-mixed', noSkip: true })]
+                                : [],
+                            data: { labels, datasets: cleanDatasets },
+                            options: {
+                                responsive: false,
+                                maintainAspectRatio: false,
+                                animation: false,
+                                interaction: { mode: 'index', intersect: false },
+                                plugins: {
+                                    legend: {
+                                        position: 'top',
+                                        align: 'start',
+                                        labels: { boxWidth: 12, usePointStyle: true, color: textColor, font: { family: 'Sarabun', size: 11.5, weight: 'bold' } }
+                                    },
+                                    tooltip: {
+                                        backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.96)',
+                                        titleColor: isDark ? '#f8fafc' : '#0f172a',
+                                        bodyColor: isDark ? '#cbd5e1' : '#334155',
+                                        borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
+                                        borderWidth: 1,
+                                        padding: 10,
+                                        callbacks: {
+                                            label: (ctx) => {
+                                                const v = ctx.raw || 0;
+                                                return ` ${ctx.dataset.label}: ${v >= 0 ? '+' : ''}${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })} L`;
+                                            }
+                                        }
+                                    }
+                                },
+                                scales: {
+                                    y: {
+                                        type: 'linear', display: true, position: 'left', beginAtZero: true,
+                                        title: { display: true, text: 'ระดับสต็อกคงเหลือ (L)', color: textColor, font: { size: 11, weight: 'bold' } },
+                                        grid: { color: gridColor },
+                                        ticks: { color: textColor, callback: val => (val / 1000).toLocaleString() + 'k' }
+                                    },
+                                    y1: {
+                                        type: 'linear', display: true, position: 'right',
+                                        title: { display: true, text: 'การเคลื่อนไหวสุทธิรายวัน (L/Day)', color: textColor, font: { size: 11, weight: 'bold' } },
+                                        grid: { drawOnChartArea: false },
+                                        ticks: { color: textColor, callback: val => (val >= 0 ? '+' : '') + (val / 1000).toFixed(0) + 'k' },
+                                        grace: '12%'
+                                    },
+                                    x: {
+                                        grid: { display: false },
+                                        ticks: { color: textColor, font: { family: 'Sarabun', size: 11, weight: 'bold' } }
+                                    }
+                                }
+                            }
+                        });
+                    }
                 }
             } else if (mode === 'tankNetwork') {
                 if (zoomEl) zoomEl.classList.add('hidden');
                 const m = window._tankAuditModel;
-                if (titleEl) titleEl.textContent = `โครงข่ายสอบกลับถัง ${m?.focusTankId || ''} (เต็มจอ)`;
-                if (subEl) subEl.textContent = 'ชี้เมาส์บนจุดเชื่อมหรือถังเพื่อดูรายละเอียด และคลิกเพื่อกรอง';
-                bodyEl.innerHTML = m ? buildTankAuditSvgHtml(m) : '<div class="p-8 text-center text-slate-400">กรุณาเลือกถังในหน้า Audit Trail ก่อน</div>';
+                if (titleEl) titleEl.textContent = `Archify Workflow สอบกลับถัง ${m?.focusTankId || ''} (เต็มจอ)`;
+                if (subEl) subEl.textContent = 'ชี้เมาส์บนเส้นเชื่อมหรือกล่องถังเพื่อดูรายละเอียด Timeline, Batch และอายุบ่ม';
+                bodyEl.innerHTML = m ? buildTankAuditSvgHtml(m) : '<div class="p-8 text-center text-slate-400">กรุณาเลือกถังเริ่มต้นในหน้า Audit ผ่านเลขถังก่อน</div>';
             }
         }
 
-        // --- RETROSPECTIVE DISPATCHED BOTTLING & HIGH-DEGREE AGING MODAL ---
+        // --- RETROSPECTIVE AGING 40° / 70° MODAL ---
+        window._agingModalDegree = '40';
+
+        function isTankMatchingAgingDegree(tankDef, degStr) {
+            if (!tankDef) return false;
+            if (typeof isBlendingTank === 'function' && isBlendingTank(tankDef.id)) return false;
+            const grp = typeof resolveTankGroupMeta === 'function' ? resolveTankGroupMeta(tankDef) : null;
+            const dk = String(grp?.degreeKey || (tankDef.type === 'High' ? '70' : '40'));
+            if (degStr === '70') return grp?.category === 'raw' || dk === '70';
+            return grp?.category !== 'raw' && (dk === '40' || dk === degStr);
+        }
+
+        function setAgingModalDegree(deg) {
+            window._agingModalDegree = deg === '70' ? '70' : '40';
+            const btn40 = document.getElementById('agingDegBtn-40');
+            const btn70 = document.getElementById('agingDegBtn-70');
+            if (btn40) btn40.className = `px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${window._agingModalDegree === '40' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/70'}`;
+            if (btn70) btn70.className = `px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${window._agingModalDegree === '70' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/70'}`;
+            populateAgingModalTankDropdown();
+            renderDispatchedAgingModalBody();
+        }
+
+        function populateAgingModalTankDropdown() {
+            const sel = document.getElementById('dispatchedAgingTankSelect');
+            if (!sel) return;
+            const deg = window._agingModalDegree || '40';
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const matching = (TANK_DEFINITIONS || [])
+                .filter(t => isTankMatchingAgingDegree(t, deg))
+                .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+            const prev = sel.value;
+            const keepPrev = matching.some(t => t.id === prev) ? prev : '';
+            sel.innerHTML = `<option value="" ${!keepPrev ? 'selected' : ''}>-- ทุกถัง ${deg}° (${matching.length} ถัง) --</option>`
+                + matching.map(t => {
+                    const vol = tankStates[t.id]?.currentVolume || 0;
+                    return `<option value="${esc(t.id)}" ${t.id === keepPrev ? 'selected' : ''}>${esc(t.id)} · ${vol.toLocaleString()} L</option>`;
+                }).join('');
+        }
+
         function openDispatchedAgingModal() {
             const modal = document.getElementById('dispatchedAgingModal');
             if (!modal) return;
             modal.classList.remove('hidden');
-            renderDispatchedAgingModalBody();
+            setAgingModalDegree(window._agingModalDegree || '40');
         }
 
         function closeDispatchedAgingModal() {
@@ -7408,19 +8213,133 @@ function exportHistoryPDF() {
             const pill = document.getElementById('dispatchedAgingCountPill');
             if (!body) return;
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const deg = window._agingModalDegree || '40';
+            const selectedTank = (document.getElementById('dispatchedAgingTankSelect')?.value || '').trim();
             const q = (document.getElementById('dispatchedAgingSearch')?.value || '').trim().toLowerCase();
-            const agState = window._stockmsAgingState || (window.StockMSAging ? window.StockMSAging.computeAgingAndLineage(transactions, TANK_DEFINITIONS, BUILDINGS, typeof getDegreeGroups === 'function' ? getDegreeGroups() : null) : { dispatchedBottlingHistory: [] });
-            const rawList = agState.dispatchedBottlingHistory || [];
+            const agState = window._stockmsAgingState || (window.StockMSAging ? window.StockMSAging.computeAgingAndLineage(transactions, TANK_DEFINITIONS, BUILDINGS, typeof getDegreeGroups === 'function' ? getDegreeGroups() : null) : { dispatchedBottlingHistory: [], tankAgingMap: {}, txAgingMap: {} });
+
+            const degTankSet = new Set((TANK_DEFINITIONS || []).filter(t => isTankMatchingAgingDegree(t, deg)).map(t => t.id));
+
+            if (deg === '70') {
+                // Build 70° aging records: current in-tank FIFO aging + historical 70° BLEND_OUT/TRANSFER_OUT records
+                const rows70 = [];
+                const targetIds = selectedTank ? [selectedTank] : [...degTankSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                targetIds.forEach(tid => {
+                    const ta = agState.tankAgingMap?.[tid];
+                    const curVol = tankStates[tid]?.currentVolume || 0;
+                    if (ta && (ta.repDate || curVol > 0)) {
+                        rows70.push({
+                            kind: 'CURRENT',
+                            date: 'คงถังปัจจุบัน',
+                            tankId: tid,
+                            volume: curVol,
+                            repShortTH: ta.repShortTH || '-',
+                            repCode: ta.repCode || '-',
+                            repAgeDays: ta.repAgeDays,
+                            oldestShortTH: ta.oldestShortTH || '-',
+                            oldestAgeDays: ta.oldestAgeDays,
+                            batches: (ta.layers || []).map(l => l.batch).filter(Boolean),
+                            destInfo: `${(ta.layers || []).length} เลเยอร์คงค้าง`
+                        });
+                    }
+                });
+                const hist70 = [...(transactions || [])]
+                    .filter(tx => {
+                        const tp = String(tx.type || '').toUpperCase();
+                        if (tp !== 'BLEND_OUT' && tp !== 'TRANSFER_OUT') return false;
+                        if (!degTankSet.has(tx.tankId)) return false;
+                        if (selectedTank && tx.tankId !== selectedTank) return false;
+                        return true;
+                    })
+                    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.id) || 0) - (Number(a.id) || 0))
+                    .slice(0, 120);
+                hist70.forEach(tx => {
+                    const txAg = agState.txAgingMap?.[String(tx.id)];
+                    rows70.push({
+                        kind: tx.type,
+                        date: tx.date || '-',
+                        tankId: tx.tankId,
+                        volume: parseFloat(tx.volume) || 0,
+                        repShortTH: txAg?.highDegRepShortTH || txAg?.finishedRepShortTH || '-',
+                        repCode: txAg?.highDegRepCode || txAg?.finishedRepCode || '-',
+                        repAgeDays: txAg?.highDegAgeAtBlendDays ?? txAg?.finishedAgedDays ?? null,
+                        oldestShortTH: txAg?.highDegOldestShortTH || '-',
+                        oldestAgeDays: null,
+                        batches: (txAg?.batches && txAg.batches.length) ? txAg.batches : (tx.batch ? [tx.batch] : []),
+                        destInfo: tx.type === 'BLEND_OUT' ? 'จ่ายไปปรุงสุรา' : `โอนไป ${tx.toTank || tx.destinationTank || '-'}`
+                    });
+                });
+
+                const filtered70 = q
+                    ? rows70.filter(r => [r.date, r.tankId, r.repShortTH, r.repCode, r.destInfo, ...(r.batches || [])].join(' ').toLowerCase().includes(q))
+                    : rows70;
+                if (pill) pill.textContent = `${filtered70.length} รายการ (70°)`;
+                if (filtered70.length === 0) {
+                    body.innerHTML = `<div class="p-8 text-center text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">ไม่พบข้อมูลอายุเก็บบ่ม 70°${selectedTank ? ` สำหรับถัง ${esc(selectedTank)}` : ''}</div>`;
+                    return;
+                }
+                body.innerHTML = `
+                    <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-emerald-50 dark:bg-emerald-950/50 text-[10.5px] uppercase text-emerald-900 dark:text-emerald-200">
+                                <tr>
+                                    <th class="py-2.5 px-3">วันที่ / สถานะ</th>
+                                    <th class="py-2.5 px-3">เลขถัง 70°</th>
+                                    <th class="py-2.5 px-3 text-right">ปริมาณ (L)</th>
+                                    <th class="py-2.5 px-3">ตัวแทนวันเก็บบ่ม 70°</th>
+                                    <th class="py-2.5 px-3">อายุบ่ม (วัน)</th>
+                                    <th class="py-2.5 px-3">ชั้นเก่าสุด / รายละเอียด</th>
+                                    <th class="py-2.5 px-3">Batch / Audit</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                ${filtered70.slice(0, 150).map(r => `
+                                    <tr class="hover:bg-emerald-50/40 dark:hover:bg-slate-800/40 ${r.kind === 'CURRENT' ? 'bg-emerald-50/25' : ''}">
+                                        <td class="py-2 px-3 font-bold whitespace-nowrap">${r.kind === 'CURRENT' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">คงถังปัจจุบัน</span>' : esc(r.date)}</td>
+                                        <td class="py-2 px-3 font-extrabold text-slate-900 dark:text-white whitespace-nowrap">${esc(r.tankId)}</td>
+                                        <td class="py-2 px-3 text-right font-bold tabular-nums text-emerald-700">${(r.volume || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                                        <td class="py-2 px-3 font-bold text-teal-800 dark:text-teal-300">${r.repShortTH !== '-' ? `${esc(r.repShortTH)} <span class="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[10px]">${esc(r.repCode)}</span>` : '-'}</td>
+                                        <td class="py-2 px-3 font-extrabold text-emerald-700">${r.repAgeDays !== null && r.repAgeDays !== undefined ? `${r.repAgeDays} วัน` : '-'}</td>
+                                        <td class="py-2 px-3 text-[11px] text-slate-600 dark:text-slate-300">${r.oldestShortTH !== '-' ? `เก่าสุด: ${esc(r.oldestShortTH)}${r.oldestAgeDays != null ? ` (${r.oldestAgeDays} วัน)` : ''} · ` : ''}${esc(r.destInfo)}</td>
+                                        <td class="py-2 px-3">
+                                            <div class="text-[11px] mb-1">${esc((r.batches || []).slice(0, 4).join(', ') || '-')}</div>
+                                            <button type="button" onclick="closeDispatchedAgingModal(); openAuditReport(); setAuditMode('tank'); focusAuditTank('${esc(r.tankId).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', false)" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">สอบกลับ Workflow</button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                return;
+            }
+
+            // 40° Mode: strictly filter to 40° tanks; when selectedTank is chosen, show ONLY exact tankId match!
+            const rawList = (agState.dispatchedBottlingHistory || []).filter(r => {
+                if (selectedTank) return r.tankId === selectedTank;
+                return degTankSet.has(r.tankId) || String(r.degree || '40') === '40';
+            });
             const rows = q
                 ? rawList.filter(r => [r.date, r.tankId, ...(r.sourceStorageTanks || []), ...(r.batches || []), r.finishedRepShortTH, r.finishedRepCode, r.highDegRepShortTH, r.highDegRepCode].join(' ').toLowerCase().includes(q))
                 : rawList;
-            if (pill) pill.textContent = `${rows.length} รายการ`;
+
+            const currentBannerHtml = selectedTank && agState.tankAgingMap?.[selectedTank]?.repDate
+                ? (() => {
+                    const ta = agState.tankAgingMap[selectedTank];
+                    return `<div class="mb-3 p-3 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div><b>ถัง ${esc(selectedTank)} (คงถังปัจจุบัน):</b> ตัวแทนวันเก็บบ่ม <b class="text-teal-800">${esc(ta.repFullTH || ta.repShortTH)} (${ta.repAgeDays} วัน · ${esc(ta.repCode)})</b>${ta.highDegRepDate ? ` · ตัวแทน 70° ต้นทาง <b class="text-amber-900">${esc(ta.highDegRepShortTH)} (${esc(ta.highDegRepCode)})</b>` : ''}</div>
+                        <span class="font-extrabold text-slate-700 tabular-nums">${(tankStates[selectedTank]?.currentVolume || 0).toLocaleString()} L</span>
+                    </div>`;
+                })()
+                : '';
+
+            if (pill) pill.textContent = `${rows.length} รายการ (40°)`;
             if (rows.length === 0) {
-                body.innerHTML = '<div class="p-8 text-center text-slate-500 bg-slate-50 rounded-2xl">ยังไม่มีประวัติจ่ายบรรจุของถังสำเร็จรูปในโรงงานนี้</div>';
+                body.innerHTML = currentBannerHtml + `<div class="p-8 text-center text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">ไม่พบประวัติจ่ายบรรจุ 40°${selectedTank ? ` สำหรับถัง ${esc(selectedTank)}` : ''}</div>`;
                 return;
             }
-            body.innerHTML = `
-                <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
+            body.innerHTML = currentBannerHtml + `
+                <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <table class="w-full text-xs text-left border-collapse">
                         <thead class="bg-slate-100 dark:bg-slate-800 text-[10.5px] uppercase text-slate-600">
                             <tr>
@@ -7450,7 +8369,7 @@ function exportHistoryPDF() {
                                     </td>
                                     <td class="py-2 px-3">
                                         <div class="text-[11px] mb-1">${esc((r.batches || []).join(', ') || '-')}</div>
-                                        <button type="button" onclick="closeDispatchedAgingModal(); openAuditReport(); setAuditMode('tank'); focusAuditTank('${esc((r.sourceStorageTanks && r.sourceStorageTanks[0]) || r.tankId).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', false)" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">สอบกลับ Tank Network</button>
+                                        <button type="button" onclick="closeDispatchedAgingModal(); openAuditReport(); setAuditMode('tank'); focusAuditTank('${esc((r.sourceStorageTanks && r.sourceStorageTanks[0]) || r.tankId).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', false)" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">สอบกลับ Workflow</button>
                                     </td>
                                 </tr>
                             `).join('')}
