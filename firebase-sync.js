@@ -97,12 +97,199 @@
     const saveGenerationByFactory = {};
     const lastWrittenChunkHashesByFactory = {};
     const lastWrittenChunkCountByFactory = {};
+    const lastWrittenChunkManifestByFactory = {};
+    const legacySequentialChunksCountByFactory = {};
     const knownParentDocExistsByFactory = {};
     const lastSyncedCloudUpdatedAtByFactory = {};
     const latestRemoteCloudUpdatedAtByFactory = {};
     const recentLocalWriteTimestampsByFactory = {};
+    let adminCompareCacheRows = null;
+    let adminCompareCacheAt = 0;
+    let adminCompareStorageSummary = {};
+    let adminLogsLastCursorDoc = null;
+    let adminLogsHasMore = true;
     let lastCloudSaveError = null;
     let tabActiveFactoryId = null;
+
+    // =========================================================================
+    // 1B. FIREBASE SPARK FREE PLAN QUOTA TELEMETRY ENGINE (ADR-004)
+    // =========================================================================
+    const QUOTA_STORAGE_KEY = IS_STAGING ? 'stockms_stg_quota_telemetry_v1' : 'stockms_quota_telemetry_v1';
+    const SPARK_FREE_LIMITS = {
+        dailyReads: 50000,
+        monthlyReads: 1500000,
+        dailyWrites: 20000,
+        monthlyWrites: 600000,
+        dailyDeletes: 20000,
+        monthlyDeletes: 600000,
+        dailyEgressBytes: Math.round((10 * 1024 * 1024 * 1024) / 30),
+        monthlyEgressBytes: 10 * 1024 * 1024 * 1024, // 10 GiB/month
+        storageBytes: 1024 * 1024 * 1024 // 1 GiB total
+    };
+
+    function getPacificDateParts(dateObj = new Date()) {
+        try {
+            const fmt = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'America/Los_Angeles',
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', hour12: false
+            });
+            const parts = {};
+            fmt.formatToParts(dateObj).forEach(p => { if (p.type !== 'literal') parts[p.type] = p.value; });
+            return {
+                dayKey: `${parts.year}-${parts.month}-${parts.day}`,
+                monthKey: `${parts.year}-${parts.month}`,
+                hour: Number(parts.hour) || 0,
+                minute: Number(parts.minute) || 0
+            };
+        } catch (e) {
+            // Fallback UTC-8 approximation
+            const pt = new Date(dateObj.getTime() - 8 * 3600000);
+            return {
+                dayKey: pt.toISOString().slice(0, 10),
+                monthKey: pt.toISOString().slice(0, 7),
+                hour: pt.getUTCHours(),
+                minute: pt.getUTCMinutes()
+            };
+        }
+    }
+
+    function getQuotaResetCountdownThai() {
+        const pt = getPacificDateParts();
+        const minsRemaining = Math.max(1, (24 * 60) - (pt.hour * 60 + pt.minute));
+        const h = Math.floor(minsRemaining / 60);
+        const m = minsRemaining % 60;
+        return `${h} ชม. ${m} นาที (รีเซ็ต 00:00 PT / ~14:00–15:00 น. เวลาไทย)`;
+    }
+
+    function readQuotaTelemetry() {
+        const pt = getPacificDateParts();
+        const freshDay = () => ({ dayKey: pt.dayKey, reads: 0, writes: 0, deletes: 0, egressBytes: 0, cacheHits: 0, cacheSavedReads: 0, cacheSavedBytes: 0 });
+        const freshMonth = () => ({ monthKey: pt.monthKey, reads: 0, writes: 0, deletes: 0, egressBytes: 0, cacheHits: 0, cacheSavedReads: 0, cacheSavedBytes: 0 });
+        let data = null;
+        try { data = JSON.parse(localStorage.getItem(QUOTA_STORAGE_KEY) || 'null'); } catch (e) { }
+        if (!data || typeof data !== 'object') {
+            data = { daily: freshDay(), monthly: freshMonth(), factoriesStorage: {} };
+        }
+        if (!data.daily || data.daily.dayKey !== pt.dayKey) data.daily = freshDay();
+        if (!data.monthly || data.monthly.monthKey !== pt.monthKey) data.monthly = freshMonth();
+        if (!data.factoriesStorage || typeof data.factoriesStorage !== 'object') data.factoriesStorage = {};
+        return data;
+    }
+
+    function saveQuotaTelemetry(data) {
+        try { localStorage.setItem(QUOTA_STORAGE_KEY, JSON.stringify(data)); } catch (e) { }
+    }
+
+    function updateQuotaPillUI(explicitData) {
+        const data = explicitData || readQuotaTelemetry();
+        const maxDailyPct = Math.max(
+            (data.daily.reads / SPARK_FREE_LIMITS.dailyReads) * 100,
+            (data.daily.writes / SPARK_FREE_LIMITS.dailyWrites) * 100,
+            (data.daily.deletes / SPARK_FREE_LIMITS.dailyDeletes) * 100,
+            (data.monthly.egressBytes / SPARK_FREE_LIMITS.monthlyEgressBytes) * 100
+        );
+        const dotCls = maxDailyPct >= 85 ? 'bg-rose-500 animate-ping' : (maxDailyPct >= 60 ? 'bg-amber-500' : 'bg-emerald-500');
+        document.querySelectorAll('.stockms-quota-dot').forEach(el => {
+            el.className = `stockms-quota-dot w-2 h-2 rounded-full inline-block ${dotCls}`;
+        });
+        document.querySelectorAll('.stockms-quota-pct-lbl').forEach(el => {
+            el.textContent = `${Math.min(999, maxDailyPct).toFixed(1)}%`;
+        });
+    }
+
+    function trackQuotaOp(delta = {}) {
+        const data = readQuotaTelemetry();
+        const r = Math.max(0, Number(delta.reads) || 0);
+        const w = Math.max(0, Number(delta.writes) || 0);
+        const d = Math.max(0, Number(delta.deletes) || 0);
+        const eb = Math.max(0, Number(delta.egressBytes) || 0);
+        const ch = Math.max(0, Number(delta.cacheHits) || 0);
+        const csr = Math.max(0, Number(delta.cacheSavedReads) || 0);
+        const csb = Math.max(0, Number(delta.cacheSavedBytes) || 0);
+        data.daily.reads += r; data.monthly.reads += r;
+        data.daily.writes += w; data.monthly.writes += w;
+        data.daily.deletes += d; data.monthly.deletes += d;
+        data.daily.egressBytes += eb; data.monthly.egressBytes += eb;
+        data.daily.cacheHits += ch; data.monthly.cacheHits += ch;
+        data.daily.cacheSavedReads += csr; data.monthly.cacheSavedReads += csr;
+        data.daily.cacheSavedBytes += csb; data.monthly.cacheSavedBytes += csb;
+        if (delta.factoryStorage && delta.factoryStorage.factoryId) {
+            data.factoriesStorage[delta.factoryStorage.factoryId] = {
+                ...delta.factoryStorage,
+                updatedAt: new Date().toISOString()
+            };
+        }
+        saveQuotaTelemetry(data);
+        updateQuotaPillUI(data);
+        return data;
+    }
+
+    function isQuotaGuardActive() {
+        const data = readQuotaTelemetry();
+        return (data.daily.reads / SPARK_FREE_LIMITS.dailyReads) >= 0.85
+            || (data.daily.writes / SPARK_FREE_LIMITS.dailyWrites) >= 0.85
+            || (data.monthly.egressBytes / SPARK_FREE_LIMITS.monthlyEgressBytes) >= 0.85;
+    }
+
+    function getQuotaReport(factoryRows) {
+        const data = readQuotaTelemetry();
+        const mergedStorage = { ...(data.factoriesStorage || {}) };
+        if (Array.isArray(factoryRows)) {
+            factoryRows.forEach(r => {
+                const a = r?.analytics || r;
+                if (!a || !a.username) return;
+                const estKB = Number(a.estStorageKB) > 0
+                    ? Number(a.estStorageKB)
+                    : Math.round(((Number(a.txCount) || 0) * 1.45) + 35);
+                mergedStorage[a.username] = {
+                    factoryId: a.username,
+                    factoryName: a.factoryName || a.username,
+                    txCount: Number(a.txCount) || 0,
+                    liveChunkCount: Number(a.liveChunkCount) || 0,
+                    chunkSchema: a.chunkSchema || 'legacy',
+                    estBytes: estKB * 1024,
+                    estKB
+                };
+            });
+            data.factoriesStorage = mergedStorage;
+            saveQuotaTelemetry(data);
+        }
+        const storageEntries = Object.values(mergedStorage).sort((a, b) => (b.estBytes || 0) - (a.estBytes || 0));
+        const totalStorageBytes = storageEntries.reduce((s, x) => s + (Number(x.estBytes) || 0), 0) + (5 * 1024 * 1024); // +5MB users/audit/indexes est
+        const pct = (val, lim) => lim > 0 ? Number(((val / lim) * 100).toFixed(2)) : 0;
+        return {
+            limits: SPARK_FREE_LIMITS,
+            daily: data.daily,
+            monthly: data.monthly,
+            storageEntries,
+            totalStorageBytes,
+            resetCountdown: getQuotaResetCountdownThai(),
+            guardActive: isQuotaGuardActive(),
+            pcts: {
+                dailyReads: pct(data.daily.reads, SPARK_FREE_LIMITS.dailyReads),
+                monthlyReads: pct(data.monthly.reads, SPARK_FREE_LIMITS.monthlyReads),
+                dailyWrites: pct(data.daily.writes, SPARK_FREE_LIMITS.dailyWrites),
+                monthlyWrites: pct(data.monthly.writes, SPARK_FREE_LIMITS.monthlyWrites),
+                dailyDeletes: pct(data.daily.deletes, SPARK_FREE_LIMITS.dailyDeletes),
+                monthlyDeletes: pct(data.monthly.deletes, SPARK_FREE_LIMITS.monthlyDeletes),
+                dailyEgress: pct(data.daily.egressBytes, SPARK_FREE_LIMITS.dailyEgressBytes),
+                monthlyEgress: pct(data.monthly.egressBytes, SPARK_FREE_LIMITS.monthlyEgressBytes),
+                storage: pct(totalStorageBytes, SPARK_FREE_LIMITS.storageBytes)
+            }
+        };
+    }
+
+    function resetQuotaCounters() {
+        const pt = getPacificDateParts();
+        const prev = readQuotaTelemetry();
+        saveQuotaTelemetry({
+            daily: { dayKey: pt.dayKey, reads: 0, writes: 0, deletes: 0, egressBytes: 0, cacheHits: 0, cacheSavedReads: 0, cacheSavedBytes: 0 },
+            monthly: { monthKey: pt.monthKey, reads: 0, writes: 0, deletes: 0, egressBytes: 0, cacheHits: 0, cacheSavedReads: 0, cacheSavedBytes: 0 },
+            factoriesStorage: prev.factoriesStorage || {}
+        });
+        updateQuotaPillUI();
+    }
 
     function withCloudTimeout(promise, ms = 12000, code = 'timeout') {
         let timerId = null;
@@ -247,6 +434,75 @@
         }
         if (cur.length > 0) chunks.push(cur);
         return chunks;
+    }
+
+    // =========================================================================
+    // ADR-002: MONTHLY CHUNK PARTITIONING (chunk_YYYY-MM, chunkIndex <= 10000)
+    // =========================================================================
+    function extractCeMonthKeyFromTx(tx) {
+        const raw = String(tx?.date || '').trim();
+        if (!raw) return 'legacy';
+        const dPart = raw.includes('T') ? raw.slice(0, 10) : raw.split(' ')[0];
+        let y = 0, m = 0;
+        const isoMatch = dPart.match(/^(\d{4})-(\d{1,2})/);
+        if (isoMatch) {
+            y = parseInt(isoMatch[1], 10);
+            m = parseInt(isoMatch[2], 10);
+        } else {
+            const slashMatch = dPart.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+            if (slashMatch) {
+                y = parseInt(slashMatch[3], 10);
+                m = parseInt(slashMatch[2], 10);
+            }
+        }
+        if (y > 2400) y -= 543;
+        if (y >= 2000 && y <= 2082 && m >= 1 && m <= 12) {
+            return `${y}-${String(m).padStart(2, '0')}`;
+        }
+        return 'legacy';
+    }
+
+    function computeMonthlyChunkIndex(monthKey, partIdx = 0) {
+        if (!monthKey || monthKey === 'legacy') return Math.max(0, Math.min(9, Number(partIdx) || 0));
+        const parts = String(monthKey).split('-');
+        const y = parseInt(parts[0], 10) || 2025;
+        const m = parseInt(parts[1], 10) || 1;
+        // Deterministic integer in [0..10000] compatible with firestore.rules isValidChunk (2000-2082, up to 10 parts/month)
+        return Math.max(10, Math.min(10000, ((y - 2000) * 120) + ((m - 1) * 10) + Math.min(9, Number(partIdx) || 0)));
+    }
+
+    function splitTransactionsIntoMonthlyChunks(txs) {
+        const list = Array.isArray(txs) ? txs : [];
+        if (list.length === 0) {
+            const emptyHash = fastChunkHash([]);
+            return [{ chunkId: 'chunk_legacy', chunkIndex: 0, monthKey: 'legacy', transactions: [], hash: emptyHash, estBytes: 2 }];
+        }
+        const byMonth = new Map();
+        for (let i = 0; i < list.length; i++) {
+            const tx = list[i];
+            const mk = extractCeMonthKeyFromTx(tx);
+            if (!byMonth.has(mk)) byMonth.set(mk, []);
+            byMonth.get(mk).push(tx);
+        }
+        const sortedMonths = Array.from(byMonth.keys()).sort((a, b) => {
+            if (a === 'legacy') return -1;
+            if (b === 'legacy') return 1;
+            return a.localeCompare(b);
+        });
+        const out = [];
+        sortedMonths.forEach((mk) => {
+            const monthTxs = byMonth.get(mk);
+            const parts = splitTransactionsIntoSafeChunks(monthTxs);
+            parts.forEach((slice, pIdx) => {
+                const cleanSlice = JSON.parse(JSON.stringify(slice));
+                const chunkId = pIdx === 0 ? `chunk_${mk}` : `chunk_${mk}_p${pIdx + 1}`;
+                const chunkIndex = computeMonthlyChunkIndex(mk, pIdx);
+                const hash = fastChunkHash(cleanSlice);
+                const estBytes = Number(hash.split(':')[0]) || 2;
+                out.push({ chunkId, chunkIndex, monthKey: mk, transactions: cleanSlice, hash, estBytes });
+            });
+        });
+        return out;
     }
 
     async function runInWaves(items, concurrency, workerFn) {
@@ -1451,7 +1707,7 @@
     function isUserConsideredOnline(rec) {
         if (!rec || rec.onlineStatus !== true) return false;
         const ts = Date.parse(rec.lastSeenAt || rec.updatedAt || '0') || 0;
-        return ts > 0 && (Date.now() - ts) <= 320000;
+        return ts > 0 && (Date.now() - ts) <= 900000;
     }
 
     function stopPresenceHeartbeat() {
@@ -1470,8 +1726,9 @@
             globalBcChannel?.postMessage({ type: 'USER_PRESENCE_HEARTBEAT', entry });
         } catch (e) { }
         renderOnlinePresenceUI();
-        // Skip Firestore heartbeat writes when tab is hidden (except explicit offline/logout) to protect daily quota!
+        // ADR-004: Skip Firestore presence writes when tab is hidden OR Quota Guard >= 85% (except explicit logout)
         if (onlineStatus && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (onlineStatus && isQuotaGuardActive()) return;
         if (fbDb && fbAuth?.currentUser) {
             const nowIso = new Date().toISOString();
             const presencePayload = {
@@ -1489,6 +1746,7 @@
                     6000,
                     'presence-timeout'
                 );
+                trackQuotaOp({ writes: 1 });
             } catch (e) { /* Ignore if offline or quota exhausted */ }
         }
     }
@@ -1496,10 +1754,10 @@
     function startPresenceHeartbeat() {
         stopPresenceHeartbeat();
         publishUserPresence(true);
-        // 3-minute heartbeat (down from 25s + removed duplicate /users write -> 97% fewer Firestore writes!)
+        // ADR-004: 10-minute heartbeat (~840 writes/day across 15 accounts vs 11,500 previously!)
         presenceHeartbeatTimer = setInterval(() => {
             if (getSession()) publishUserPresence(true);
-        }, 180000);
+        }, 600000);
     }
 
     function getMergedPresenceList() {
@@ -1992,16 +2250,72 @@
         if (typeof indexedDB === 'undefined') return Promise.resolve(null);
         return new Promise((resolve) => {
             try {
-                const req = indexedDB.open(IDB_CACHE_NAME, 1);
+                const req = indexedDB.open(IDB_CACHE_NAME, 2);
                 req.onupgradeneeded = (ev) => {
                     const db = ev.target.result;
                     if (!db.objectStoreNames.contains('tenants')) db.createObjectStore('tenants');
                     if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots');
+                    if (!db.objectStoreNames.contains('factoryChunks')) db.createObjectStore('factoryChunks');
                 };
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => resolve(null);
             } catch (e) { resolve(null); }
         });
+    }
+
+    async function idbGetFactoryChunkMap(factoryId) {
+        const out = {};
+        try {
+            const db = await openCacheIDB();
+            if (!db || !db.objectStoreNames.contains('factoryChunks')) return out;
+            const prefix = `${factoryId}::`;
+            await new Promise((resolve) => {
+                try {
+                    const tx = db.transaction('factoryChunks', 'readonly');
+                    const store = tx.objectStore('factoryChunks');
+                    const req = store.openCursor();
+                    req.onsuccess = (ev) => {
+                        const cursor = ev.target.result;
+                        if (!cursor) { resolve(); return; }
+                        const k = String(cursor.key || '');
+                        if (k.startsWith(prefix)) {
+                            out[k.slice(prefix.length)] = cursor.value;
+                        }
+                        cursor.continue();
+                    };
+                    req.onerror = () => resolve();
+                } catch (e) { resolve(); }
+            });
+        } catch (e) { }
+        return out;
+    }
+
+    async function idbSyncFactoryChunks(factoryId, putList, deleteIds) {
+        try {
+            const db = await openCacheIDB();
+            if (!db || !db.objectStoreNames.contains('factoryChunks')) return false;
+            return await new Promise((resolve) => {
+                try {
+                    const tx = db.transaction('factoryChunks', 'readwrite');
+                    const store = tx.objectStore('factoryChunks');
+                    (putList || []).forEach(c => {
+                        if (c && c.chunkId) {
+                            store.put({
+                                chunkId: c.chunkId,
+                                chunkIndex: Number(c.chunkIndex) || 0,
+                                hash: c.hash || '',
+                                transactions: Array.isArray(c.transactions) ? c.transactions : []
+                            }, `${factoryId}::${c.chunkId}`);
+                        }
+                    });
+                    (deleteIds || []).forEach(cid => {
+                        if (cid) store.delete(`${factoryId}::${cid}`);
+                    });
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (e) { resolve(false); }
+            });
+        } catch (e) { return false; }
     }
 
     async function idbGet(storeName, key) {
@@ -2427,13 +2741,14 @@
                         ? detailsInput.slice(0, 1900)
                         : JSON.parse(JSON.stringify(detailsInput || {}));
                 }
-                await fbDb.collection('auditLogs').doc(logId).set({
+                await withCloudTimeout(fbDb.collection('auditLogs').doc(logId).set({
                     actor,
                     target: targetId,
                     action,
                     timestamp,
                     details: cloudDetails
-                });
+                }), 8000, 'audit-timeout');
+                trackQuotaOp({ writes: 1 });
                 // Cap cloud rollback chunk retention to newest MAX_CLOUD_ROLLBACK_LOGS logs per target
                 if (canRollback && targetId && (cloudDetails.snapChunkCountBefore || cloudDetails.snapChunkCountAfter)) {
                     const targetRollbackLogs = readLocalAuditLogs()
@@ -3797,6 +4112,7 @@
 
     async function fetchLiveFactoryChunksDirect(docRef, docData) {
         const chunksCol = docRef.collection('chunks');
+        const fIdHint = docData?.username || docRef.id;
         const getChunkSnap = async (docId) => {
             try { return await chunksCol.doc(docId).get({ source: 'server' }); }
             catch (e) {
@@ -3804,6 +4120,79 @@
             }
         };
 
+        // ADR-001 + ADR-002: Incremental IndexedDB Cache using planningData.chunkManifest (saves >95% reads & egress!)
+        const manifest = docData?.planningData?.chunkManifest;
+        if (manifest && manifest.schema === 'monthly-v1' && manifest.chunks && typeof manifest.chunks === 'object') {
+            const remoteEntries = Object.entries(manifest.chunks);
+            const localCache = fIdHint ? await idbGetFactoryChunkMap(fIdHint) : {};
+            const ordered = [];
+            const missingIds = [];
+            let cacheHits = 0;
+            let cacheSavedBytes = 0;
+
+            remoteEntries.forEach(([cid, remoteHash]) => {
+                const cached = localCache[cid];
+                if (cached && cached.hash === remoteHash && Array.isArray(cached.transactions)) {
+                    ordered.push({ chunkId: cid, idx: Number(cached.chunkIndex) || 0, txs: cached.transactions });
+                    cacheHits++;
+                    cacheSavedBytes += Number(String(remoteHash || '').split(':')[0]) || 0;
+                } else {
+                    missingIds.push({ cid, remoteHash });
+                }
+            });
+
+            const fetchedForIdb = [];
+            let fetchedBytes = 0;
+            if (missingIds.length > 0) {
+                const snaps = await runInWaves(missingIds, 12, (item) => getChunkSnap(item.cid));
+                snaps.forEach((s, i) => {
+                    const cid = missingIds[i].cid;
+                    const expectedHash = missingIds[i].remoteHash;
+                    if (s && s.exists) {
+                        const cd = s.data() || {};
+                        const cTxs = Array.isArray(cd.transactions) ? cd.transactions : [];
+                        const cIdx = Number(cd.chunkIndex) || 0;
+                        const h = fastChunkHash(cTxs);
+                        const estB = Number(h.split(':')[0]) || 0;
+                        fetchedBytes += estB;
+                        ordered.push({ chunkId: cid, idx: cIdx, txs: cTxs });
+                        fetchedForIdb.push({ chunkId: cid, chunkIndex: cIdx, hash: expectedHash || h, transactions: cTxs });
+                    }
+                });
+            }
+
+            const remoteIdSet = new Set(remoteEntries.map(([cid]) => cid));
+            const staleCacheIds = Object.keys(localCache).filter(cid => !remoteIdSet.has(cid));
+            if (fIdHint && (fetchedForIdb.length > 0 || staleCacheIds.length > 0)) {
+                idbSyncFactoryChunks(fIdHint, fetchedForIdb, staleCacheIds).catch(() => { });
+            }
+            if (fIdHint) {
+                lastWrittenChunkManifestByFactory[fIdHint] = { ...manifest.chunks };
+                delete legacySequentialChunksCountByFactory[fIdHint];
+                const totalBytes = remoteEntries.reduce((sum, [, h]) => sum + (Number(String(h || '').split(':')[0]) || 0), 0) + 35000;
+                trackQuotaOp({
+                    reads: missingIds.length,
+                    egressBytes: fetchedBytes,
+                    cacheHits,
+                    cacheSavedReads: cacheHits,
+                    cacheSavedBytes,
+                    factoryStorage: {
+                        factoryId: fIdHint,
+                        factoryName: docData?.factoryName || fIdHint,
+                        txCount: Number(docData?.summary?.txCount) || ordered.reduce((s, c) => s + c.txs.length, 0),
+                        liveChunkCount: remoteEntries.length,
+                        chunkSchema: 'monthly-v1',
+                        estBytes: totalBytes,
+                        estKB: Math.round(totalBytes / 1024)
+                    }
+                });
+            }
+
+            ordered.sort((a, b) => a.idx - b.idx || a.chunkId.localeCompare(b.chunkId));
+            return ordered.reduce((acc, c) => acc.concat(c.txs), []);
+        }
+
+        // Legacy Sequential Chunks (chunk_0..N) fallback for unmigrated factories
         const hintCount = Number(docData?.summary?.liveChunkCount)
             || Math.ceil((Number(docData?.summary?.txCount) || 0) / 100)
             || 1;
@@ -3812,33 +4201,52 @@
         const indices = Array.from({ length: expectedCount }, (_, i) => i);
         const chunkDocs = await runInWaves(indices, 14, (i) => getChunkSnap(`chunk_${i}`));
         const ordered = [];
+        let legacyBytes = 0;
+        let readOps = indices.length;
         chunkDocs.forEach((s, i) => {
             if (s && s.exists) {
                 const cd = s.data() || {};
-                ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+                const cTxs = Array.isArray(cd.transactions) ? cd.transactions : [];
+                legacyBytes += Number(fastChunkHash(cTxs).split(':')[0]) || 0;
+                ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: cTxs });
             }
         });
 
         // Probe forward only if extra live chunks exist beyond hint (stopped at first missing chunk_N)
         for (let i = expectedCount; i < expectedCount + 100; i++) {
+            readOps++;
             const extraSnap = await getChunkSnap(`chunk_${i}`);
             if (!extraSnap || !extraSnap.exists) break;
             const cd = extraSnap.data() || {};
-            ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+            const cTxs = Array.isArray(cd.transactions) ? cd.transactions : [];
+            legacyBytes += Number(fastChunkHash(cTxs).split(':')[0]) || 0;
+            ordered.push({ idx: Number(cd.chunkIndex ?? i), txs: cTxs });
         }
 
         ordered.sort((a, b) => a.idx - b.idx);
-        const fIdHint = docData?.username || docRef.id;
         if (fIdHint && ordered.length > 0) {
             const hashMap = {};
-            ordered.forEach(c => {
-                hashMap[c.idx] = fastChunkHash(c.txs);
-            });
+            ordered.forEach(c => { hashMap[c.idx] = fastChunkHash(c.txs); });
             lastWrittenChunkHashesByFactory[fIdHint] = hashMap;
-            lastWrittenChunkCountByFactory[fIdHint] = Math.max(ordered.length, Number(docData?.summary?.liveChunkCount) || ordered.length);
+            const maxCnt = Math.max(ordered.length, Number(docData?.summary?.liveChunkCount) || ordered.length);
+            lastWrittenChunkCountByFactory[fIdHint] = maxCnt;
+            legacySequentialChunksCountByFactory[fIdHint] = maxCnt;
+            delete lastWrittenChunkManifestByFactory[fIdHint];
+            trackQuotaOp({
+                reads: readOps,
+                egressBytes: legacyBytes,
+                factoryStorage: {
+                    factoryId: fIdHint,
+                    factoryName: docData?.factoryName || fIdHint,
+                    txCount: ordered.reduce((s, c) => s + c.txs.length, 0),
+                    liveChunkCount: ordered.length,
+                    chunkSchema: 'legacy',
+                    estBytes: legacyBytes + 35000,
+                    estKB: Math.round((legacyBytes + 35000) / 1024)
+                }
+            });
         }
-        let txs = ordered
-            .reduce((acc, c) => acc.concat(c.txs), []);
+        let txs = ordered.reduce((acc, c) => acc.concat(c.txs), []);
 
         // Safety fallback: range-query ONLY chunk_* IDs (never touches snap_* rollback chunks)
         if (txs.length === 0 && Number(docData?.summary?.txCount) > 0 && typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) {
@@ -3852,6 +4260,7 @@
                     const cd = c.data() || {};
                     fallbackParts.push({ idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
                 });
+                trackQuotaOp({ reads: Math.max(1, fallbackParts.length) });
                 txs = fallbackParts.sort((a, b) => a.idx - b.idx).reduce((acc, c) => acc.concat(c.txs), []);
             } catch (e) { }
         }
@@ -3883,6 +4292,9 @@
             }
             const docData = snap.data() || {};
             knownParentDocExistsByFactory[factoryId] = true;
+            let parentEstBytes = 35000;
+            try { parentEstBytes = JSON.stringify(docData).length; } catch (e) { }
+            trackQuotaOp({ reads: 1, egressBytes: parentEstBytes });
             let txs = await fetchLiveFactoryChunksDirect(docRef, docData);
             // Legacy fallback if older doc stored inline transactions array
             if (txs.length === 0 && Array.isArray(docData.transactions)) {
@@ -3910,6 +4322,7 @@
             const cloudDegreeGroups = normalizeDegreeGroups(rawPlanning.degreeGroups);
             delete rawPlanning.filterPaper;
             delete rawPlanning.degreeGroups;
+            delete rawPlanning.chunkManifest;
 
             const cloudPayload = {
                 username: factoryId,
@@ -4053,10 +4466,19 @@
             }
 
             const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
-            const txChunks = splitTransactionsIntoSafeChunks(txs);
-            const chunkCount = Math.max(1, txChunks.length);
+            // ADR-002: Monthly chunk partitioning (editing/deleting any historical date writes ONLY 1 chunk!)
+            const monthlyChunks = splitTransactionsIntoMonthlyChunks(txs);
+            const chunkCount = Math.max(1, monthlyChunks.length);
+            const nextManifest = {};
+            let totalChunkEstBytes = 0;
+            monthlyChunks.forEach(c => {
+                nextManifest[c.chunkId] = c.hash;
+                totalChunkEstBytes += c.estBytes;
+            });
             const summary = computeFactoryAnalytics(payload);
             summary.liveChunkCount = chunkCount;
+            summary.chunkSchema = 'monthly-v1';
+            summary.estStorageKB = Math.round((totalChunkEstBytes + 35000) / 1024);
 
             const docRef = fbDb.collection('factories').doc(factoryId);
             const safeFactoryName = String(payload.factoryName || factoryId).trim().slice(0, 120) || factoryId;
@@ -4066,7 +4488,8 @@
             const planningForCloud = {
                 ...compactPlanningForCloud(plainObj(payload.planning_data)),
                 filterPaper: normalizeFilterPaperData(payload.filter_paper_data),
-                degreeGroups: normalizeDegreeGroups(payload.custom_degree_groups)
+                degreeGroups: normalizeDegreeGroups(payload.custom_degree_groups),
+                chunkManifest: { schema: 'monthly-v1', chunks: nextManifest }
             };
             const buildFactoryDoc = () => JSON.parse(JSON.stringify({
                 username: factoryId,
@@ -4100,6 +4523,7 @@
             if (!parentExists) {
                 try {
                     const preSnap = await docRef.get();
+                    trackQuotaOp({ reads: 1 });
                     parentExists = preSnap.exists;
                     if (parentExists) knownParentDocExistsByFactory[factoryId] = true;
                 } catch (e) { parentExists = false; }
@@ -4114,12 +4538,14 @@
                 };
                 try {
                     await docRef.set(initStub, { merge: true });
+                    trackQuotaOp({ writes: 1 });
                     parentExists = true;
                     knownParentDocExistsByFactory[factoryId] = true;
                 } catch (bootErr) {
                     if (bootErr && bootErr.code === 'permission-denied') {
                         await ensureCloudUserDocExists(factoryId);
                         await docRef.set(initStub, { merge: true });
+                        trackQuotaOp({ writes: 1 });
                         parentExists = true;
                         knownParentDocExistsByFactory[factoryId] = true;
                     } else {
@@ -4128,42 +4554,29 @@
                 }
             }
 
-            // Differential chunk sync with atomic WriteBatch (1 round-trip for daily edits/deletes!)
+            // Differential monthly chunk sync with atomic WriteBatch (1 round-trip for daily edits/deletes!)
             currentStage = 'chunks';
             const chunksCol = docRef.collection('chunks');
-            const prevHashes = lastWrittenChunkHashesByFactory[factoryId] || {};
-            const prevKnownCount = Number(lastWrittenChunkCountByFactory[factoryId]) || 0;
-            const nextHashes = {};
+            const prevManifest = lastWrittenChunkManifestByFactory[factoryId] || {};
             const dirtyChunkEntries = [];
             let dirtyEstBytes = 0;
-            txChunks.forEach((slice, i) => {
-                const cleanSlice = JSON.parse(JSON.stringify(slice));
-                const h = fastChunkHash(cleanSlice);
-                nextHashes[i] = h;
-                if (!prevHashes[i] || prevHashes[i] !== h || !parentExists) {
-                    const estLen = Number(h.split(':')[0]) || 0;
-                    dirtyEstBytes += estLen;
-                    dirtyChunkEntries.push({ idx: i, cleanSlice, hash: h });
+            monthlyChunks.forEach((c) => {
+                if (!prevManifest[c.chunkId] || prevManifest[c.chunkId] !== c.hash || !parentExists) {
+                    dirtyEstBytes += c.estBytes;
+                    dirtyChunkEntries.push(c);
                 }
             });
 
-            const staleIndices = [];
-            if (prevKnownCount > chunkCount) {
-                for (let i = chunkCount; i < prevKnownCount; i++) staleIndices.push(i);
-            } else if (prevKnownCount === 0) {
-                // Only probe trailing stale chunks when prevKnownCount was never initialized
-                try {
-                    const probeSnap = await chunksCol.doc(`chunk_${chunkCount}`).get();
-                    if (probeSnap.exists) {
-                        staleIndices.push(chunkCount);
-                        for (let i = chunkCount + 1; i < chunkCount + 60; i++) {
-                            const s = await chunksCol.doc(`chunk_${i}`).get();
-                            if (!s.exists) break;
-                            staleIndices.push(i);
-                        }
-                    }
-                } catch (e) { }
+            // Stale chunk IDs to delete: removed monthly chunks + any legacy chunk_0..N during one-time migration
+            const staleChunkIdSet = new Set();
+            Object.keys(prevManifest).forEach(oldId => {
+                if (!(oldId in nextManifest)) staleChunkIdSet.add(oldId);
+            });
+            const legacyCnt = Number(legacySequentialChunksCountByFactory[factoryId]) || 0;
+            if (legacyCnt > 0) {
+                for (let i = 0; i < legacyCnt; i++) staleChunkIdSet.add(`chunk_${i}`);
             }
+            const staleChunkIds = Array.from(staleChunkIdSet);
 
             lastLocalCloudWriteAtByFactory[factoryId] = payload.updatedAt;
             if (!recentLocalWriteTimestampsByFactory[factoryId]) recentLocalWriteTimestampsByFactory[factoryId] = new Set();
@@ -4197,20 +4610,20 @@
             };
 
             const canSingleAtomicCommit = typeof fbDb.batch === 'function'
-                && (dirtyChunkEntries.length + staleIndices.length) <= 10
+                && (dirtyChunkEntries.length + staleChunkIds.length) <= 10
                 && dirtyEstBytes < 1400000;
 
             if (canSingleAtomicCommit) {
-                // Fast path: 1 single atomic network round-trip for chunks + stale deletes + parent doc!
+                // Fast path: 1 single atomic network round-trip for dirty monthly chunks + stale deletes + parent doc!
                 await commitBatchSafe((batch) => {
-                    dirtyChunkEntries.forEach(({ idx, cleanSlice }) => {
-                        batch.set(chunksCol.doc(`chunk_${idx}`), {
-                            chunkIndex: idx,
-                            transactions: cleanSlice,
+                    dirtyChunkEntries.forEach((c) => {
+                        batch.set(chunksCol.doc(c.chunkId), {
+                            chunkIndex: c.chunkIndex,
+                            transactions: c.transactions,
                             updatedAt: payload.updatedAt
                         });
                     });
-                    staleIndices.forEach((i) => batch.delete(chunksCol.doc(`chunk_${i}`)));
+                    staleChunkIds.forEach((cid) => batch.delete(chunksCol.doc(cid)));
                     batch.set(docRef, factoryWriteData);
                 }, 'atomic-batch');
             } else {
@@ -4223,42 +4636,24 @@
                         }
                         await runInWaves(batchGroups, 4, async (grp, gIdx) => {
                             await commitBatchSafe((batch) => {
-                                grp.forEach(({ idx, cleanSlice }) => {
-                                    batch.set(chunksCol.doc(`chunk_${idx}`), {
-                                        chunkIndex: idx,
-                                        transactions: cleanSlice,
+                                grp.forEach((c) => {
+                                    batch.set(chunksCol.doc(c.chunkId), {
+                                        chunkIndex: c.chunkIndex,
+                                        transactions: c.transactions,
                                         updatedAt: payload.updatedAt
                                     });
                                 });
                             }, `chunks-batch-${gIdx}`);
                         });
                     } else {
-                        await runInWaves(dirtyChunkEntries, 10, async ({ idx, cleanSlice }) => {
-                            await chunksCol.doc(`chunk_${idx}`).set({
-                                chunkIndex: idx,
-                                transactions: cleanSlice,
+                        await runInWaves(dirtyChunkEntries, 10, async (c) => {
+                            await withCloudTimeout(chunksCol.doc(c.chunkId).set({
+                                chunkIndex: c.chunkIndex,
+                                transactions: c.transactions,
                                 updatedAt: payload.updatedAt
-                            });
+                            }), 12000, 'timeout');
                         });
                     }
-                }
-
-                if (staleIndices.length > 0 && typeof fbDb.batch === 'function') {
-                    const delGroups = [];
-                    for (let i = 0; i < staleIndices.length; i += 40) {
-                        delGroups.push(staleIndices.slice(i, i + 40));
-                    }
-                    await runInWaves(delGroups, 3, async (grp, dIdx) => {
-                        try {
-                            await commitBatchSafe((batch) => {
-                                grp.forEach((i) => batch.delete(chunksCol.doc(`chunk_${i}`)));
-                            }, `stale-delete-${dIdx}`);
-                        } catch (e) { }
-                    });
-                } else if (staleIndices.length > 0) {
-                    await runInWaves(staleIndices, 10, async (i) => {
-                        try { await chunksCol.doc(`chunk_${i}`).delete(); } catch (e) { }
-                    });
                 }
 
                 currentStage = 'factory-doc';
@@ -4272,11 +4667,46 @@
                         throw writeErr;
                     }
                 }
+
+                // Delete stale monthly chunks & migrated legacy chunk_0..N AFTER parent manifest points to monthly chunks
+                if (staleChunkIds.length > 0 && typeof fbDb.batch === 'function') {
+                    const delGroups = [];
+                    for (let i = 0; i < staleChunkIds.length; i += 40) {
+                        delGroups.push(staleChunkIds.slice(i, i + 40));
+                    }
+                    await runInWaves(delGroups, 3, async (grp, dIdx) => {
+                        try {
+                            await commitBatchSafe((batch) => {
+                                grp.forEach((cid) => batch.delete(chunksCol.doc(cid)));
+                            }, `stale-delete-${dIdx}`);
+                        } catch (e) { }
+                    });
+                } else if (staleChunkIds.length > 0) {
+                    await runInWaves(staleChunkIds, 10, async (cid) => {
+                        try { await chunksCol.doc(cid).delete(); } catch (e) { }
+                    });
+                }
             }
             knownParentDocExistsByFactory[factoryId] = true;
-            lastWrittenChunkHashesByFactory[factoryId] = nextHashes;
+            lastWrittenChunkManifestByFactory[factoryId] = nextManifest;
+            delete legacySequentialChunksCountByFactory[factoryId];
             lastWrittenChunkCountByFactory[factoryId] = chunkCount;
             lastSyncedCloudUpdatedAtByFactory[factoryId] = payload.updatedAt;
+            // Sync local IndexedDB chunk cache so next warm load has 100% cache hit (0 reads, 0 egress)!
+            idbSyncFactoryChunks(factoryId, dirtyChunkEntries, staleChunkIds).catch(() => { });
+            trackQuotaOp({
+                writes: dirtyChunkEntries.length + 1,
+                deletes: staleChunkIds.length,
+                factoryStorage: {
+                    factoryId,
+                    factoryName: safeFactoryName,
+                    txCount: txs.length,
+                    liveChunkCount: chunkCount,
+                    chunkSchema: 'monthly-v1',
+                    estBytes: totalChunkEstBytes + 35000,
+                    estKB: summary.estStorageKB
+                }
+            });
 
             if (payload._dirtyOffline) {
                 delete payload._dirtyOffline;
@@ -4584,38 +5014,8 @@
             try { unsubscribeAuditLogsSnap(); } catch (e) { }
             unsubscribeAuditLogsSnap = null;
         }
-        const session = getSession();
-        if (!session || session.role !== 'admin') return;
-        if (!fbDb || !fbAuth || !fbAuth.currentUser) return;
-
-        let initialDone = false;
-        unsubscribeAuditLogsSnap = fbDb.collection('auditLogs')
-            .orderBy('timestamp', 'desc')
-            .limit(120)
-            .onSnapshot((snap) => {
-                if (!initialDone) {
-                    const logs = readLocalAuditLogs();
-                    const map = new Map(logs.map(l => [l.id, l]));
-                    snap.forEach(doc => {
-                        const d = doc.data() || {};
-                        map.set(doc.id, { id: doc.id, ...d });
-                    });
-                    saveLocalAuditLogs(Array.from(map.values()));
-                    initialDone = true;
-                    if (!document.getElementById('adminAuditLogsModal')?.classList.contains('hidden')) {
-                        renderAdminLogsModal();
-                    }
-                    return;
-                }
-                snap.docChanges().forEach(change => {
-                    if (change.type === 'added' || change.type === 'modified') {
-                        const d = change.doc.data() || {};
-                        const entry = { id: change.doc.id, ...d };
-                        const existed = readLocalAuditLogs().some(x => x.id === entry.id);
-                        handleIncomingAuditLog(entry, change.type === 'added' && !existed);
-                    }
-                });
-            }, () => { });
+        // ADR-004: Disabled automatic onSnapshot(120) on login to save Spark Reads & Egress!
+        // Audit Logs now load on-demand (50/page) when Admin opens the Logs modal; same-browser cross-tab updates remain instant via BroadcastChannel.
     }
 
     async function adminRollbackFactory(logId, mode = 'after', skipConfirm = false) {
@@ -6189,7 +6589,11 @@
             || (Number(a.filterPaperRateLatest) || 0) > 0;
     }
 
-    async function loadAllFactoriesComparison() {
+    async function loadAllFactoriesComparison(forceRefresh = false) {
+        // ADR-004: 5-minute in-memory cache + strictly read pre-computed parent doc summary ONLY (13 reads, 0 chunk reads, 0 auto-writes!)
+        if (!forceRefresh && Array.isArray(adminCompareCacheRows) && (Date.now() - adminCompareCacheAt) < 300000) {
+            return adminCompareCacheRows;
+        }
         const users = await loadAllUsersList();
         const factoryUsers = users.filter(u => u.role !== 'admin');
         const results = [];
@@ -6197,8 +6601,14 @@
         let cloudFactoriesMap = {};
         if (fbDb && fbAuth?.currentUser) {
             try {
-                const snap = await fbDb.collection('factories').get();
-                snap.forEach(doc => { cloudFactoriesMap[doc.id] = doc.data(); });
+                const snap = await withCloudTimeout(fbDb.collection('factories').get(), 10000, 'timeout');
+                let totalBytes = 0;
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    cloudFactoriesMap[doc.id] = d;
+                    try { totalBytes += JSON.stringify(d).length; } catch (e) { }
+                });
+                trackQuotaOp({ reads: Math.max(1, snap.size), egressBytes: totalBytes });
             } catch (e) { }
         }
 
@@ -6209,44 +6619,32 @@
             if (activeNow === u.username) {
                 const livePayload = readWorkingPayload(u.username);
                 analytics = computeFactoryAnalytics(livePayload);
-                analytics.liveChunkCount = Number(cDoc?.summary?.liveChunkCount) || splitTransactionsIntoSafeChunks(livePayload.liquor_transactions).length;
-                if (cDoc && fbDb && fbAuth?.currentUser && (Number(cDoc.summary?.packTotal || -1) !== Number(analytics.packTotal) || Number(cDoc.summary?.filterPaperRateAvg || -1) !== Number(analytics.filterPaperRateAvg))) {
-                    fbDb.collection('factories').doc(u.username).update({ summary: analytics, customTanks: livePayload.custom_tanks }).catch(() => { });
-                }
-            } else if (cDoc) {
-                let computedFromChunks = null;
-                if (fbDb && fbAuth?.currentUser) {
-                    try {
-                        const fullCloud = await loadFactoryFromCloud(u.username);
-                        if (fullCloud && ((Array.isArray(fullCloud.liquor_transactions) && fullCloud.liquor_transactions.length > 0) || (fullCloud.filter_paper_data?.history?.length > 0))) {
-                            computedFromChunks = computeFactoryAnalytics(fullCloud);
-                            computedFromChunks.liveChunkCount = Number(cDoc?.summary?.liveChunkCount) || splitTransactionsIntoSafeChunks(fullCloud.liquor_transactions).length;
-                            computedFromChunks.factoryName = u.displayName || cDoc.factoryName || computedFromChunks.factoryName;
-                            if (!cDoc.summary || Number(cDoc.summary.packTotal || 0) !== Number(computedFromChunks.packTotal) || Number(cDoc.summary.pack30d || 0) !== Number(computedFromChunks.pack30d) || Number(cDoc.summary.filterPaperRateAvg || -1) !== Number(computedFromChunks.filterPaperRateAvg)) {
-                                fbDb.collection('factories').doc(u.username).update({ summary: computedFromChunks, customTanks: fullCloud.custom_tanks }).catch(() => { });
-                            }
-                        }
-                    } catch (e) { }
-                }
-                if (computedFromChunks) {
-                    analytics = computedFromChunks;
-                } else if (cDoc.summary) {
-                    analytics = {
-                        ...cDoc.summary,
-                        username: u.username,
-                        factoryName: u.displayName || cDoc.factoryName || u.username,
-                        initialized: !!(cDoc.initialized || (cDoc.summary && Number(cDoc.summary.txCount) > 0)),
-                        updatedAt: cDoc.updatedAt || null
-                    };
-                } else {
-                    const localPayload = readTenantLocalPayload(u.username);
-                    analytics = computeFactoryAnalytics(localPayload);
-                    analytics.factoryName = u.displayName || analytics.factoryName;
-                }
+                const mChunks = cDoc?.planningData?.chunkManifest?.chunks;
+                analytics.liveChunkCount = mChunks ? Object.keys(mChunks).length : (Number(cDoc?.summary?.liveChunkCount) || splitTransactionsIntoMonthlyChunks(livePayload.liquor_transactions).length);
+                analytics.chunkSchema = cDoc?.planningData?.chunkManifest?.schema || cDoc?.summary?.chunkSchema || 'legacy';
+                analytics.estStorageKB = Number(cDoc?.summary?.estStorageKB) || Math.round(((livePayload.liquor_transactions?.length || 0) * 1.45) + 35);
+            } else if (cDoc && cDoc.summary) {
+                const mChunks = cDoc?.planningData?.chunkManifest?.chunks;
+                const manifestBytes = mChunks
+                    ? Object.values(mChunks).reduce((s, h) => s + (Number(String(h || '').split(':')[0]) || 0), 0)
+                    : 0;
+                analytics = {
+                    ...cDoc.summary,
+                    username: u.username,
+                    factoryName: u.displayName || cDoc.factoryName || u.username,
+                    initialized: !!(cDoc.initialized || (cDoc.summary && Number(cDoc.summary.txCount) > 0)),
+                    updatedAt: cDoc.updatedAt || null,
+                    liveChunkCount: mChunks ? Object.keys(mChunks).length : (Number(cDoc.summary.liveChunkCount) || 0),
+                    chunkSchema: cDoc?.planningData?.chunkManifest?.schema || cDoc.summary.chunkSchema || 'legacy',
+                    estStorageKB: Number(cDoc.summary.estStorageKB) || (manifestBytes > 0 ? Math.round((manifestBytes + 35000) / 1024) : Math.round(((Number(cDoc.summary.txCount) || 0) * 1.45) + 35))
+                };
             } else {
                 const localPayload = IS_STAGING ? await readOfflineFallbackPayload(u.username) : readTenantLocalPayload(u.username);
                 analytics = computeFactoryAnalytics(localPayload);
                 analytics.factoryName = u.displayName || analytics.factoryName;
+                analytics.liveChunkCount = splitTransactionsIntoMonthlyChunks(localPayload.liquor_transactions).length;
+                analytics.chunkSchema = 'monthly-v1';
+                analytics.estStorageKB = Math.round(((localPayload.liquor_transactions?.length || 0) * 1.45) + 35);
             }
             const numKeys = [
                 'txCount', 'totalVol', 'totalCap', 'cap70', 'cap40', 'utilizationPct', 'util70Pct', 'util40Pct',
@@ -6300,6 +6698,9 @@
             r.rank = rankCtx;
             r.insight = generateFactoryRecommendations(r.analytics, rankCtx);
         });
+        adminCompareCacheRows = results;
+        adminCompareCacheAt = Date.now();
+        getQuotaReport(results);
         return results;
     }
 
@@ -6569,7 +6970,11 @@
     }
 
     async function importUnifiedBackup(rawParsed, opts = {}) {
-        if (!getSession()) throw new Error('กรุณาเข้าสู่ระบบก่อนนำเข้าไฟล์สำรอง');
+        const session = getSession();
+        if (!session) throw new Error('กรุณาเข้าสู่ระบบก่อนนำเข้าไฟล์สำรอง');
+        if (session.role !== 'admin') {
+            throw new Error('สิทธิ์เฉพาะ Admin เท่านั้นสำหรับการนำเข้าข้อมูล (Import)');
+        }
         const activeFactory = tabActiveFactoryId || getActiveFactoryId();
         if (!activeFactory) throw new Error('ไม่พบรหัสโรงงานที่กำลังใช้งาน');
         if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
@@ -6721,6 +7126,8 @@
         }
 
         delete lastWrittenChunkHashesByFactory[activeFactory];
+        delete lastWrittenChunkManifestByFactory[activeFactory];
+        adminCompareCacheRows = null;
         const ok = await window.StockMSStorage.commitActivePayload(nextPayload, { factoryId: activeFactory });
         triggerHostPageReload();
         refreshFilterPaperBadges();
@@ -6731,6 +7138,14 @@
         buildUnifiedBackupPayload,
         exportUnifiedBackup,
         importUnifiedBackup
+    };
+
+    window.StockMSQuota = {
+        getReport: getQuotaReport,
+        trackOp: trackQuotaOp,
+        reset: resetQuotaCounters,
+        isGuardActive: isQuotaGuardActive,
+        limits: SPARK_FREE_LIMITS
     };
 
     // =========================================================================
@@ -6871,11 +7286,11 @@
         <input type="file" id="firstTimeImportInput" accept=".json" class="hidden">
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-4">
-            <button type="button" id="btnFirstTimeImport" class="p-4 rounded-2xl border-2 border-blue-500/40 bg-blue-50/70 hover:bg-blue-100/70 text-left transition group cursor-pointer">
+            <button type="button" id="btnFirstTimeImport" class="hidden p-4 rounded-2xl border-2 border-blue-500/40 bg-blue-50/70 hover:bg-blue-100/70 text-left transition group cursor-pointer">
                 <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg mb-2.5 group-hover:scale-105 transition">
                     <i class="fas fa-file-import"></i>
                 </div>
-                <div class="font-extrabold text-sm text-slate-800">นำเข้าไฟล์ Backup (.json)</div>
+                <div class="font-extrabold text-sm text-slate-800">นำเข้าไฟล์ Backup (.json) (เฉพาะ Admin)</div>
                 <p class="text-[11px] text-slate-500 mt-1">นำเข้าข้อมูลถัง ประวัติรับ-จ่าย และการตั้งค่าจากไฟล์สำรองเดิมเข้าสู่ระบบฐานข้อมูลกลางของโรงงานนี้ทันที</p>
             </button>
 
@@ -7007,11 +7422,13 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.StockMSUI.openAdminCompareModal()" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold border border-blue-200 dark:border-blue-800"><i class="fas fa-sync-alt mr-1"></i> รีเฟรชข้อมูล</button>
+                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(true)" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-extrabold border border-emerald-200 flex items-center gap-1.5"><span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span> โควต้า Spark DB (<span class="stockms-quota-pct-lbl">0%</span>)</button>
+                <button type="button" onclick="window.StockMSUI.openAdminCompareModal(true)" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold border border-blue-200 dark:border-blue-800"><i class="fas fa-sync-alt mr-1"></i> รีเฟรชข้อมูล</button>
                 <button type="button" onclick="window.StockMSUI.closeModal('adminCompareModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><i class="fas fa-times"></i></button>
             </div>
         </div>
 
+        <div id="adminCompareQuotaBanner" class="mb-4"></div>
         <div id="adminCompareOverview" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-4 sm:mb-5"></div>
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-5">
@@ -7125,7 +7542,8 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.StockMSUI.renderAdminLogsModal(true)" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200"><i class="fas fa-sync-alt mr-1"></i> ดึงล่าสุด</button>
+                <button type="button" id="btnAdminLogsLoadMore" onclick="window.StockMSUI.loadMoreAdminLogs()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200"><i class="fas fa-plus mr-1"></i> โหลดเพิ่ม 50</button>
+                <button type="button" onclick="window.StockMSUI.renderAdminLogsModal(true)" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200"><i class="fas fa-sync-alt mr-1"></i> ดึงล่าสุด (50)</button>
                 <button type="button" onclick="window.StockMSUI.closeModal('adminAuditLogsModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-400"><i class="fas fa-times"></i></button>
             </div>
         </div>
@@ -7417,6 +7835,30 @@
 <!-- SEAMLESS CROSS-PAGE FULLSCREEN HOST FRAME -->
 <iframe id="stockmsSeamlessHostFrame" class="hidden" title="StockMS Seamless View"></iframe>
 
+<!-- 5C. ADMIN: FIREBASE SPARK FREE PLAN QUOTA MONITOR & 18-MONTH ARCHIVE MODAL -->
+<div id="adminQuotaModal" class="stockms-modal-backdrop hidden">
+    <div class="stockms-modal-card max-w-5xl p-4 sm:p-6">
+        <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-200 flex-wrap gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-tachometer-alt"></i></div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">โควต้าฐานข้อมูล Firebase Spark (แพลนฟรี) — รายวัน &amp; รายเดือน</h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Admin Only • 13 โรงงาน</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500">ติดตาม Reads / Writes / Deletes / Network Egress / Storage เทียบเพดานฟรี พร้อมเครื่องมือ Archive ข้อมูลเก่า</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(true)" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold border border-blue-200"><i class="fas fa-sync-alt mr-1"></i> อัปเดต</button>
+                <button type="button" onclick="window.StockMSUI.resetAdminQuotaCounters()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200" title="รีเซ็ตตัวนับของเบราว์เซอร์เครื่องนี้"><i class="fas fa-undo mr-1"></i> รีเซ็ตตัวนับ</button>
+                <button type="button" onclick="window.StockMSUI.closeModal('adminQuotaModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-400"><i class="fas fa-times"></i></button>
+            </div>
+        </div>
+        <div id="adminQuotaModalBody" class="space-y-4"></div>
+    </div>
+</div>
+
 <!-- 6. KOSMATE MOBILE APP SHELL (Beranda, Bottom Nav & Profil View) -->
 <div id="kosmateMobileShell" class="hidden">
     <div class="kosmate-shell-wrap">
@@ -7558,8 +8000,12 @@
                     <span class="flex items-center gap-3"><i class="fas fa-file-export text-emerald-600 w-4"></i> สำรองข้อมูล (Backup JSON)</span>
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
                 </button>
-                <button type="button" class="kosmate-profile-item" onclick="window.StockMSUI.triggerImportAction()">
-                    <span class="flex items-center gap-3"><i class="fas fa-file-import text-amber-600 w-4"></i> นำเข้าไฟล์ข้อมูล (Import JSON)</span>
+                <button type="button" id="kmBtnImportJson" class="kosmate-profile-item hidden" onclick="window.StockMSUI.triggerImportAction()">
+                    <span class="flex items-center gap-3"><i class="fas fa-file-import text-amber-600 w-4"></i> นำเข้าไฟล์ข้อมูล (Import JSON • Admin)</span>
+                    <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                </button>
+                <button type="button" id="kmBtnAdminQuota" class="kosmate-profile-item hidden" onclick="window.StockMSUI.openAdminQuotaModal(false)">
+                    <span class="flex items-center gap-2.5"><i class="fas fa-tachometer-alt text-emerald-600 w-4"></i> โควต้า Firebase (Spark ฟรี) <span class="stockms-quota-pct-lbl px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black">0%</span></span>
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
                 </button>
                 <button type="button" id="kmBtnAdminUsers" class="kosmate-profile-item hidden" onclick="window.StockMSUI.openAdminUserModal()">
@@ -7766,7 +8212,12 @@
                         <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap" title="เปรียบเทียบทุกโรงงาน & คำแนะนำ">
                             <i class="fas fa-balance-scale-right"></i> <span>เทียบโรงงาน</span>
                         </button>
-                        <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดู Logs Real-Time & ย้อนข้อมูล">
+                        <button type="button" id="navBtnAdminQuota" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="hidden btn-glass px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดูโควต้าฐานข้อมูล Firebase ฟรี รายวัน/รายเดือน">
+                            <span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span>โควต้า DB</span>
+                            <span class="stockms-quota-pct-lbl text-[10px] font-black tabular-nums">0%</span>
+                        </button>
+                        <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดู Logs & ย้อนข้อมูล (On-Demand)">
                             <span class="stockms-live-dot"></span>
                             <i class="fas fa-history"></i> <span>Logs</span>
                             <span id="navAdminLogsBadge" class="stockms-admin-logs-badge hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">0</span>
@@ -7821,6 +8272,9 @@
                         <div id="stockmsHeaderAdminGroup" class="hidden stockms-nav-group items-center">
                             <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap">
                                 <i class="fas fa-balance-scale-right"></i> เทียบโรงงาน
+                            </button>
+                            <button type="button" id="navBtnAdminQuota" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="hidden btn-glass px-2 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
+                                <span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span> โควต้า DB <span class="stockms-quota-pct-lbl text-[10px] font-black tabular-nums">0%</span>
                             </button>
                             <button type="button" id="navBtnAdminLogs" onclick="window.StockMSUI.openAdminLogsModal()" class="hidden btn-glass px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap">
                                 <span class="stockms-live-dot"></span>
@@ -9472,12 +9926,13 @@
         if (fpActiveTab === 'settings') renderFilterPaperSettingsPane(m);
     }
 
-    async function openAdminCompareModal() {
+    async function openAdminCompareModal(forceRefresh = false) {
         const s = getSession();
         if (!s || s.role !== 'admin') return;
         document.getElementById('adminCompareModal')?.classList.remove('hidden');
 
-        const rows = await loadAllFactoriesComparison();
+        const rows = await loadAllFactoriesComparison(Boolean(forceRefresh));
+        renderAdminCompareQuotaBanner(rows);
         const activeRows = rows.filter(hasFactoryData);
         const hiddenEmptyCount = Math.max(0, rows.length - activeRows.length);
         adminCompareCachedRows = activeRows;
@@ -9658,7 +10113,268 @@
         renderAdminFactoryInsightsGrid(activeRows);
     }
 
-    async function renderAdminLogsModal(forceCloudSync = false) {
+    function formatBytesCompact(bytes) {
+        const b = Number(bytes) || 0;
+        if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
+        if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MiB`;
+        if (b >= 1024) return `${(b / 1024).toFixed(1)} KB`;
+        return `${b} B`;
+    }
+
+    function renderQuotaBarRow(label, usedText, limitText, pct, subText) {
+        const safePct = Math.max(0, Number(pct) || 0);
+        const barW = Math.min(100, safePct);
+        const barCls = safePct >= 85 ? 'bg-rose-500' : (safePct >= 60 ? 'bg-amber-500' : 'bg-emerald-500');
+        const txtCls = safePct >= 85 ? 'text-rose-700' : (safePct >= 60 ? 'text-amber-700' : 'text-emerald-700');
+        return `
+            <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-bold text-slate-700">${escapeHtml(label)}</span>
+                    <span class="tabular-nums font-extrabold ${txtCls}">${escapeHtml(usedText)} <span class="text-slate-400 font-semibold">/ ${escapeHtml(limitText)}</span> (${safePct.toFixed(1)}%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                    <div class="h-full rounded-full ${barCls} transition-all" style="width:${barW}%"></div>
+                </div>
+                ${subText ? `<div class="text-[10px] text-slate-500">${escapeHtml(subText)}</div>` : ''}
+            </div>
+        `;
+    }
+
+    function renderAdminCompareQuotaBanner(rows) {
+        const el = document.getElementById('adminCompareQuotaBanner');
+        if (!el) return;
+        const rep = getQuotaReport(rows);
+        const stCls = rep.guardActive ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-emerald-50/70 border-emerald-200 text-emerald-950';
+        el.innerHTML = `
+            <div class="p-3 rounded-2xl border ${stCls} flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="font-extrabold flex items-center gap-1.5"><i class="fas fa-database text-emerald-600"></i> โควต้า Spark ฟรี (เครื่องนี้):</span>
+                    <span class="tabular-nums">Reads วันนี้ <b>${rep.daily.reads.toLocaleString()}</b>/50k (${rep.pcts.dailyReads}%)</span>
+                    <span class="tabular-nums">Writes วันนี้ <b>${rep.daily.writes.toLocaleString()}</b>/20k (${rep.pcts.dailyWrites}%)</span>
+                    <span class="tabular-nums">Egress เดือนนี้ <b>${formatBytesCompact(rep.monthly.egressBytes)}</b>/10 GiB (${rep.pcts.monthlyEgress}%)</span>
+                    <span class="tabular-nums">Storage รวม <b>${formatBytesCompact(rep.totalStorageBytes)}</b>/1 GiB (${rep.pcts.storage}%)</span>
+                </div>
+                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="px-2.5 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap">ดูรายละเอียด &amp; Archive</button>
+            </div>
+        `;
+    }
+
+    async function archiveFactoryOldMonths(factoryId, keepMonths = 18) {
+        const s = getSession();
+        if (!s || s.role !== 'admin') return;
+        if (!factoryId) return;
+        const cutoff = new Date();
+        cutoff.setMonth(cutoff.getMonth() - keepMonths);
+        const cutoffCe = cutoff.toISOString().slice(0, 7) + '-01';
+        const confirm = typeof Swal !== 'undefined' ? await Swal.fire({
+            title: `Archive ข้อมูลเก่าเกิน ${keepMonths} เดือน (${factoryId})?`,
+            icon: 'warning',
+            html: `
+                <div class="text-left text-xs space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>1. ระบบจะดาวน์โหลดไฟล์ <b>Backup JSON ฉบับเต็ม</b> เก็บไว้ในเครื่องก่อนอัตโนมัติ</div>
+                    <div>2. คำนวณยอดคงเหลือทุกถังก่อนวันที่ <b>${escapeHtml(cutoffCe)}</b> รวมเป็นยอดตั้งต้น (<code>INITIAL_IN</code>)</div>
+                    <div>3. ลบรายการ/chunk ที่เก่ากว่า <b>${escapeHtml(cutoffCe)}</b> ออกจาก Firestore เพื่อลด Storage &amp; Egress</div>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'สำรองไฟล์และ Archive เลย',
+            cancelButtonText: 'ยกเลิก',
+            confirmButtonColor: '#059669'
+        }) : { isConfirmed: true };
+        if (!confirm.isConfirmed) return;
+
+        const payload = (factoryId === getActiveFactoryId())
+            ? readWorkingPayload(factoryId)
+            : await loadFactoryFromCloud(factoryId);
+        if (!payload) return;
+
+        exportUnifiedBackup({ factoryId, explicitPayload: payload, sourceApp: 'AdminArchive' });
+
+        const allTxs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
+        const oldTxs = [];
+        const keptTxs = [];
+        allTxs.forEach(tx => {
+            const mk = extractCeMonthKeyFromTx(tx);
+            if (mk !== 'legacy' && `${mk}-01` < cutoffCe) oldTxs.push(tx);
+            else keptTxs.push(tx);
+        });
+        if (oldTxs.length === 0) {
+            if (typeof Swal !== 'undefined') Swal.fire('ไม่มีข้อมูลเก่ากว่าเกณฑ์', `โรงงาน ${factoryId} ไม่มีรายการก่อน ${cutoffCe}`, 'info');
+            return;
+        }
+
+        const balByTank = {};
+        const degByTank = {};
+        oldTxs.forEach(tx => {
+            const tid = tx.tankId;
+            if (!tid) return;
+            const v = parseFloat(tx.volume ?? tx.vol ?? 0) || 0;
+            const tp = String(tx.type || '').toUpperCase();
+            if (tx.targetDegree) degByTank[tid] = String(tx.targetDegree);
+            if (tp === 'IN' || tp === 'INITIAL_IN' || tp === 'TRANSFER_IN' || tp === 'BLEND_IN') {
+                balByTank[tid] = (balByTank[tid] || 0) + v;
+            } else if (tp === 'OUT' || tp === 'TRANSFER_OUT' || tp === 'BLEND_OUT') {
+                balByTank[tid] = Math.max(0, (balByTank[tid] || 0) - v);
+            }
+        });
+        let baseId = Date.now();
+        const rollupTxs = [];
+        Object.entries(balByTank).forEach(([tid, vol]) => {
+            const rounded = Math.round(vol * 1000) / 1000;
+            if (rounded > 0.001) {
+                rollupTxs.push({
+                    id: baseId++,
+                    date: cutoffCe,
+                    tankId: tid,
+                    type: 'INITIAL_IN',
+                    volume: rounded,
+                    batch: `ARCHIVE-${cutoffCe.slice(0, 7)}`,
+                    targetDegree: degByTank[tid] || undefined,
+                    notes: `ยอดยกมาจาก Archive ข้อมูลก่อน ${cutoffCe} (${oldTxs.length} รายการ)`
+                });
+            }
+        });
+
+        const nextPayload = clonePayloadSnapshot(payload);
+        nextPayload.liquor_transactions = [...rollupTxs, ...keptTxs];
+        if (nextPayload.planning_data?.frontendMeta?.days) {
+            Object.keys(nextPayload.planning_data.frontendMeta.days).forEach(dk => {
+                const mk = extractCeMonthKeyFromTx({ date: dk });
+                if (mk !== 'legacy' && `${mk}-01` < cutoffCe) {
+                    delete nextPayload.planning_data.frontendMeta.days[dk];
+                }
+            });
+        }
+        const ok = await window.StockMSStorage.commitActivePayload(nextPayload, {
+            factoryId,
+            action: 'ADMIN_ARCHIVE_ROLLUP',
+            category: 'data',
+            actionLabel: `Archive ข้อมูลเก่าเกิน ${keepMonths} เดือน`,
+            summaryText: `ลดรายการจาก ${allTxs.length} เหลือ ${nextPayload.liquor_transactions.length} รายการ (รวมยอดยกมา ${rollupTxs.length} ถัง ณ ${cutoffCe})`,
+            forceAudit: true
+        });
+        adminCompareCacheRows = null;
+        if (typeof Swal !== 'undefined') {
+            Swal.fire(ok ? 'Archive สำเร็จ!' : 'Archive ในเครื่องแล้ว (รอซิงค์)', `ตัดรายการเก่า ${oldTxs.length.toLocaleString()} รายการออกและยกยอด ${rollupTxs.length} ถังเรียบร้อย`, ok ? 'success' : 'warning');
+        }
+        await openAdminQuotaModal(true);
+    }
+
+    async function openAdminQuotaModal(forceRefresh = false) {
+        const s = getSession();
+        if (!s || s.role !== 'admin') return;
+        const modal = document.getElementById('adminQuotaModal');
+        const body = document.getElementById('adminQuotaModalBody');
+        if (!modal || !body) return;
+        modal.classList.remove('hidden');
+        bringModalToFront(modal);
+        body.innerHTML = `<div class="py-10 text-center text-xs text-slate-400 font-bold"><i class="fas fa-spinner fa-spin mr-1.5"></i> กำลังประมวลผลโควต้าฐานข้อมูล...</div>`;
+
+        let rows = adminCompareCacheRows;
+        if (forceRefresh || !rows) {
+            try { rows = await loadAllFactoriesComparison(Boolean(forceRefresh)); } catch (e) { rows = []; }
+        }
+        const rep = getQuotaReport(rows || []);
+        const lim = rep.limits;
+        const numFactories = Math.max(1, rep.storageEntries.length || 13);
+        const totalMonthlyPlanReads = 95580;
+        const totalMonthlyPlanWrites = 29880;
+        const cacheTotalReads = rep.daily.reads + rep.daily.cacheSavedReads;
+        const cacheHitRate = cacheTotalReads > 0 ? ((rep.daily.cacheSavedReads / cacheTotalReads) * 100).toFixed(1) : '0.0';
+
+        body.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="p-3.5 rounded-2xl border ${rep.guardActive ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50/80 border-emerald-200'}">
+                    <div class="text-[10px] font-bold uppercase ${rep.guardActive ? 'text-rose-700' : 'text-emerald-700'}">สถานะโควต้าปัจจุบัน (Spark Free Plan)</div>
+                    <div class="text-base font-black mt-0.5 ${rep.guardActive ? 'text-rose-800' : 'text-emerald-900'}">${rep.guardActive ? '⚠️ ใกล้เต็ม (เปิดโหมดประหยัดแล้ว)' : '✅ ปกติ — รองรับครบ 13 โรงงาน'}</div>
+                    <div class="text-[10.5px] text-slate-600 mt-1">รีเซ็ตโควต้ารายวันในอีก: <b>${escapeHtml(rep.resetCountdown)}</b></div>
+                </div>
+                <div class="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/60">
+                    <div class="text-[10px] font-bold uppercase text-indigo-700">ประหยัดจาก IndexedDB Chunk Cache (ADR-001)</div>
+                    <div class="text-base font-black text-indigo-900 mt-0.5 tabular-nums">ประหยัด ${rep.daily.cacheSavedReads.toLocaleString()} Reads (${cacheHitRate}%)</div>
+                    <div class="text-[10.5px] text-slate-600 mt-1">ลด Egress วันนี้: <b>${formatBytesCompact(rep.daily.cacheSavedBytes)}</b> · เดือนนี้: <b>${formatBytesCompact(rep.monthly.cacheSavedBytes)}</b></div>
+                </div>
+                <div class="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/60">
+                    <div class="text-[10px] font-bold uppercase text-amber-800">งบปลอดภัยต่อโรงงาน (ที่เพดาน 70% / 13 โรงงาน)</div>
+                    <div class="text-[11px] font-extrabold text-amber-950 mt-1 space-y-0.5 tabular-nums">
+                        <div>Reads: ≤ 2,692/วัน · Writes: ≤ 1,076/วัน</div>
+                        <div>Egress: ≤ 18.4 MiB/วัน · Storage: ≤ 59.1 MiB/โรงงาน</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-calendar-day text-blue-600 mr-1.5"></i> โควต้ารายวัน (Daily • ${escapeHtml(rep.daily.dayKey)} PT)</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Spark ฟรี/วัน</span>
+                    </div>
+                    ${renderQuotaBarRow('Document Reads (อ่านข้อมูล)', rep.daily.reads.toLocaleString(), lim.dailyReads.toLocaleString(), rep.pcts.dailyReads, 'แผน 13 โรงงานปกติ ~3,186 reads/วัน (6.4%)')}
+                    ${renderQuotaBarRow('Document Writes (เขียน/บันทึก)', rep.daily.writes.toLocaleString(), lim.dailyWrites.toLocaleString(), rep.pcts.dailyWrites, 'แผน 13 โรงงานปกติ ~996 writes/วัน (5.0%)')}
+                    ${renderQuotaBarRow('Document Deletes (ลบ chunk/log)', rep.daily.deletes.toLocaleString(), lim.dailyDeletes.toLocaleString(), rep.pcts.dailyDeletes, 'แผน 13 โรงงานปกติ ~50 deletes/วัน (0.25%)')}
+                    ${renderQuotaBarRow('Network Egress (รับส่งข้อมูลเฉลี่ย/วัน)', formatBytesCompact(rep.daily.egressBytes), formatBytesCompact(lim.dailyEgressBytes), rep.pcts.dailyEgress, 'เกณฑ์เฉลี่ยจาก 10 GiB/เดือน (แผน 13 โรงงาน ~45.1 MiB/วัน)')}
+                </div>
+
+                <div class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-calendar-alt text-indigo-600 mr-1.5"></i> โควต้ารายเดือน &amp; พื้นที่รวม (Monthly • ${escapeHtml(rep.monthly.monthKey)})</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Spark ฟรี/เดือน</span>
+                    </div>
+                    ${renderQuotaBarRow('Monthly Reads (สะสม 30 วัน)', rep.monthly.reads.toLocaleString(), lim.monthlyReads.toLocaleString(), rep.pcts.monthlyReads, `คาดการณ์ 13 โรงงานตามแผน ~${totalMonthlyPlanReads.toLocaleString()} reads/เดือน (6.4%)`)}
+                    ${renderQuotaBarRow('Monthly Writes (สะสม 30 วัน)', rep.monthly.writes.toLocaleString(), lim.monthlyWrites.toLocaleString(), rep.pcts.monthlyWrites, `คาดการณ์ 13 โรงงานตามแผน ~${totalMonthlyPlanWrites.toLocaleString()} writes/เดือน (5.0%)`)}
+                    ${renderQuotaBarRow('Network Egress (เพดานจริงรายเดือน)', formatBytesCompact(rep.monthly.egressBytes), '10.00 GiB', rep.pcts.monthlyEgress, 'ตัวสำคัญสุดเมื่อครบ 13 โรงงาน (แผน ~1.32–2.40 GiB/เดือน)')}
+                    ${renderQuotaBarRow(`Cloud Storage รวม (${numFactories} โรงงาน + ระบบ)`, formatBytesCompact(rep.totalStorageBytes), '1.00 GiB', rep.pcts.storage, 'แนะนำ Archive ข้อมูลเก่าเกิน 18 เดือนออกเป็น Backup JSON รายปี')}
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-industry text-teal-600 mr-1.5"></i> การใช้พื้นที่รายโรงงาน &amp; เครื่องมือ Archive (ADR-002)</span>
+                    <span class="text-[10px] text-slate-500">Reads/Writes/Egress ด้านบนวัดจริงจากเซสชันเครื่องนี้ · Storage ประเมินรวมทุกโรงงานในฐานข้อมูล</span>
+                </div>
+                <div class="overflow-x-auto max-h-64">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-100/80 text-[10px] font-bold uppercase text-slate-600 sticky top-0">
+                            <tr>
+                                <th class="px-3 py-2">โรงงาน</th>
+                                <th class="px-3 py-2 text-right">รายการ (Tx)</th>
+                                <th class="px-3 py-2 text-center">รูปแบบ Chunk</th>
+                                <th class="px-3 py-2 text-right">จำนวน Chunk</th>
+                                <th class="px-3 py-2 text-right">พื้นที่โดยประมาณ</th>
+                                <th class="px-3 py-2 text-right">% ของ 1 GiB</th>
+                                <th class="px-3 py-2 text-center">Archive ข้อมูลเก่า</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${rep.storageEntries.length === 0 ? `
+                                <tr><td colspan="7" class="px-4 py-5 text-center text-slate-400">กดปุ่ม “อัปเดต” เพื่อดึงสรุปพื้นที่รายโรงงานจากฐานข้อมูล</td></tr>
+                            ` : rep.storageEntries.map(f => {
+                                const fPct = ((f.estBytes / lim.storageBytes) * 100).toFixed(2);
+                                const isMonthly = f.chunkSchema === 'monthly-v1';
+                                return `
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(f.factoryName || f.factoryId)} <span class="text-[10px] font-normal text-slate-400">(${escapeHtml(f.factoryId)})</span></td>
+                                        <td class="px-3 py-2 text-right tabular-nums font-bold">${(f.txCount || 0).toLocaleString()}</td>
+                                        <td class="px-3 py-2 text-center">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isMonthly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${isMonthly ? 'monthly-v1' : 'legacy (แปลงตอนบันทึก)'}</span>
+                                        </td>
+                                        <td class="px-3 py-2 text-right tabular-nums">${(f.liveChunkCount || 0).toLocaleString()}</td>
+                                        <td class="px-3 py-2 text-right tabular-nums font-bold text-indigo-700">${formatBytesCompact(f.estBytes)}</td>
+                                        <td class="px-3 py-2 text-right tabular-nums text-slate-600">${fPct}%</td>
+                                        <td class="px-3 py-2 text-center">
+                                            <button type="button" onclick="window.StockMSUI.archiveFactoryOldMonths('${escapeHtml(f.factoryId)}', 18)" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold whitespace-nowrap" title="สำรองไฟล์และตัดข้อมูลเก่าเกิน 18 เดือน">Archive &gt;18ด.</button>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
+    async function renderAdminLogsModal(forceCloudSync = false, loadMore = false) {
         const s = getSession();
         if (!s || s.role !== 'admin') return;
         const tbody = document.getElementById('adminLogsTableBody');
@@ -9666,14 +10382,31 @@
         const userSel = document.getElementById('adminLogFilterUser');
         if (!tbody) return;
 
-        if (forceCloudSync && fbDb && fbAuth?.currentUser) {
+        // ADR-004: On-Demand paginated fetch (50 docs/page instead of permanent onSnapshot 120!)
+        if ((forceCloudSync || loadMore) && fbDb && fbAuth?.currentUser) {
             try {
-                const snap = await fbDb.collection('auditLogs').orderBy('timestamp', 'desc').limit(120).get();
+                let qRef = fbDb.collection('auditLogs').orderBy('timestamp', 'desc').limit(50);
+                if (loadMore && adminLogsLastCursorDoc) {
+                    qRef = qRef.startAfter(adminLogsLastCursorDoc);
+                } else {
+                    adminLogsLastCursorDoc = null;
+                }
+                const snap = await withCloudTimeout(qRef.get(), 10000, 'timeout');
                 const map = new Map(readLocalAuditLogs().map(l => [l.id, l]));
-                snap.forEach(doc => map.set(doc.id, { id: doc.id, ...(doc.data() || {}) }));
+                let totalBytes = 0;
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    try { totalBytes += JSON.stringify(d).length; } catch (e) { }
+                    map.set(doc.id, { id: doc.id, ...d });
+                });
+                if (snap.docs.length > 0) adminLogsLastCursorDoc = snap.docs[snap.docs.length - 1];
+                adminLogsHasMore = snap.docs.length >= 50;
+                trackQuotaOp({ reads: Math.max(1, snap.size), egressBytes: totalBytes });
                 saveLocalAuditLogs(Array.from(map.values()));
             } catch (e) { }
         }
+        const moreBtn = document.getElementById('btnAdminLogsLoadMore');
+        if (moreBtn) moreBtn.classList.toggle('hidden', !adminLogsHasMore || !fbDb);
 
         const logs = readLocalAuditLogs();
         const prevUserFilter = userSel ? userSel.value : 'ALL';
@@ -10280,8 +11013,9 @@
                 }
             });
         };
-        showAdminElems(['stockmsHeaderAdminGroup', 'navAdminFactoryWrap', 'navBtnAdminCompare', 'navBtnAdminLogs', 'navBtnAdminUsers', 'kmAdminSwitchBar'], true);
-        showAdminElems(['kmBtnAdminUsers', 'kmBtnAdminCompare', 'kmBtnAdminLogs'], false);
+        showAdminElems(['stockmsHeaderAdminGroup', 'navAdminFactoryWrap', 'navBtnAdminCompare', 'navBtnAdminQuota', 'navBtnAdminLogs', 'navBtnAdminUsers', 'navBtnImportJson', 'kmAdminSwitchBar'], true);
+        showAdminElems(['kmBtnAdminUsers', 'kmBtnAdminCompare', 'kmBtnAdminQuota', 'kmBtnAdminLogs', 'kmBtnImportJson', 'btnFirstTimeImport'], false);
+        updateQuotaPillUI();
         updateAdminLogsBadgeUI();
         renderOnlinePresenceUI();
         refreshQcPendingReminders();
@@ -10370,7 +11104,7 @@
                 { label: 'รายงานประจำวัน', icon: 'fa-file-alt', bg: '#ffe4e6', color: '#be123c', fn: "if(typeof openDailyReport==='function') openDailyReport();" },
                 { label: 'ตั้งค่าระบบ/ถัง', icon: 'fa-cogs', bg: '#ffedd5', color: '#c2410c', fn: "if(typeof openMasterSettingsModal==='function') openMasterSettingsModal();" },
                 { label: 'Audit Trail', icon: 'fa-search-location', bg: '#ede9fe', color: '#6d28d9', fn: "if(typeof openAuditReport==='function') openAuditReport();" },
-                { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'สำรอง/นำเข้า', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-database', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
+                { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'สำรองข้อมูล', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-database', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
             ];
             grid.innerHTML = items.map(it => `
                 <button type="button" class="kosmate-quick-item" onclick="${it.fn}">
@@ -10803,6 +11537,14 @@
         navigateSeamlessly,
         handleSeamlessHostNav,
         openAdminCompareModal,
+        openAdminQuotaModal,
+        archiveFactoryOldMonths,
+        resetAdminQuotaCounters: function () {
+            if (getSession()?.role !== 'admin') return;
+            resetQuotaCounters();
+            openAdminQuotaModal(false);
+        },
+        loadMoreAdminLogs: () => renderAdminLogsModal(false, true),
         setAdminTopRankMode,
         setAdminInsightCategory,
         openAdminLogsModal,
@@ -10880,6 +11622,10 @@
             URL.revokeObjectURL(url);
         },
         triggerImportAction: function () {
+            if (getSession()?.role !== 'admin') {
+                if (typeof Swal !== 'undefined') Swal.fire('จำกัดสิทธิ์เฉพาะ Admin', 'ฟังก์ชันนำเข้าข้อมูล (Import) เปิดใช้งานได้เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น', 'warning');
+                return;
+            }
             const imp = document.getElementById('importFile');
             if (imp) { imp.click(); return; }
             let globalImp = document.getElementById('stockmsGlobalImportInput');

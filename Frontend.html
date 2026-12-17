@@ -1646,22 +1646,28 @@
           </button>
         </nav>
 
-        <!-- Backup/Import Data (All Users) + Admin User Management + Current User Card -->
+        <!-- Backup Data (All Users) + Import/Quota/User Management (Admin Only) + Current User Card -->
         <div class="pt-3 border-t border-[#1B3B2B]/15 space-y-2">
-          <div class="grid grid-cols-2 gap-1.5">
+          <div id="fe-backup-grid" class="grid grid-cols-1 gap-1.5">
             <button type="button" onclick="exportSystemBackupJson()"
               class="btn-pill bg-[#E4EFE8] hover:bg-[#C5DDD0] text-[#1B3B2B] border border-[#1B3B2B]/20 py-2 px-2 text-[11px]"
               title="สำรองข้อมูลทั้งหมดของระบบ (.json)">
               <i data-lucide="hard-drive-download" class="w-3.5 h-3.5 text-[#1B3B2B]"></i>
               <span>Backup ข้อมูล</span>
             </button>
-            <button type="button" onclick="triggerSystemImportJson()"
-              class="btn-pill bg-[#FFF0F8] hover:bg-[#FFE3F2] text-[#B8166F] border border-[#FF3EA5]/35 py-2 px-2 text-[11px]"
-              title="นำเข้าไฟล์ Backup (.json)">
+            <button id="fe-btn-import-json" type="button" onclick="triggerSystemImportJson()"
+              class="hidden btn-pill bg-[#FFF0F8] hover:bg-[#FFE3F2] text-[#B8166F] border border-[#FF3EA5]/35 py-2 px-2 text-[11px]"
+              title="นำเข้าไฟล์ Backup (.json • เฉพาะ Admin)">
               <i data-lucide="hard-drive-upload" class="w-3.5 h-3.5 text-[#E0248B]"></i>
               <span>Import ข้อมูล</span>
             </button>
           </div>
+          <button id="fe-admin-quota-btn" type="button" onclick="window.StockMSUI && window.StockMSUI.openAdminQuotaModal && window.StockMSUI.openAdminQuotaModal(false)"
+            class="hidden w-full btn-pill bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 py-1.5 px-3 text-[11px]">
+            <span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>โควต้าฐานข้อมูล (Spark ฟรี)</span>
+            <span class="stockms-quota-pct-lbl ml-auto font-black tabular-nums text-[10px]">0%</span>
+          </button>
           <button id="admin-users-btn" type="button" onclick="openUserManagementModal()"
             class="hidden w-full btn-pill bg-[#1B3B2B] hover:bg-[#10261B] text-[#FFFDF7] py-2 px-3 text-xs">
             <i data-lucide="users" class="w-3.5 h-3.5 text-[#FF3EA5]"></i>
@@ -1727,6 +1733,13 @@
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-2">
+              <button id="fe-draft-sync-badge" type="button" onclick="saveDailyFormExplicit()"
+                class="hidden btn-pill bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 px-2.5 py-1.5 text-[11px] font-bold shadow-sm whitespace-nowrap"
+                title="มีร่างในเครื่องที่ยังไม่ได้ส่งขึ้น Cloud DB (คลิกเพื่อบันทึกขึ้นฐานข้อมูลทันที)">
+                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span>ร่างในเครื่อง · กดส่ง Cloud</span>
+              </button>
+
               <button type="button" onclick="toggleMobilePreview()" id="mobile-preview-btn"
                 class="hidden md:inline-flex btn-pill bg-[#FFFDF7] hover:bg-[#EFE6D1] text-[#1B3B2B] border border-[#1B3B2B]/20 px-3 py-2 text-xs"
                 title="สลับมุมมองมือถือ">
@@ -2753,6 +2766,18 @@
     };
     let _feAutoSaveIntervalId = null;
 
+    function updateFrontendDraftBadgeUI() {
+      const el = document.getElementById('fe-draft-sync-badge');
+      if (!el) return;
+      if (_feDirtyState.dirty) {
+        el.classList.remove('hidden');
+        el.classList.add('inline-flex');
+      } else {
+        el.classList.add('hidden');
+        el.classList.remove('inline-flex');
+      }
+    }
+
     function markFrontendDirty(dateKey, opts = {}) {
       _feDirtyState.dirty = true;
       _feDirtyState.lastChangeAt = Date.now();
@@ -2762,15 +2787,15 @@
         _feDirtyState.dirtyDateKey = dateKey || appState.activeDate;
       }
       _feDirtyState.lastActivityOpts = opts || {};
+      updateFrontendDraftBadgeUI();
     }
 
     function ensureFrontendAutoSaveLoop() {
       if (_feAutoSaveIntervalId) return;
+      // ADR-003: Local-First Draft every 1 minute (0 Cloud writes!) — Cloud DB writes ONLY on Explicit Save, Delete, Modal Save, or tab close/hide!
       _feAutoSaveIntervalId = setInterval(() => {
         if (_feIsHydrating || !window.StockMSAuth?.getSession?.()) return;
-        const activePayload = window.StockMSStorage?.readActivePayload?.();
-        const needsOfflineRetry = Boolean(activePayload && activePayload._dirtyOffline);
-        if (!_feDirtyState.dirty && !_feSyncCommitTimer && !needsOfflineRetry) return;
+        if (!_feDirtyState.dirty && !_feSyncCommitTimer) return;
         if (_feSyncCommitTimer) {
           clearTimeout(_feSyncCommitTimer);
           _feSyncCommitTimer = null;
@@ -2778,15 +2803,8 @@
         if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
           flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey, {
             ..._feDirtyState.lastActivityOpts,
-            actionLabel: _feDirtyState.lastActivityOpts?.actionLabel || `บันทึกอัตโนมัติทุก 1 นาที (${appState.days[_feDirtyState.dirtyDateKey]?.displayDate || _feDirtyState.dirtyDateKey})`
+            localOnly: true
           }).catch(() => { });
-        } else if (_feDirtyState.metaDirty) {
-          flushFrontendMetaOnlyNow({
-            ..._feDirtyState.lastActivityOpts,
-            actionLabel: _feDirtyState.lastActivityOpts?.actionLabel || 'บันทึกอัตโนมัติทุก 1 นาที (ข้อมูลหน้างาน)'
-          }).catch(() => { });
-        } else if (needsOfflineRetry && typeof window.StockMSStorage?.syncNow === 'function') {
-          window.StockMSStorage.syncNow().catch(() => { });
         }
       }, 60000);
     }
@@ -2834,6 +2852,7 @@
         _feDirtyState.metaDirty = false;
         _feDirtyState.dirtyDateKey = null;
         _feDirtyState.lastSavedAt = Date.now();
+        updateFrontendDraftBadgeUI();
       }
       return ok;
     }
@@ -2853,6 +2872,13 @@
       }
     };
     window.addEventListener('pagehide', flushFrontendOnLeave);
+    window.addEventListener('beforeunload', (e) => {
+      if (_feDirtyState.dirty && window.StockMSAuth?.getSession?.()) {
+        flushFrontendOnLeave();
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushFrontendOnLeave();
     });
@@ -2874,6 +2900,7 @@
         _feDirtyState.metaDirty = false;
         if (!_feDirtyState.dirtyDateKey) _feDirtyState.dirty = false;
         _feDirtyState.lastSavedAt = Date.now();
+        updateFrontendDraftBadgeUI();
       }
       return ok;
     }
@@ -4370,9 +4397,19 @@
         : `บัญชีโรงงาน (${window.StockMSAuth?.getActiveFactoryId?.() || u.username})`;
       document.getElementById('user-avatar-letter').textContent = (u.username || 'U')[0].toUpperCase();
 
+      const isAdminRole = u.role === 'admin';
       const adminBtn = document.getElementById('admin-users-btn');
-      if (u.role === 'admin') adminBtn.classList.remove('hidden');
-      else adminBtn.classList.add('hidden');
+      const importBtn = document.getElementById('fe-btn-import-json');
+      const quotaBtn = document.getElementById('fe-admin-quota-btn');
+      const backupGrid = document.getElementById('fe-backup-grid');
+      if (adminBtn) adminBtn.classList.toggle('hidden', !isAdminRole);
+      if (importBtn) importBtn.classList.toggle('hidden', !isAdminRole);
+      if (quotaBtn) quotaBtn.classList.toggle('hidden', !isAdminRole);
+      if (backupGrid) {
+        backupGrid.classList.toggle('grid-cols-2', isAdminRole);
+        backupGrid.classList.toggle('grid-cols-1', !isAdminRole);
+      }
+      updateFrontendDraftBadgeUI();
 
       refreshFrontendFactoryControls();
       populateDateSelectors();
@@ -4955,6 +4992,7 @@
               }
               _feDirtyState.dirty = false;
               _feDirtyState.lastSavedAt = Date.now();
+              updateFrontendDraftBadgeUI();
               populateDateSelectors();
               renderCurrentView();
             } catch (delErr) {
@@ -5348,9 +5386,14 @@
             <button onclick="Swal.close(); exportSystemBackupJson();" class="btn-pill bg-[#E4EFE8] text-[#1B3B2B] py-3 px-4 justify-start border border-[#1B3B2B]/20">
               <i data-lucide="hard-drive-download" class="w-4 h-4 text-[#1B3B2B]"></i> Backup ข้อมูลระบบทั้งหมด (.json)
             </button>
-            <button onclick="Swal.close(); triggerSystemImportJson();" class="btn-pill bg-[#FFF0F8] text-[#B8166F] py-3 px-4 justify-start border border-[#FF3EA5]/35">
-              <i data-lucide="hard-drive-upload" class="w-4 h-4 text-[#E0248B]"></i> Import กู้คืนข้อมูลจาก Backup (.json)
-            </button>
+            ${appState.currentUser?.role === 'admin' ? `
+              <button onclick="Swal.close(); triggerSystemImportJson();" class="btn-pill bg-[#FFF0F8] text-[#B8166F] py-3 px-4 justify-start border border-[#FF3EA5]/35">
+                <i data-lucide="hard-drive-upload" class="w-4 h-4 text-[#E0248B]"></i> Import กู้คืนข้อมูลจาก Backup (.json · Admin)
+              </button>
+              <button onclick="Swal.close(); window.StockMSUI && window.StockMSUI.openAdminQuotaModal && window.StockMSUI.openAdminQuotaModal(false);" class="btn-pill bg-emerald-50 text-emerald-900 border border-emerald-300 py-3 px-4 justify-start">
+                <i data-lucide="gauge" class="w-4 h-4 text-emerald-700"></i> โควต้าฐานข้อมูล Firebase (Spark ฟรี · Admin)
+              </button>
+            ` : ''}
             <button onclick="Swal.close(); exportToExcel();" class="btn-pill bg-[#1B3B2B] text-[#FFFDF7] py-3 px-4 justify-start">
               <i data-lucide="file-spreadsheet" class="w-4 h-4 text-[#FF3EA5]"></i> Export ไฟล์ Excel (.xlsx ตกแต่งตาราง)
             </button>
@@ -5570,6 +5613,10 @@
     }
 
     function triggerSystemImportJson() {
+      if (appState.currentUser?.role !== 'admin' && window.StockMSAuth?.getSession?.()?.role !== 'admin') {
+        showToast('จำกัดสิทธิ์เฉพาะ Admin', 'ฟังก์ชันนำเข้าข้อมูล (Import) เปิดใช้งานได้เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น', 'warning');
+        return;
+      }
       const inp = document.getElementById('system-import-file');
       if (!inp) return;
       inp.value = '';
@@ -5577,6 +5624,11 @@
     }
 
     function handleSystemImportFile(event) {
+      if (appState.currentUser?.role !== 'admin' && window.StockMSAuth?.getSession?.()?.role !== 'admin') {
+        if (event?.target) event.target.value = '';
+        showToast('จำกัดสิทธิ์เฉพาะ Admin', 'ฟังก์ชันนำเข้าข้อมูล (Import) เปิดใช้งานได้เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น', 'warning');
+        return;
+      }
       const file = event?.target?.files?.[0];
       if (!file) return;
       const reader = new FileReader();

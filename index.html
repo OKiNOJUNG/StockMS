@@ -414,7 +414,7 @@
 
                     <!-- Group 4: Backup JSON -->
                     <div class="stockms-nav-group">
-                        <button onclick="document.getElementById('importFile').click()" title="นำเข้าข้อมูล (Import JSON)" class="btn-glass px-2 py-1 bg-white/85 hover:bg-white text-slate-700 rounded-lg text-[11px] font-semibold border border-slate-200/80 shadow-sm flex items-center gap-1">
+                        <button type="button" id="navBtnImportJson" onclick="document.getElementById('importFile').click()" title="นำเข้าข้อมูล (Import JSON • เฉพาะ Admin)" class="hidden btn-glass px-2 py-1 bg-white/85 hover:bg-white text-slate-700 rounded-lg text-[11px] font-semibold border border-slate-200/80 shadow-sm items-center gap-1">
                             <i class="fas fa-file-import text-indigo-600"></i>
                             <span class="hidden 2xl:inline">Import</span>
                         </button>
@@ -2823,7 +2823,13 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
 
         function importData(input) {
-            if (window.StockMSAuth && !window.StockMSAuth.getSession()) { input.value = ''; return; }
+            const curSession = window.StockMSAuth?.getSession?.();
+            if (window.StockMSAuth && !curSession) { input.value = ''; return; }
+            if (curSession && curSession.role !== 'admin') {
+                input.value = '';
+                if (typeof Swal !== 'undefined') Swal.fire('จำกัดสิทธิ์เฉพาะ Admin', 'ฟังก์ชันนำเข้าข้อมูล (Import) เปิดใช้งานได้เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น', 'warning');
+                return;
+            }
             const file = input.files[0];
             if (!file) return;
             const reader = new FileReader();
