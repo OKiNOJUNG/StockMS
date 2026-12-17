@@ -744,7 +744,7 @@
         const blending = {
             batchCount: estBatches,
             startBatchNo: safePrevFe?.blending?.startBatchNo || 1,
-            startBatchNoManual: false,
+            startBatchNoManual: Boolean(safePrevFe?.blending?.startBatchNoManual),
             lastTankGaugeTe: 1000,
             lastTankGaugeTeManual: false,
             calcMode: 'formula',
@@ -916,6 +916,29 @@
             dayOpeningByDate[todayBe] = { ...runningBal };
             sortedBeDates.push(todayBe);
         }
+
+        // Monthly auto-reset (starts at 1 on the 1st of every month) & sequential carry-over through month end
+        let prevBatchMonthKey = '';
+        let nextMonthlyBatchNo = 1;
+        sortedBeDates.forEach(beD => {
+            const mKey = String(beD || '').slice(0, 7);
+            const isDayOne = String(beD || '').slice(8, 10) === '01';
+            if (mKey !== prevBatchMonthKey || isDayOne) {
+                prevBatchMonthKey = mKey;
+                nextMonthlyBatchNo = 1;
+            }
+            const dObj = days[beD];
+            if (!dObj || !dObj.blending) return;
+            const isManual = dObj.blending.startBatchNoManual === true;
+            if (!isManual) {
+                dObj.blending.startBatchNo = nextMonthlyBatchNo;
+                dObj.blending.startBatchNoManual = false;
+            }
+            const effStart = isManual
+                ? (parseInt(dObj.blending.startBatchNo, 10) || nextMonthlyBatchNo)
+                : nextMonthlyBatchNo;
+            nextMonthlyBatchNo = effStart + Math.max(0, parseInt(dObj.blending.batchCount, 10) || 0);
+        });
 
         // Opening balances at start of timeline (all 0 when timeline begins with INITIAL_IN / historical IN)
         const openingBalances = {};

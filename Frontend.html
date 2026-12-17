@@ -1167,32 +1167,42 @@
       padding: 10px 22px !important;
     }
 
-    /* Compact Factory Form 2 Table (Screen & Print: Fits A4 width with zero right overflow) */
+    /* Autofit Factory Form 2 Table (Cols 1-10 fit longest text with zero clipping; Remarks column expands to fill remaining width) */
     .factory-form2-table {
       width: 100%;
-      table-layout: fixed;
+      table-layout: auto;
       border-collapse: collapse;
-      font-size: 0.72rem;
-      line-height: 1.25;
+      font-size: 0.78rem;
+      line-height: 1.3;
     }
 
     .factory-form2-table th,
     .factory-form2-table td {
       border: 1px solid #334155;
-      padding: 2.5px 4px;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      padding: 3px 6px;
+      overflow: visible;
+      text-overflow: clip;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    .factory-form2-table th:not(.factory-form2-remark-col):not([colspan]),
+    .factory-form2-table td:not(.factory-form2-remark-cell):not([colspan]) {
+      width: 1%;
       white-space: nowrap;
     }
 
+    .factory-form2-table th.factory-form2-remark-col,
     .factory-form2-table td:last-child,
     .factory-form2-table td.factory-form2-remark-cell {
+      width: auto;
+      min-width: 180px;
       white-space: normal !important;
       overflow: visible !important;
       text-overflow: clip !important;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
       word-break: break-word;
-      line-height: 1.25 !important;
+      line-height: 1.28 !important;
       vertical-align: middle !important;
     }
 
@@ -1205,11 +1215,12 @@
     }
 
     .factory-form2-table thead tr.meta-head-row th {
+      width: auto !important;
       border: none !important;
       background: transparent !important;
       font-weight: 600;
       color: #0F172A;
-      padding: 0 3px 3px 3px !important;
+      padding: 0 4px 4px 4px !important;
     }
 
     /* Prevent Login Flash on Refresh when Session Exists */
@@ -1244,10 +1255,10 @@
       color: #FFFFFF !important;
     }
 
-    /* Crisp A4 PDF Print Media Rules (Zero clipping, narrowest borders, exact A4 1-page fit) */
+    /* Crisp A3 Portrait PDF Print Media Rules (Zero font shrink, minimal top margin, autofit cols 1-10, wide remarks, single-page A3 fit) */
     @page {
-      size: A4 portrait;
-      margin: 1.5mm 2.5mm;
+      size: A3 portrait;
+      margin: 1.5mm 4.5mm 2mm 4.5mm;
     }
 
     @media print {
@@ -1256,9 +1267,12 @@
       body {
         background: #FFFFFF !important;
         color: #000000 !important;
-        font-size: 7.5pt !important;
+        font-size: 9pt !important;
         margin: 0 !important;
         padding: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
@@ -1274,14 +1288,29 @@
 
       #app-shell,
       #app-main-wrapper,
+      #app-main-wrapper > div,
       #main-content-area {
         display: block !important;
         width: 100% !important;
         max-width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
         padding: 0 !important;
         margin: 0 !important;
         border: none !important;
         box-shadow: none !important;
+      }
+
+      /* Eliminate Tailwind space-y-* phantom top margins on hidden siblings in print */
+      #main-content-area > section,
+      #view-report,
+      #view-report > *,
+      #report-tab-container,
+      .factory-form2-sheet > *,
+      .factory-form2-header > * {
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
       }
 
       .liquid-glass,
@@ -1292,7 +1321,7 @@
         border: 0.5px solid #94A3B8 !important;
         backdrop-filter: none !important;
         background: #FFFFFF !important;
-        padding: 2px !important;
+        padding: 4px !important;
       }
 
       .factory-form2-sheet {
@@ -1302,86 +1331,129 @@
         border-radius: 0 !important;
         background: #FFFFFF !important;
         box-shadow: none !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
+        width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: flex-start !important;
+        gap: 0.6mm !important;
       }
 
       .factory-form2-header {
-        font-size: 7.8pt !important;
-        line-height: 1.08 !important;
-        margin-bottom: 1px !important;
+        flex: 0 0 auto !important;
+        font-size: 9.5pt !important;
+        line-height: 1.12 !important;
+        margin: 0 !important;
+        padding: 0 !important;
       }
 
-      .factory-form2-header>div {
-        font-size: 7.8pt !important;
+      .factory-form2-header > div {
+        font-size: 9.5pt !important;
+        line-height: 1.12 !important;
+      }
+
+      .factory-form2-header > div:first-child {
+        font-size: 11.5pt !important;
+        line-height: 1.15 !important;
       }
 
       .ledger-table {
-        font-size: 7pt !important;
+        font-size: 8.5pt !important;
         width: 100% !important;
       }
 
       .ledger-table th,
       .ledger-table td {
-        padding: 1.5px 3px !important;
-        border: 0.5px solid #334155 !important;
+        padding: 2.5px 5px !important;
+        border: 0.6px solid #334155 !important;
+      }
+
+      .factory-form2-table-wrap {
+        flex: 0 0 auto !important;
+        display: block !important;
+        width: 100% !important;
+        overflow: visible !important;
       }
 
       .factory-form2-table {
-        font-size: 5.3pt !important;
-        line-height: 1.0 !important;
+        font-size: 8.5pt !important;
+        line-height: 1.12 !important;
         width: 100% !important;
-        table-layout: fixed !important;
+        table-layout: auto !important;
+        border-collapse: collapse !important;
+      }
+
+      .factory-form2-table thead {
+        display: table-header-group !important;
+      }
+
+      .factory-form2-table tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
       }
 
       .factory-form2-table th,
       .factory-form2-table td {
-        padding: 0.35px 1.5px !important;
-        border: 0.5px solid #1E293B !important;
-        white-space: nowrap !important;
-      }
-
-      .factory-form2-table td:last-child,
-      .factory-form2-table td.factory-form2-remark-cell {
-        white-space: normal !important;
+        padding: 1px 4px !important;
+        border: 0.65px solid #1E293B !important;
         overflow: visible !important;
         text-overflow: clip !important;
-        overflow-wrap: anywhere !important;
-        word-break: break-word !important;
-        line-height: 1.02 !important;
+        white-space: nowrap !important;
         vertical-align: middle !important;
       }
 
-      .factory-form2-table td.factory-form2-remark-cell.remark-compact-md {
-        font-size: 4.5pt !important;
-        line-height: 0.98 !important;
+      .factory-form2-table tbody td {
+        padding-top: var(--osp-row-pad-y, 1px) !important;
+        padding-bottom: var(--osp-row-pad-y, 1px) !important;
       }
 
-      .factory-form2-table td.factory-form2-remark-cell.remark-compact-lg {
-        font-size: 3.9pt !important;
-        line-height: 0.95 !important;
+      .factory-form2-table th:not(.factory-form2-remark-col):not([colspan]),
+      .factory-form2-table td:not(.factory-form2-remark-cell):not([colspan]) {
+        width: 1% !important;
+        white-space: nowrap !important;
+      }
+
+      .factory-form2-table th.factory-form2-remark-col,
+      .factory-form2-table td:last-child,
+      .factory-form2-table td.factory-form2-remark-cell {
+        width: auto !important;
+        min-width: 55mm !important;
+        font-size: 8.5pt !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        overflow-wrap: break-word !important;
+        word-break: break-word !important;
+        line-height: 1.12 !important;
+        vertical-align: middle !important;
       }
 
       .factory-form2-table thead th {
-        font-size: 5.4pt !important;
-        padding: 0.8px 1.5px !important;
+        font-size: 8.5pt !important;
+        padding: 1.8px 4px !important;
         text-align: center !important;
         vertical-align: middle !important;
       }
 
       .factory-form2-table thead tr.meta-head-row th {
+        width: auto !important;
         border: none !important;
         background: transparent !important;
-        font-size: 6.2pt !important;
-        padding: 0 1.5px 1px 1.5px !important;
+        font-size: 8.5pt !important;
+        padding: 0 2px 1px 2px !important;
       }
 
       .factory-form2-footer {
-        font-size: 6.4pt !important;
-        padding: 1.5px 1px 0 1px !important;
-        margin-top: 1px !important;
+        flex: 0 0 auto !important;
+        font-size: 9pt !important;
+        line-height: 1.15 !important;
+        padding: 1mm 1mm 0 1mm !important;
+        margin-top: 0.5mm !important;
         display: flex !important;
         justify-content: space-between !important;
+        page-break-before: avoid !important;
+        break-before: avoid !important;
       }
 
       .overflow-x-auto {
@@ -1753,11 +1825,11 @@
                 <span>Export .xlsx</span>
               </button>
 
-              <button type="button" onclick="exportCleanPdfA4()"
+              <button type="button" onclick="exportCleanPdfA3()"
                 class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs shadow-sm shadow-[#FF3EA5]/25"
-                title="พิมพ์หรือบันทึกเป็น PDF ขนาด A4">
+                title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3 เต็มหน้าไม่ย่อฟอนต์">
                 <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-                <span>PDF A4</span>
+                <span>PDF A3</span>
               </button>
 
               <button type="button" onclick="toggleFullscreen()" id="fullscreen-btn"
@@ -2515,8 +2587,8 @@
           d.blending.rate2BatchIndices = [];
         }
       }
-      if (d.blending.startBatchNoManual === undefined && parseInt(d.blending.startBatchNo, 10) > 0) {
-        d.blending.startBatchNoManual = true;
+      if (d.blending.startBatchNoManual === undefined) {
+        d.blending.startBatchNoManual = parseInt(d.blending.startBatchNo, 10) > 1;
       }
 
       if (!d.distillation || typeof d.distillation !== 'object') {
@@ -2718,6 +2790,7 @@
         appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...(hydrated.pctLiquorConfig || {}) };
         appState.days = hydrated.days;
         Object.entries(appState.days).forEach(([k, d]) => normalizeDayRecord(k, d));
+        recomputeAutoStartBatchNos();
         appState.activeDate = hydrated.activeDate;
         appState.setupCompleted = hydrated.setupCompleted;
         if (appState.traceFilter) appState.traceFilter.date = appState.activeDate;
@@ -3815,14 +3888,21 @@
         ? { ...appState._dayOpeningByDate[dateKey] }
         : { ...appState.openingBalances };
       let result = null;
-      let prevNextBatch = 1;
+      let prevMonthKey = String(sortedDates[startIdx] || '').slice(0, 7);
+      let prevNextBatch = getSuggestedStartBatchNo(sortedDates[startIdx]);
       const priorAvg40Samples = [];
       const prepIds = getPrepTankIds();
 
       for (let dIdx = startIdx; dIdx <= targetIdx; dIdx++) {
         const dKey = sortedDates[dIdx];
+        const curMonthKey = String(dKey || '').slice(0, 7);
+        const curDayNum = parseInt(String(dKey || '').slice(8, 10), 10) || 0;
+        if (curMonthKey !== prevMonthKey || curDayNum === 1) {
+          prevMonthKey = curMonthKey;
+          prevNextBatch = 1;
+        }
         const day = appState.days[dKey];
-        if (day.blending && dIdx > 0 && day.blending.startBatchNoManual !== true && !(parseInt(day.blending.startBatchNo, 10) > 1 && day.blending.startBatchNoManual === undefined)) {
+        if (day.blending && day.blending.startBatchNoManual !== true) {
           day.blending.startBatchNo = prevNextBatch;
         }
         const learnedAvg40 = priorAvg40Samples.length > 0
@@ -3835,8 +3915,10 @@
             : (Number(day.blending?.manualAvg70) > 0 ? Math.round(Number(day.blending.manualAvg70) * 70 / 40) : 0);
           if (sampleVol40 > 0) priorAvg40Samples.push(sampleVol40);
         }
-        const effStart = parseInt(day.blending?.startBatchNo, 10) || (dIdx === 0 ? 1 : prevNextBatch);
-        prevNextBatch = effStart + (parseInt(day.blending?.batchCount, 10) || 0);
+        const effStart = (day.blending?.startBatchNoManual === true)
+          ? (parseInt(day.blending?.startBatchNo, 10) || prevNextBatch)
+          : prevNextBatch;
+        prevNextBatch = effStart + Math.max(0, parseInt(day.blending?.batchCount, 10) || 0);
 
         const tankRows = {};
         MASTER_TANKS.forEach((t) => {
@@ -4583,18 +4665,57 @@
     }
 
     function getSuggestedStartBatchNo(dateKey) {
+      const targetKey = String(dateKey || '');
+      const targetMonth = targetKey.slice(0, 7);
+      const targetDayNum = parseInt(targetKey.slice(8, 10), 10) || 0;
+      if (targetDayNum === 1) return 1;
       const sorted = getSortedDates();
       let nextBatch = 1;
       for (let i = 0; i < sorted.length; i++) {
         const k = sorted[i];
-        if (k >= dateKey) break;
+        if (k >= targetKey) break;
+        if (String(k || '').slice(0, 7) !== targetMonth) continue;
         const d = appState.days[k];
-        const effStart = d?.blending?.startBatchNoManual
+        const isManual = d?.blending?.startBatchNoManual === true;
+        const effStart = isManual
           ? (parseInt(d.blending.startBatchNo, 10) || nextBatch)
-          : (i === 0 ? (parseInt(d?.blending?.startBatchNo, 10) || 1) : nextBatch);
-        nextBatch = effStart + (parseInt(d?.blending?.batchCount, 10) || 0);
+          : nextBatch;
+        nextBatch = effStart + Math.max(0, parseInt(d?.blending?.batchCount, 10) || 0);
       }
       return nextBatch;
+    }
+
+    function recomputeAutoStartBatchNos() {
+      const sorted = getSortedDates();
+      let prevMonthKey = '';
+      let nextBatch = 1;
+      for (let i = 0; i < sorted.length; i++) {
+        const k = sorted[i];
+        const mKey = String(k || '').slice(0, 7);
+        const isDayOne = String(k || '').slice(8, 10) === '01';
+        if (mKey !== prevMonthKey || isDayOne) {
+          prevMonthKey = mKey;
+          nextBatch = 1;
+        }
+        const d = appState.days[k];
+        if (!d || !d.blending) continue;
+        const isManual = d.blending.startBatchNoManual === true;
+        if (!isManual) {
+          d.blending.startBatchNo = nextBatch;
+        }
+        const effStart = isManual
+          ? (parseInt(d.blending.startBatchNo, 10) || nextBatch)
+          : nextBatch;
+        nextBatch = effStart + Math.max(0, parseInt(d.blending.batchCount, 10) || 0);
+      }
+    }
+
+    function formatStartBatchModeHint(day) {
+      if (day?.blending?.startBatchNoManual) return 'กำหนดเอง';
+      const isDayOne = String(day?.date || '').slice(8, 10) === '01';
+      return isDayOne
+        ? 'เริ่มอัตโนมัติ 1 (วันที่ 1 ของเดือน)'
+        : 'รันต่อเนื่องอัตโนมัติในเดือนนี้ (รีเซ็ต 1 ทุกวันที่ 1)';
     }
 
     function getNextDispatchTankSuggestion(dateKey) {
@@ -4872,6 +4993,7 @@
         transfers40: [],
         indexExtras: []
       };
+      recomputeAutoStartBatchNos();
       return true;
     }
 
@@ -4957,6 +5079,7 @@
         const idx = sortedDates.indexOf(beDateKey);
         const fallbackDate = sortedDates[idx - 1] || sortedDates[idx + 1];
         delete appState.days[beDateKey];
+        recomputeAutoStartBatchNos();
         if (appState.activeDate === beDateKey && fallbackDate) {
           appState.activeDate = fallbackDate;
           if (appState.traceFilter) appState.traceFilter.date = fallbackDate;
@@ -5079,6 +5202,7 @@
         };
         day.transfers70 = [];
         day.transfers40 = [];
+        recomputeAutoStartBatchNos();
 
         saveAppState({
           immediate: true,
@@ -5397,8 +5521,8 @@
             <button onclick="Swal.close(); exportToExcel();" class="btn-pill bg-[#1B3B2B] text-[#FFFDF7] py-3 px-4 justify-start">
               <i data-lucide="file-spreadsheet" class="w-4 h-4 text-[#FF3EA5]"></i> Export ไฟล์ Excel (.xlsx ตกแต่งตาราง)
             </button>
-            <button onclick="Swal.close(); exportCleanPdfA4();" class="btn-pill bg-[#FF3EA5] text-white py-3 px-4 justify-start">
-              <i data-lucide="file-text" class="w-4 h-4"></i> พิมพ์ / บันทึก PDF ขนาด A4
+            <button onclick="Swal.close(); exportCleanPdfA3();" class="btn-pill bg-[#FF3EA5] text-white py-3 px-4 justify-start">
+              <i data-lucide="file-text" class="w-4 h-4"></i> พิมพ์ / บันทึก PDF ขนาด A3 (เต็มหน้าไม่ย่อฟอนต์)
             </button>
             ${appState.currentUser?.role === 'admin' ? `
               <button onclick="Swal.close(); openUserManagementModal();" class="btn-pill bg-[#10261B] text-[#FFFDF7] py-3 px-4 justify-start">
@@ -7865,14 +7989,14 @@
                   <span data-out="bl-batch-auto-pill" class="${!day.blending.startBatchNoManual ? '' : 'hidden '}badge-auto-edit">อัตโนมัติ · แก้ได้</span>
                 </label>
                 <span data-out="bl-batch-reset" class="${day.blending.startBatchNoManual ? '' : 'hidden'}">
-                  <button type="button" onclick="resetStartBatchNoAuto()" class="text-[10px] font-bold text-teal-700 hover:underline shrink-0">ไล่จากวันก่อน</button>
+                  <button type="button" onclick="resetStartBatchNoAuto()" class="text-[10px] font-bold text-teal-700 hover:underline shrink-0">รีเซ็ตอัตโนมัติ (เดือนนี้)</button>
                 </span>
               </div>
               <input data-fk="bl-startBatchNo" type="number" min="1" class="field-input font-bold ${!day.blending.startBatchNoManual ? 'field-auto-editable' : ''}"
                 value="${day.blending.startBatchNo}"
                 oninput="updateBlendingParam('startBatchNo', this.value)" />
               <div data-out="bl-batch-range" class="text-[11px] text-slate-600 mt-0.5">
-                ช่วงวันนี้: <b>${bp.N > 0 ? `${day.blending.startBatchNo} – ${Number(day.blending.startBatchNo) + bp.N - 1}` : '-'}</b> · ${day.blending.startBatchNoManual ? 'กำหนดเอง' : 'ไล่ต่อเนื่องจากวันก่อนอัตโนมัติ'}
+                ช่วงวันนี้: <b>${bp.N > 0 ? `${day.blending.startBatchNo} – ${Number(day.blending.startBatchNo) + bp.N - 1}` : '-'}</b> · ${formatStartBatchModeHint(day)}
               </div>
             </div>
             <div>
@@ -8569,7 +8693,7 @@
       if (batchAutoPill) batchAutoPill.classList.toggle('hidden', Boolean(day.blending.startBatchNoManual));
       const resetBatchEl = formEl.querySelector('[data-out="bl-batch-reset"]');
       if (resetBatchEl) resetBatchEl.classList.toggle('hidden', !day.blending.startBatchNoManual);
-      setHtml('bl-batch-range', `ช่วงวันนี้: <b>${bp.N > 0 ? `${day.blending.startBatchNo} – ${Number(day.blending.startBatchNo) + bp.N - 1}` : '-'}</b> · ${day.blending.startBatchNoManual ? 'กำหนดเอง' : 'ไล่ต่อเนื่องจากวันก่อนอัตโนมัติ'}`);
+      setHtml('bl-batch-range', `ช่วงวันนี้: <b>${bp.N > 0 ? `${day.blending.startBatchNo} – ${Number(day.blending.startBatchNo) + bp.N - 1}` : '-'}</b> · ${formatStartBatchModeHint(day)}`);
 
       setFkVal('bl-total70Liters', Number((bp.activeTotal70InputLiters || 0).toFixed(2)));
       const gaugeInp = formEl.querySelector('[data-fk="bl-total70Liters"]');
@@ -8840,6 +8964,7 @@
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
       day.blending.startBatchNoManual = false;
+      recomputeAutoStartBatchNos();
       day.blending.startBatchNo = getSuggestedStartBatchNo(appState.activeDate);
       patchFormCalculatedOutputs({ rebuildBlendingTables: true });
     }
@@ -8979,6 +9104,7 @@
           }
         }
         syncAuto38From37(day);
+        recomputeAutoStartBatchNos();
         patchFormCalculatedOutputs({ rebuildBlendingTables: true });
         return;
       }
@@ -8991,6 +9117,7 @@
           day.blending.startBatchNo = Math.max(1, parseInt(trimmed, 10) || 1);
           day.blending.startBatchNoManual = true;
         }
+        recomputeAutoStartBatchNos();
         patchFormCalculatedOutputs({ rebuildBlendingTables: true });
         return;
       }
@@ -9972,8 +10099,8 @@
             </button>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="exportCleanPdfA4()" class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-3.5 py-2 text-xs shadow-sm">
-              <i data-lucide="file-text" class="w-3.5 h-3.5"></i> พิมพ์ / บันทึก PDF ขนาด A4
+            <button type="button" onclick="exportCleanPdfA3()" class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-3.5 py-2 text-xs shadow-sm">
+              <i data-lucide="file-text" class="w-3.5 h-3.5"></i> พิมพ์ / บันทึก PDF ขนาด A3 (เต็มหน้าไม่ย่อฟอนต์)
             </button>
             <button type="button" onclick="exportToExcel()" class="btn-pill bg-[#1B3B2B] hover:bg-[#244C38] text-[#FFFDF7] px-4 py-2 text-xs shadow-sm">
               <i data-lucide="download" class="w-4 h-4 text-[#FF3EA5]"></i> Export .xlsx (ตกแต่งตารางครบทุกชีท)
@@ -10487,8 +10614,6 @@
         ];
         const remWithDoc = tank521 ? `${baseRemark ? `${baseRemark}, ` : ''}521:${tank521}` : baseRemark;
         const fullRemark = t40Parts.length ? `${remWithDoc ? `${remWithDoc} · ` : ''}${t40Parts.join(', ')}` : remWithDoc;
-        const remLen = fullRemark.length;
-        const remCompactCls = remLen > 58 ? 'remark-compact-lg' : (remLen > 30 ? 'remark-compact-md' : '');
         const rowTintCls = r.status === 'bonded'
           ? 'bg-purple-50/80 font-semibold'
           : (r.status === 'repair' ? 'bg-rose-50/80 font-semibold' : (r.badges.length > 0 ? 'bg-amber-50/70 font-semibold' : ''));
@@ -10504,7 +10629,7 @@
           <td class="text-right tabular-nums text-blue-800">${r.colH > 0 ? fmtNum(r.colH, 3) : '-'}</td>
           <td class="text-right tabular-nums text-orange-800">${r.colI > 0 ? fmtNum(r.colI, 3) : '-'}</td>
           <td class="text-right tabular-nums font-bold">${fmtNum(r.ending, 3)}</td>
-          <td class="factory-form2-remark-cell ${remCompactCls} text-left text-[10px]">${escHtml(fullRemark)}</td>
+          <td class="factory-form2-remark-cell text-left">${escHtml(fullRemark)}</td>
         </tr>
       `;
       }).join('');
@@ -10520,29 +10645,15 @@
 
           <div class="mobile-scroll-hint lg:hidden hidden items-center gap-1.5 text-xs font-bold text-[#1B3B2B] bg-[#EFE6D1] px-3 py-1.5 rounded-xl no-print">
             <i data-lucide="move-horizontal" class="w-4 h-4 text-[#E0248B]"></i>
-            <span>เลื่อนซ้าย-ขวาเพื่อดูคอลัมน์และตัวเลขทั้งหมดชัดเจน (ช่องหมายเหตุขยายบรรทัดอัตโนมัติ)</span>
+            <span>เลื่อนซ้าย-ขวาเพื่อดูคอลัมน์และตัวเลขทั้งหมดชัดเจน (ช่องหมายเหตุขยายเต็มสัดส่วนอัตโนมัติ)</span>
           </div>
 
-          <div class="w-full overflow-x-auto" style="-webkit-overflow-scrolling: touch;">
+          <div class="factory-form2-table-wrap w-full overflow-x-auto" style="-webkit-overflow-scrolling: touch;">
             <table class="factory-form2-table">
-              <colgroup>
-                <col style="width: 6.5%;" />
-                <col style="width: 5.2%;" />
-                <col style="width: 11.5%;" />
-                <col style="width: 9.0%;" />
-                <col style="width: 7.6%;" />
-                <col style="width: 7.6%;" />
-                <col style="width: 7.6%;" />
-                <col style="width: 7.6%;" />
-                <col style="width: 7.6%;" />
-                <col style="width: 9.5%;" />
-                <col style="width: 20.3%;" />
-              </colgroup>
               <thead>
                 <tr class="meta-head-row">
                   <th colspan="8"></th>
-                  <th class="text-center text-xs">หน่วย : ลิตร</th>
-                  <th colspan="2" class="text-center text-xs">เลขที่ ${escHtml(docNoDate)}</th>
+                  <th colspan="3" class="text-right text-xs">หน่วย : ลิตร &nbsp;&nbsp;&nbsp;&nbsp; เลขที่ ${escHtml(docNoDate)}</th>
                 </tr>
                 <tr>
                   <th class="text-center">อาคาร</th>
@@ -10552,7 +10663,7 @@
                   <th colspan="2" class="text-center bg-teal-50">รับ</th>
                   <th colspan="3" class="text-center bg-amber-50">จ่าย</th>
                   <th rowspan="2" class="text-center bg-blue-50">คงเหลือ</th>
-                  <th rowspan="2" class="text-center">หมายเหตุ</th>
+                  <th rowspan="2" class="factory-form2-remark-col text-center">หมายเหตุ</th>
                 </tr>
                 <tr>
                   <th class="text-center">รหัสถัง</th>
@@ -10584,7 +10695,7 @@
                     <td class="text-right">-</td>
                     <td class="text-right tabular-nums text-orange-800">${rr.val > 0 ? fmtNum(rr.val, 3) : '0.000'}</td>
                     <td class="text-right tabular-nums font-bold">0.000</td>
-                    <td class="factory-form2-remark-cell ${('โอนเข้า ' + rr.target).length > 58 ? 'remark-compact-lg' : (('โอนเข้า ' + rr.target).length > 30 ? 'remark-compact-md' : '')} text-[10px]">โอนเข้า ${escHtml(rr.target)}</td>
+                    <td class="factory-form2-remark-cell text-left">โอนเข้า ${escHtml(rr.target)}</td>
                   </tr>
                 `).join('')}
 
@@ -10597,7 +10708,7 @@
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.colH, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary70.colI, 3)}</td>
                   <td class="text-right tabular-nums text-amber-950">${fmtNum(recon.summary70.ending, 3)}</td>
-                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด 70°</td>
+                  <td class="factory-form2-remark-cell text-left">กระทบยอด 70°</td>
                 </tr>
 
                 <tr class="bg-slate-100 font-bold"><td colspan="11">4. อาคาร 111 (สุราขาว 40 ดีกรี หลังปรุง · ${b111Rows.length} ถัง)</td></tr>
@@ -10611,7 +10722,7 @@
                   <td class="text-right tabular-nums">${fmtNum(recon.summary111.colH, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary111.colI, 3)}</td>
                   <td class="text-right tabular-nums text-teal-950">${fmtNum(recon.summary111.ending, 3)}</td>
-                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด อ.111${recon.blendingPlan?.receiveDoc521 ? ` · ใบรับ(521) ${escHtml(recon.blendingPlan.receiveDoc521)}` : ''}</td>
+                  <td class="factory-form2-remark-cell text-left">กระทบยอด อ.111${recon.blendingPlan?.receiveDoc521 ? ` · ใบรับ(521) ${escHtml(recon.blendingPlan.receiveDoc521)}` : ''}</td>
                 </tr>
 
                 <tr class="bg-slate-100 font-bold"><td colspan="11">5. อาคาร 113 (ถังรอบรรจุ · ${b113Rows.length} ถัง)</td></tr>
@@ -10625,7 +10736,7 @@
                   <td class="text-right tabular-nums">${fmtNum(recon.summary113.colH, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary113.colI, 3)}</td>
                   <td class="text-right tabular-nums text-blue-950">${fmtNum(recon.summary113.ending, 3)}</td>
-                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด อ.113</td>
+                  <td class="factory-form2-remark-cell text-left">กระทบยอด อ.113</td>
                 </tr>
 
                 ${otherBuildingSections.map((sec, sIdx) => `
@@ -10642,7 +10753,7 @@
                   <td class="text-right tabular-nums">${fmtNum(recon.summary40.colH, 3)}</td>
                   <td class="text-right tabular-nums">${fmtNum(recon.summary40.colI, 3)}</td>
                   <td class="text-right tabular-nums text-indigo-950">${fmtNum(recon.summary40.ending, 3)}</td>
-                  <td class="factory-form2-remark-cell text-[10px]">กระทบยอด 40°</td>
+                  <td class="factory-form2-remark-cell text-left">กระทบยอด 40°</td>
                 </tr>
               </tbody>
             </table>
@@ -11491,44 +11602,81 @@
       return ws;
     }
 
-    function fitForm2ToSingleA4Page() {
+    let _feOriginalDocTitle = null;
+
+    function getOspPdfDocumentTitle() {
+      const dateStr = formatThaiBeDate(appState.activeDate, false);
+      const displayedFactory = String(
+        document.querySelector('.factory-form2-header > div:first-child')?.textContent
+        || factoryProfile?.factoryName
+        || 'บริษัท เอส.เอส การสุรา จำกัด'
+      ).trim();
+      return `OSP ${dateStr} ${displayedFactory}`.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function prepareForm2ForA3Print() {
       const sheet = document.querySelector('.factory-form2-sheet');
       if (!sheet) return;
+      if (_feOriginalDocTitle === null) _feOriginalDocTitle = document.title;
+      document.title = getOspPdfDocumentTitle();
+      // Never shrink font size or apply zoom/scale — keep full-size crisp A3 proportion
       sheet.style.zoom = '';
       sheet.style.transform = '';
       sheet.style.transformOrigin = '';
+      sheet.style.removeProperty('--osp-row-pad-y');
       const table = sheet.querySelector('.factory-form2-table');
       if (!table) return;
-      // Target printable A4 height (297mm - 3mm vertical margins ≈ 1100px at 96dpi)
-      const targetMaxPx = 1065;
-      const rowCount = table.querySelectorAll('tr').length || 65;
-      let curFontPt = rowCount > 70 ? 4.6 : 5.3;
-      table.style.fontSize = `${curFontPt}pt`;
-      let h = sheet.scrollHeight;
-      while (h > targetMaxPx && curFontPt > 3.6) {
-        curFontPt = Number((curFontPt - 0.25).toFixed(2));
-        table.style.fontSize = `${curFontPt}pt`;
-        h = sheet.scrollHeight;
+      table.style.fontSize = '';
+      const tbodyRows = Array.from(table.querySelectorAll('tbody tr'));
+      if (!tbodyRows.length) return;
+      // Measure real rendered Thai Sarabun 8.5pt line height directly on this OS/browser
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none;font-size:8.5pt;line-height:1.12;white-space:nowrap;padding:0;margin:0;';
+      probe.textContent = 'สุราขาวดีกรีสูง 70° (โรงบ่ม) 1,234,567.000 อื่นๆ...โอน..';
+      sheet.appendChild(probe);
+      const measuredLinePx = Math.max(14.6, probe.getBoundingClientRect().height || 15.2);
+      probe.remove();
+      // A3 portrait printable height with @page margin 1.5mm top + 2mm bottom = 416.5mm (~1574px at 96dpi)
+      // Reserve ~74px (~19.5mm) safety cushion so footer (วันที่มีผลบังคับใช้ / OSP-EFM-BD-01-01/00) ALWAYS stays on Page 1
+      const targetA3HeightPx = 1500;
+      const fixedOverheadPx = 155; // header (~58px) + thead (~52px) + footer (~22px) + gaps/rounding (~23px)
+      let estBodyLines = 0;
+      tbodyRows.forEach((tr) => {
+        const remCell = tr.querySelector('.factory-form2-remark-cell');
+        const txtLen = remCell ? String(remCell.textContent || '').trim().length : 0;
+        estBodyLines += Math.max(1, Math.ceil(txtLen / 46));
+      });
+      const baseBodyPx = estBodyLines * (measuredLinePx + 0.5) + tbodyRows.length * 0.9;
+      const slackPx = targetA3HeightPx - fixedOverheadPx - baseBodyPx;
+      let padY = 0.5;
+      if (slackPx > 0) {
+        // Fill ~80% of available slack proportionally so table fills Page 1 cleanly and footer never spills to Page 2
+        padY = Math.min(7.0, Math.max(0.5, Number(((slackPx * 0.80) / (tbodyRows.length * 2)).toFixed(2))));
+      } else {
+        // Dense factory (~75-85+ rows): keep crisp tight 0.4px vertical padding with ZERO font shrink
+        padY = 0.4;
       }
-      if (h > targetMaxPx) {
-        const scale = Math.max(0.58, Number((targetMaxPx / h).toFixed(3)));
-        sheet.style.zoom = String(scale);
-      }
+      sheet.style.setProperty('--osp-row-pad-y', `${padY}px`);
     }
 
     function resetForm2PrintFit() {
+      if (_feOriginalDocTitle !== null) {
+        document.title = _feOriginalDocTitle;
+        _feOriginalDocTitle = null;
+      }
       const sheet = document.querySelector('.factory-form2-sheet');
       if (!sheet) return;
       sheet.style.zoom = '';
       sheet.style.transform = '';
+      sheet.style.removeProperty('--osp-row-pad-y');
       const table = sheet.querySelector('.factory-form2-table');
       if (table) table.style.fontSize = '';
     }
 
-    window.addEventListener('beforeprint', fitForm2ToSingleA4Page);
+    window.addEventListener('beforeprint', prepareForm2ForA3Print);
     window.addEventListener('afterprint', resetForm2PrintFit);
 
-    function exportCleanPdfA4() {
+    function exportCleanPdfA3() {
       if (appState.activeView !== 'report') {
         navigateTo('report');
       }
@@ -11536,11 +11684,15 @@
         appState.reportSubTab = 'excelform';
         renderCurrentView();
       }
-      showToast('เตรียมพิมพ์ / บันทึก PDF ขนาด A4 (พอดี 1 หน้า)', 'ปรับขนาดอัตโนมัติสำหรับแบบฟอร์ม OSP-EFM-BD-01-01/00 แล้ว', 'info');
+      showToast('เตรียมพิมพ์ / บันทึก PDF ขนาด A3 (เต็มหน้าไม่ย่อฟอนต์)', 'Autofit ทุกคอลัมน์ + ขยายช่องหมายเหตุเต็มที่สำหรับ OSP-EFM-BD-01-01/00 แล้ว (เลือกขนาดกระดาษ A3 ในหน้าต่างพิมพ์)', 'info');
       setTimeout(() => {
-        fitForm2ToSingleA4Page();
+        prepareForm2ForA3Print();
         window.print();
       }, 280);
+    }
+
+    function exportCleanPdfA4() {
+      return exportCleanPdfA3();
     }
 
     // =========================================================================
