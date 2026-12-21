@@ -103,6 +103,7 @@
     const lastSyncedCloudUpdatedAtByFactory = {};
     const latestRemoteCloudUpdatedAtByFactory = {};
     const recentLocalWriteTimestampsByFactory = {};
+    const autoHealedFactories = new Set();
     let adminCompareCacheRows = null;
     let adminCompareCacheAt = 0;
     let adminCompareStorageSummary = {};
@@ -305,13 +306,48 @@
         ]).finally(() => { if (timerId) clearTimeout(timerId); });
     }
 
+    function dedupeTransactionsById(txs) {
+        if (!Array.isArray(txs) || txs.length <= 1) return Array.isArray(txs) ? txs.filter(Boolean) : [];
+        const out = [];
+        const indexById = new Map();
+        const scoreTx = (tx) => {
+            let score = 0;
+            if (tx && tx.qcData && typeof tx.qcData === 'object' && Object.keys(tx.qcData).length > 0) score += 4;
+            if (tx && tx.feMeta && typeof tx.feMeta === 'object' && Object.keys(tx.feMeta).length > 0) score += 2;
+            if (tx && Array.isArray(tx.sourceLayers) && tx.sourceLayers.length > 0) score += 1;
+            return score;
+        };
+        for (let i = 0; i < txs.length; i++) {
+            const tx = txs[i];
+            if (!tx || typeof tx !== 'object') continue;
+            const rawId = tx.id;
+            if (rawId === undefined || rawId === null || String(rawId).trim() === '') {
+                out.push(tx);
+                continue;
+            }
+            const key = String(rawId);
+            if (!indexById.has(key)) {
+                indexById.set(key, out.length);
+                out.push(tx);
+            } else {
+                const prevIdx = indexById.get(key);
+                const prevTx = out[prevIdx];
+                if (scoreTx(tx) > scoreTx(prevTx)) {
+                    out[prevIdx] = tx;
+                }
+            }
+        }
+        return out;
+    }
+    window.dedupeTransactionsById = dedupeTransactionsById;
+
     function mergeConcurrentPayloads(remotePayload, basePayload, localPayload) {
         if (!remotePayload || !basePayload || !localPayload) return localPayload;
         const merged = clonePayloadSnapshot(remotePayload) || JSON.parse(JSON.stringify(remotePayload));
         // 1) Transaction-level 3-way merge (preserves concurrent edits/deletes on different days/tanks!)
-        const baseTxs = Array.isArray(basePayload.liquor_transactions) ? basePayload.liquor_transactions : [];
-        const localTxs = Array.isArray(localPayload.liquor_transactions) ? localPayload.liquor_transactions : [];
-        const remoteTxs = Array.isArray(merged.liquor_transactions) ? merged.liquor_transactions : [];
+        const baseTxs = dedupeTransactionsById(basePayload.liquor_transactions);
+        const localTxs = dedupeTransactionsById(localPayload.liquor_transactions);
+        const remoteTxs = dedupeTransactionsById(merged.liquor_transactions);
         const baseMap = new Map(baseTxs.map(t => [String(t.id), t]));
         const localMap = new Map(localTxs.map(t => [String(t.id), t]));
         const mergedMap = new Map(remoteTxs.map(t => [String(t.id), t]));
@@ -489,7 +525,7 @@
     }
 
     function splitTransactionsIntoMonthlyChunks(txs) {
-        const list = Array.isArray(txs) ? txs : [];
+        const list = dedupeTransactionsById(txs);
         if (list.length === 0) {
             const emptyHash = fastChunkHash([]);
             return [{ chunkId: 'chunk_legacy', chunkIndex: 0, monthKey: 'legacy', transactions: [], hash: emptyHash, estBytes: 2 }];
@@ -2844,15 +2880,22 @@
     }
     window.isBottlingBufferTank = isBottlingBufferTank;
 
+    function isGhostInjectedBlendingTank(t) {
+        if (!t || !isDefaultBlendingTank(t.id)) return false;
+        return t.b === 'Building_High' && Number(t.cap) === 513000 && (t.zone === 'High Zone 3' || t.type === 'High');
+    }
+
     function ensureReferencedTanksInList(customTanks, txs) {
-        const baseList = (Array.isArray(customTanks) && customTanks.length > 0)
+        const rawBase = (Array.isArray(customTanks) && customTanks.length > 0)
             ? customTanks.map(t => ({ ...t }))
             : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS));
+        // Strip legacy auto-injected ghost blending tanks mistakenly dropped into Building_High (513,000 L)
+        const baseList = rawBase.filter(t => !isGhostInjectedBlendingTank(t));
         if (!Array.isArray(txs) || !txs.length) return baseList;
         const known = new Set(baseList.map(t => String(t.id).trim()));
         txs.forEach(tx => {
             const tid = String(tx?.tankId || '').trim();
-            if (!tid || known.has(tid)) return;
+            if (!tid || known.has(tid) || isDefaultBlendingTank(tid)) return;
             known.add(tid);
             if (isBottlingBufferTank(tid)) {
                 baseList.push({
@@ -2900,6 +2943,7 @@
         if (memoryTenantPayloads[factoryId]) {
             const cloned = clonePayloadSnapshot(memoryTenantPayloads[factoryId]);
             if (cloned) {
+                cloned.liquor_transactions = dedupeTransactionsById(cloned.liquor_transactions);
                 cloned.custom_tanks = ensureReferencedTanksInList(cloned.custom_tanks, cloned.liquor_transactions);
                 return cloned;
             }
@@ -2935,6 +2979,7 @@
         } else if (hasAnyTenantKey && Array.isArray(base.liquor_transactions) && base.liquor_transactions.length > 0) {
             base.initialized = true;
         }
+        base.liquor_transactions = dedupeTransactionsById(base.liquor_transactions);
         base.custom_tanks = ensureReferencedTanksInList(base.custom_tanks, base.liquor_transactions);
         return base;
     }
@@ -3052,6 +3097,7 @@
             out.liquor_transactions = JSON.parse(JSON.stringify(memFallback.liquor_transactions));
         }
         if (!Array.isArray(out.liquor_transactions)) out.liquor_transactions = [];
+        out.liquor_transactions = dedupeTransactionsById(out.liquor_transactions);
         if (!out.tank_config) out.tank_config = {};
         if (!out.active_tanks) out.active_tanks = { high: null, deg40: null, nextHigh: null, next40: null };
         if (!out.planning_data) out.planning_data = { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
@@ -3570,7 +3616,7 @@
 
     // Unified Calculation Engine (used by Mobile Hero Card + Admin Multi-Factory Comparison + Recommendations)
     function computeFactoryAnalytics(payload) {
-        const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
+        const txs = dedupeTransactionsById(payload.liquor_transactions);
         const customTanks = ensureReferencedTanksInList(
             (Array.isArray(payload.custom_tanks) && payload.custom_tanks.length > 0) ? payload.custom_tanks : UNIFIED_DEFAULT_TANKS,
             txs
@@ -4144,6 +4190,7 @@
     async function readOfflineFallbackPayload(factoryId) {
         const idbPayload = await idbGet('tenants', factoryId);
         if (idbPayload && typeof idbPayload === 'object') {
+            idbPayload.liquor_transactions = dedupeTransactionsById(idbPayload.liquor_transactions);
             idbPayload.custom_tanks = ensureReferencedTanksInList(idbPayload.custom_tanks, idbPayload.liquor_transactions);
             idbPayload.custom_degree_groups = normalizeDegreeGroups(idbPayload.custom_degree_groups);
             idbPayload.filter_paper_data = normalizeFilterPaperData(idbPayload.filter_paper_data);
@@ -4303,19 +4350,25 @@
         let txs = ordered.reduce((acc, c) => acc.concat(c.txs), []);
 
         // Safety fallback: range-query ONLY chunk_* IDs (never touches snap_* rollback chunks)
+        // Prefer monthly chunk_YYYY-MM / chunk_legacy over orphaned sequential chunk_0..N so both sets never double-count!
         if (txs.length === 0 && Number(docData?.summary?.txCount) > 0 && typeof firebase !== 'undefined' && firebase.firestore?.FieldPath) {
             try {
                 const docId = firebase.firestore.FieldPath.documentId();
                 let qSnap;
                 try { qSnap = await chunksCol.where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get({ source: 'server' }); }
                 catch (e) { qSnap = await chunksCol.where(docId, '>=', 'chunk_').where(docId, '<', 'chunk`').get(); }
-                const fallbackParts = [];
+                const monthlyParts = [];
+                const seqParts = [];
                 qSnap.forEach(c => {
+                    const cid = String(c.id || '');
                     const cd = c.data() || {};
-                    fallbackParts.push({ idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] });
+                    const part = { id: cid, idx: Number(cd.chunkIndex) || 0, txs: Array.isArray(cd.transactions) ? cd.transactions : [] };
+                    if (/^chunk_(\d{4}-\d{2}|legacy)(_p\d+)?$/.test(cid)) monthlyParts.push(part);
+                    else if (/^chunk_\d+$/.test(cid)) seqParts.push(part);
                 });
-                trackQuotaOp({ reads: Math.max(1, fallbackParts.length) });
-                txs = fallbackParts.sort((a, b) => a.idx - b.idx).reduce((acc, c) => acc.concat(c.txs), []);
+                const chosen = monthlyParts.length > 0 ? monthlyParts : seqParts;
+                trackQuotaOp({ reads: Math.max(1, monthlyParts.length + seqParts.length) });
+                txs = chosen.sort((a, b) => a.idx - b.idx || a.id.localeCompare(b.id)).reduce((acc, c) => acc.concat(c.txs), []);
             } catch (e) { }
         }
         return txs;
@@ -4349,11 +4402,17 @@
             let parentEstBytes = 35000;
             try { parentEstBytes = JSON.stringify(docData).length; } catch (e) { }
             trackQuotaOp({ reads: 1, egressBytes: parentEstBytes });
-            let txs = await fetchLiveFactoryChunksDirect(docRef, docData);
+            let rawCloudTxs = await fetchLiveFactoryChunksDirect(docRef, docData);
             // Legacy fallback if older doc stored inline transactions array
-            if (txs.length === 0 && Array.isArray(docData.transactions)) {
-                txs = docData.transactions;
+            if (rawCloudTxs.length === 0 && Array.isArray(docData.transactions)) {
+                rawCloudTxs = docData.transactions;
             }
+            const txs = dedupeTransactionsById(rawCloudTxs);
+            const hadDuplicateCloudTxs = rawCloudTxs.length > txs.length;
+            const rawDocTanks = (Array.isArray(docData.customTanks) && docData.customTanks.length)
+                ? docData.customTanks
+                : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS));
+            const hadGhostBlendingHigh = rawDocTanks.some(t => isGhostInjectedBlendingTank(t));
 
             const inferredInitialized = Boolean(
                 docData.initialized === true
@@ -4366,10 +4425,7 @@
                 docRef.update({ initialized: true }).catch(() => { });
             }
 
-            const mergedCustomTanks = ensureReferencedTanksInList(
-                (Array.isArray(docData.customTanks) && docData.customTanks.length) ? docData.customTanks : JSON.parse(JSON.stringify(UNIFIED_DEFAULT_TANKS)),
-                txs
-            );
+            const mergedCustomTanks = ensureReferencedTanksInList(rawDocTanks, txs);
 
             const rawPlanning = (docData.planningData && typeof docData.planningData === 'object') ? { ...docData.planningData } : { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 };
             const cloudFilterPaper = normalizeFilterPaperData(rawPlanning.filterPaper);
@@ -4401,12 +4457,32 @@
             const localTs = Date.parse(localPayload.updatedAt || '0') || 0;
             lastSyncedCloudUpdatedAtByFactory[factoryId] = cloudPayload.updatedAt;
 
+            const scheduleCloudAutoHealIfNeeded = () => {
+                if ((hadDuplicateCloudTxs || hadGhostBlendingHigh) && !IS_STAGING && !autoHealedFactories.has(factoryId)) {
+                    const activeSess = getSession();
+                    const canHeal = Boolean(activeSess && (activeSess.role === 'admin' || activeSess.username === factoryId));
+                    if (canHeal) {
+                        autoHealedFactories.add(factoryId);
+                        console.warn(`[StockMS Auto-Heal] Repairing ${factoryId}: deduped ${rawCloudTxs.length} -> ${txs.length} txs, ghostBlending=${hadGhostBlendingHigh}`);
+                        setTimeout(() => {
+                            if (saveQueueByFactory[factoryId] || pendingSavePayloadByFactory[factoryId]) return;
+                            const healPayload = clonePayloadSnapshot(cloudPayload);
+                            if (!healPayload) return;
+                            healPayload.updatedAt = new Date().toISOString();
+                            // Keep lastWrittenChunkManifestByFactory intact so excess _p2/_p3 duplicate chunks are deleted as stale!
+                            saveFactoryToCloudNow(factoryId, healPayload).catch(() => { });
+                        }, 1800);
+                    }
+                }
+            };
+
             // Fresh device (localPayload.initialized === false) & cloud initialized => always use cloud data
             if (cloudPayload.initialized && !localPayload.initialized) {
                 cloudStatus = 'online';
                 cloudStatusNote = 'ซิงค์ข้อมูลออนไลน์สำเร็จ';
                 updateCloudBadgeUI();
                 await writeTenantLocalPayload(factoryId, cloudPayload);
+                scheduleCloudAutoHealIfNeeded();
                 return cloudPayload;
             }
             if (!cloudPayload.initialized && localPayload.initialized) {
@@ -4430,6 +4506,7 @@
             cloudStatusNote = 'ซิงค์ข้อมูลออนไลน์สำเร็จ';
             updateCloudBadgeUI();
             await writeTenantLocalPayload(factoryId, cloudPayload);
+            scheduleCloudAutoHealIfNeeded();
             return cloudPayload;
         } catch (err) {
             console.warn('Cloud factory load fallback:', err);
@@ -4519,7 +4596,11 @@
                 }
             }
 
-            const txs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
+            const txs = dedupeTransactionsById(payload.liquor_transactions);
+            payload.liquor_transactions = txs;
+            if (Array.isArray(payload.custom_tanks)) {
+                payload.custom_tanks = ensureReferencedTanksInList(payload.custom_tanks, txs);
+            }
             // ADR-002: Monthly chunk partitioning (editing/deleting any historical date writes ONLY 1 chunk!)
             const monthlyChunks = splitTransactionsIntoMonthlyChunks(txs);
             const chunkCount = Math.max(1, monthlyChunks.length);
@@ -4912,8 +4993,8 @@
         const isFromFrontend = opts?.sourceApp === 'Frontend' || isFrontendPage();
         const sourceApp = opts?.sourceApp || (isFromFrontend ? 'Frontend' : 'StockMS');
 
-        const prevTxs = Array.isArray(prevPayload.liquor_transactions) ? prevPayload.liquor_transactions : [];
-        const nextTxs = Array.isArray(nextPayload.liquor_transactions) ? nextPayload.liquor_transactions : [];
+        const prevTxs = dedupeTransactionsById(prevPayload.liquor_transactions);
+        const nextTxs = dedupeTransactionsById(nextPayload.liquor_transactions);
         const prevMap = new Map(prevTxs.map(t => [String(t.id), t]));
         const nextMap = new Map(nextTxs.map(t => [String(t.id), t]));
 
@@ -7160,12 +7241,14 @@
                 ? normalizeFilterPaperData(importedFp)
                 : getDefaultFilterPaperData();
 
+            const cleanImportTxs = dedupeTransactionsById(txs);
+            const cleanImportTanks = ensureReferencedTanksInList(tanks, cleanImportTxs);
             nextPayload = {
                 username: activeFactory,
                 factoryName: currentPayload.factoryName || getLocalUsersRegistry()[activeFactory]?.displayName || activeFactory,
                 initialized: true,
                 updatedAt: new Date().toISOString(),
-                liquor_transactions: txs,
+                liquor_transactions: cleanImportTxs,
                 tank_config: (rawParsed.tankConfig || rawParsed.tank_config) && typeof (rawParsed.tankConfig || rawParsed.tank_config) === 'object'
                     ? JSON.parse(JSON.stringify(rawParsed.tankConfig || rawParsed.tank_config))
                     : {},
@@ -7176,7 +7259,7 @@
                     highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0, usageByDegree: {}, supplyByDegree: {},
                     ...cleanPlan
                 },
-                custom_tanks: tanks,
+                custom_tanks: cleanImportTanks,
                 custom_buildings: buildings,
                 custom_degree_groups: degGroups,
                 global_settings: (rawParsed.globalSettings || rawParsed.global_settings) && typeof (rawParsed.globalSettings || rawParsed.global_settings) === 'object'
@@ -7193,8 +7276,8 @@
             summaryInfo = {
                 formatLabel: isUnified ? 'Unified Full Backup (index.html + Frontend.html)' : 'StockMS Backup (index.html)',
                 sourceFactoryId: rawParsed.factoryId || '-',
-                txCount: txs.length,
-                tankCount: tanks.length,
+                txCount: cleanImportTxs.length,
+                tankCount: cleanImportTanks.length,
                 buildingCount: Object.keys(buildings).length,
                 degreeCount: degGroups.length,
                 fpItemCount: fpData.items.length,

@@ -82,8 +82,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <script>window.__STOCKMS_PAGE_MODE__ = 'frontend';</script>
-  <script src="firebase-sync.js?v=20261221b"></script>
-  <script src="stockms-bridge.js?v=20261221b"></script>
+  <script src="firebase-sync.js?v=20261221c"></script>
+  <script src="stockms-bridge.js?v=20261221c"></script>
 
   <style>
     /* Shared StockMS Cloud/Staging Badge & Admin Modal Backdrop */
@@ -2857,7 +2857,14 @@
       if (opts.metaOnly) {
         _feDirtyState.metaDirty = true;
       } else {
-        _feDirtyState.dirtyDateKey = dateKey || appState.activeDate;
+        const effDateKey = dateKey || appState.activeDate;
+        _feDirtyState.dirtyDateKey = effDateKey;
+        // Invalidate cached openings strictly AFTER the edited date so subsequent days re-cascade cleanly
+        if (effDateKey && appState._dayOpeningByDate && typeof appState._dayOpeningByDate === 'object') {
+          Object.keys(appState._dayOpeningByDate).forEach((dk) => {
+            if (dk > effDateKey) delete appState._dayOpeningByDate[dk];
+          });
+        }
       }
       _feDirtyState.lastActivityOpts = opts || {};
       updateFrontendDraftBadgeUI();
@@ -3882,12 +3889,24 @@
       if (targetIdx === -1) return null;
 
       // Fast O(1) path: when StockMSBridge precomputed exact opening balances from liquor_transactions,
-      // jump straight to dateKey (handles 373+ historical dates in < 2ms per keystroke).
-      const hasCachedOpening = Boolean(appState._dayOpeningByDate && appState._dayOpeningByDate[dateKey]);
-      let startIdx = hasCachedOpening ? targetIdx : 0;
-      let currentOpening = hasCachedOpening
-        ? { ...appState._dayOpeningByDate[dateKey] }
-        : { ...appState.openingBalances };
+      // jump straight to dateKey (or nearest preceding cached date for newly added/subsequent days, avoiding 373-day drift).
+      const cachedMap = appState._dayOpeningByDate || null;
+      const hasCachedOpening = Boolean(cachedMap && cachedMap[dateKey]);
+      let startIdx = 0;
+      let currentOpening = { ...appState.openingBalances };
+      if (hasCachedOpening) {
+        startIdx = targetIdx;
+        currentOpening = { ...cachedMap[dateKey] };
+      } else if (cachedMap) {
+        for (let pIdx = targetIdx - 1; pIdx >= 0; pIdx--) {
+          const pKey = sortedDates[pIdx];
+          if (cachedMap[pKey]) {
+            startIdx = pIdx;
+            currentOpening = { ...cachedMap[pKey] };
+            break;
+          }
+        }
+      }
       let result = null;
       let prevMonthKey = String(sortedDates[startIdx] || '').slice(0, 7);
       let prevNextBatch = getSuggestedStartBatchNo(sortedDates[startIdx]);
@@ -6709,8 +6728,8 @@
       const bStats = BUILDINGS.map((b) => {
         const list = storageTanks.filter((t) => t.building === b.id);
         const usableList = list.filter(isIncludedCapTank);
-        const totalVol = list.filter((t) => t.status !== 'bonded').reduce((s, t) => s + t.ending, 0);
-        const totalCap = usableList.reduce((s, t) => s + t.workingVol, 0);
+        const totalVol = usableList.reduce((s, t) => s + (Number(t.ending) || 0), 0);
+        const totalCap = usableList.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
         const pct = totalCap > 0 ? (totalVol / totalCap) * 100 : 0;
         const moved = list.filter((t) => t.badges.length > 0).length;
         return { ...b, list, usableList, totalVol, totalCap, pct, moved };
@@ -6725,7 +6744,7 @@
       const uncheckedCapTanks = storageTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair' && t.includeInCap === false);
       const specialTanks = [...bondedTanks, ...repairTanks];
       const activeTanksForCap = storageTanks.filter(isIncludedCapTank);
-      const grandEnding = storageTanks.filter((t) => t.status !== 'bonded').reduce((s, t) => s + (Number(t.ending) || 0), 0);
+      const grandEnding = activeTanksForCap.reduce((s, t) => s + (Number(t.ending) || 0), 0);
       const grandCap = activeTanksForCap.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const excludedSpecialCap = [...specialTanks, ...uncheckedCapTanks].reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const overallPct = grandCap > 0 ? Math.min(100, (grandEnding / grandCap) * 100) : 0;

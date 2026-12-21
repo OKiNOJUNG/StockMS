@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThaiBev StockMS — แผนผังการเชื่อมโยงระบบและมุมมองการใช้งาน (Interactive Presentation Map)</title>
+  <style>
+    :root {
+      --tb-forest: #1B3B2B;
+      --tb-forest-deep: #10261B;
+      --tb-emerald: #059669;
+      --tb-emerald-soft: #ECFDF5;
+      --tb-teal: #0D9488;
+      --tb-teal-soft: #F0FDFA;
+      --tb-pink: #DB2777;
+      --tb-pink-bright: #FF3EA5;
+      --tb-pink-soft: #FDF2F8;
+      --tb-amber: #D97706;
+      --tb-amber-soft: #FFFBEB;
+      --tb-indigo: #334155;
+      --tb-indigo-soft: #F1F5F9;
+      --bg-canvas: #F4F7F5;
+      --surface: #FFFFFF;
+      --border: #D5E0D9;
+      --text-main: #12261C;
+      --text-muted: #4B6558;
+      --shadow-card: 0 4px 14px rgba(16, 38, 27, 0.07), 0 1px 3px rgba(16, 38, 27, 0.05);
+      --shadow-focus: 0 0 0 3px rgba(255, 62, 165, 0.28), 0 12px 28px rgba(16, 38, 27, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Sarabun', 'Noto Sans Thai', 'Leelawadee UI', 'Segoe UI', Tahoma, sans-serif;
+      background: var(--bg-canvas); color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Layout Shell */
+    .app-shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+    /* Top Header */
+    .topbar {
+      background: linear-gradient(135deg, #10261B 0%, #1B3B2B 62%, #1F4C36 100%);
+      color: #FFFDF7;
+      padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      border-bottom: 2px solid rgba(16, 185, 129, 0.35);
+      flex-shrink: 0; z-index: 30;
+      box-shadow: 0 4px 16px rgba(16, 38, 27, 0.22);
+    }
+    .brand-block { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-logo {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: linear-gradient(135deg, #10B981, #059669);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 16px; color: #FFFFFF; flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+      border: 1.5px solid rgba(255,255,255,0.28);
+    }
+    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-title span { color: #6EE7B7; }
+    .brand-sub { font-size: 11px; color: #C5DDD0; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Role Filter Pills */
+    .role-tabs { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; flex-shrink: 0; }
+    .role-btn {
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: #E7F3EC;
+      padding: 5px 10px; border-radius: 999px;
+      font-size: 11.8px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      white-space: nowrap;
+      transition: all 0.18s ease; font-family: inherit;
+    }
+    .role-btn:hover { background: rgba(255,255,255,0.18); transform: translateY(-1px); }
+    .role-btn.active { background: #FFFFFF; color: #1B3B2B; border-color: #FFFFFF; box-shadow: 0 3px 10px rgba(0,0,0,0.2); }
+    .role-btn[data-role="ops"].active { background: #CCFBF1; color: #115E59; border-color: #5EEAD4; }
+    .role-btn[data-role="qc"].active { background: #FCE7F3; color: #9D174D; border-color: #F472B6; }
+    .role-btn[data-role="exec"].active { background: #FEF3C7; color: #92400E; border-color: #FBBF24; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    /* Right Controls */
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.1);
+      color: #FFFDF7;
+      padding: 6px 11px; border-radius: 10px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.15s ease; font-family: inherit;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.2); }
+    .icon-btn.accent { background: #E0248B; border-color: #FF6EB9; color: #FFFFFF; }
+    .icon-btn.accent:hover { background: #BE185D; }
+
+    /* Sub-bar: Role Playbook & Search */
+    .subbar {
+      background: #FFFFFF;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-shrink: 0; z-index: 20;
+    }
+    .role-brief {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 12.5px; color: var(--text-main); min-width: 0;
+    }
+    .role-brief-badge {
+      padding: 3px 10px; border-radius: 8px; font-weight: 800; font-size: 11.5px; white-space: nowrap;
+    }
+    .role-brief-text { color: #365043; font-weight: 600; line-height: 1.35; }
+    .subbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .search-box {
+      position: relative; display: flex; align-items: center;
+    }
+    .search-box input {
+      width: 210px; padding: 5px 10px 5px 28px;
+      border: 1px solid var(--border); border-radius: 9px;
+      font-size: 12px; font-family: inherit; color: var(--text-main);
+      background: #F8FAF9; outline: none; transition: border-color 0.15s;
+    }
+    .search-box input:focus { border-color: var(--tb-emerald); background: #FFFFFF; }
+    .search-box svg { position: absolute; left: 8px; width: 14px; height: 14px; color: #64748B; pointer-events: none; }
+    .zoom-group {
+      display: inline-flex; align-items: center;
+      border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: #F8FAF9;
+    }
+    .zoom-btn {
+      border: none; background: transparent; padding: 5px 9px;
+      font-size: 12px; font-weight: 800; color: var(--tb-forest);
+      cursor: pointer; font-family: inherit; transition: background 0.15s;
+    }
+    .zoom-btn:hover { background: #E6EFE9; }
+    .zoom-val { font-size: 11.5px; font-weight: 800; padding: 0 6px; color: #334155; min-width: 44px; text-align: center; }
+
+    /* Workspace Split */
+    .workspace {
+      flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
+    }
+
+    /* Interactive Diagram Viewport */
+    .viewport {
+      flex: 1; position: relative; overflow: hidden; cursor: grab;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(rgba(27, 59, 43, 0.11) 1.1px, transparent 1.1px);
+      background-size: 24px 24px;
+      user-select: none;
+    }
+    .viewport.dragging { cursor: grabbing; }
+
+    .stage {
+      position: absolute; top: 0; left: 0;
+      width: 1740px; height: 1060px;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* Swimlane Columns */
+    .swimlane {
+      position: absolute; top: 16px; bottom: 16px;
+      border-radius: 20px;
+      border: 1.5px dashed rgba(27, 59, 43, 0.16);
+      background: rgba(255, 255, 255, 0.56);
+      pointer-events: none;
+    }
+    .swimlane-head {
+      height: 76px;
+      padding: 11px 15px;
+      border-bottom: 1px solid rgba(27, 59, 43, 0.1);
+      border-radius: 19px 19px 0 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .swimlane-title { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; line-height: 1.25; }
+    .swimlane-sub { font-size: 10.8px; font-weight: 700; opacity: 0.8; margin-top: 3px; line-height: 1.25; }
+    .swimlane-step {
+      font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* SVG Connectors Layer */
+    .edges-svg {
+      position: absolute; inset: 0; width: 1740px; height: 1060px;
+      overflow: visible; z-index: 5; pointer-events: none;
+    }
+    .edge-group { pointer-events: auto; cursor: pointer; }
+    .edge-hit {
+      fill: none; stroke: transparent; stroke-width: 18;
+      cursor: pointer; pointer-events: stroke;
+    }
+    .edge-path {
+      fill: none; stroke: #94A3B8; stroke-width: 2.2;
+      stroke-linecap: round;
+      transition: opacity 0.22s ease, stroke 0.22s ease, stroke-width 0.22s ease;
+      pointer-events: none;
+    }
+    .edge-flow {
+      fill: none; stroke: #FFFFFF; stroke-width: 2.4;
+      stroke-dasharray: 6 12; stroke-linecap: round;
+      opacity: 0; pointer-events: none;
+    }
+    .edge-group:hover .edge-path {
+      stroke: #1B3B2B; stroke-width: 3.6; opacity: 1 !important;
+    }
+    .edge-group.dimmed .edge-path { opacity: 0.11; stroke-width: 1.6; }
+    .edge-group.highlighted .edge-path {
+      stroke-width: 3.8; opacity: 1 !important;
+      filter: drop-shadow(0 0 5px rgba(27, 59, 43, 0.28));
+    }
+    .edge-group.highlighted .edge-flow {
+      opacity: 0.85;
+      animation: flowDash 1.15s linear infinite;
+    }
+    .edge-group.selected-edge .edge-path {
+      stroke: #E0248B !important; stroke-width: 5.2 !important; opacity: 1 !important;
+      filter: drop-shadow(0 0 8px rgba(224, 36, 139, 0.48));
+    }
+    .edge-group.selected-edge .edge-flow {
+      opacity: 1; stroke: #FFF0F7; stroke-width: 2.6;
+      animation: flowDash 0.85s linear infinite;
+    }
+
+    @keyframes flowDash {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Floating Edge Pill Label (shown ONLY on hover / focused edge so wires never overlap text!) */
+    .edge-label-layer {
+      position: absolute; inset: 0; pointer-events: none; z-index: 25;
+    }
+    .edge-pill {
+      position: absolute; transform: translate(-50%, -100%);
+      background: #10261B; color: #FFFDF7;
+      border: 1.5px solid #FF3EA5;
+      padding: 4px 10px; border-radius: 10px;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(16, 38, 27, 0.28);
+      pointer-events: none;
+    }
+    .edge-pill.secondary {
+      background: #FFFFFF; color: #1B3B2B; border-color: #10B981;
+      font-size: 10.5px; padding: 3px 8px;
+    }
+
+    /* Nodes Layer */
+    .nodes-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+    .node-card {
+      position: absolute;
+      background: var(--surface);
+      border-radius: 16px;
+      border: 2px solid var(--border);
+      box-shadow: var(--shadow-card);
+      padding: 12px 14px 11px;
+      cursor: pointer; pointer-events: auto;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.22s ease, border-color 0.2s ease;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden;
+    }
+    .node-card::before {
+      content: ''; position: absolute; top: 0; left: 0; bottom: 0; width: 5px;
+      background: var(--node-accent, #10B981);
+    }
+    .node-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--node-accent, #10B981);
+      box-shadow: 0 10px 24px rgba(16, 38, 27, 0.13);
+      z-index: 15;
+    }
+    .node-card.dimmed { opacity: 0.16; filter: saturate(0.3); }
+    .node-card.dimmed:hover { opacity: 0.72; }
+    .node-card.in-path {
+      opacity: 1 !important;
+      border-color: var(--node-accent, #10B981);
+      box-shadow: 0 6px 20px rgba(16, 38, 27, 0.14);
+      z-index: 14;
+    }
+    .node-card.selected {
+      opacity: 1 !important;
+      border-color: #E0248B !important;
+      box-shadow: var(--shadow-focus);
+      transform: translateY(-2px) scale(1.015);
+      z-index: 18;
+    }
+
+    .node-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding-left: 4px; }
+    .node-tag {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+      text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;
+    }
+    .node-roles { display: flex; gap: 4px; flex-wrap: nowrap; }
+    .role-pip {
+      font-size: 9.5px; font-weight: 800; padding: 1.5px 6px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pip-ops { background: #CCFBF1; color: #0F766E; }
+    .pip-qc { background: #FCE7F3; color: #BE185D; }
+    .pip-exec { background: #FEF3C7; color: #B45309; }
+
+    .node-title {
+      font-size: 13.5px; font-weight: 800; color: var(--text-main);
+      line-height: 1.28; margin-top: 6px; padding-left: 4px;
+    }
+    .node-desc {
+      font-size: 11.3px; color: var(--text-muted); line-height: 1.38;
+      margin-top: 4px; padding-left: 4px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .node-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-top: 8px; padding-top: 7px; padding-left: 4px;
+      border-top: 1px solid #EEF2EF;
+      font-size: 10.5px; font-weight: 700; color: #475569;
+    }
+    .node-file {
+      background: #F1F5F9; color: #334155; padding: 2px 6px; border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9.8px;
+      max-width: 158px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .expand-pill {
+      color: var(--tb-forest); background: #E6F4EC;
+      padding: 2px 8px; border-radius: 999px; font-size: 10.2px; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+    }
+    .node-card.selected .expand-pill { background: #E0248B; color: #FFFFFF; }
+
+    /* Port indicators on left/right of cards */
+    .port-dot {
+      position: absolute; width: 8px; height: 8px; border-radius: 50%;
+      background: #FFFFFF; border: 2px solid #94A3B8; top: 50%; transform: translateY(-50%);
+      pointer-events: none; transition: border-color 0.2s, background 0.2s;
+    }
+    .port-in { left: -4px; }
+    .port-out { right: -4px; }
+    .node-card.in-path .port-dot, .node-card.selected .port-dot {
+      border-color: #E0248B; background: #FF3EA5;
+    }
+
+    /* Bottom Legend / Helper Hint on Canvas */
+    .canvas-hint {
+      position: absolute; bottom: 14px; left: 16px; z-index: 19;
+      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 13px; font-size: 11.5px; color: #334155;
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      box-shadow: 0 4px 14px rgba(16, 38, 27, 0.08);
+    }
+    .hint-item { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+    .kbd {
+      background: #E2E8F0; color: #1E293B; padding: 1px 5px; border-radius: 4px;
+      font-size: 10px; font-weight: 800; font-family: monospace;
+    }
+
+    /* Right Drill-Down Inspector Drawer (Non-overlapping split panel) */
+    .inspector {
+      width: 370px; max-width: 92vw;
+      background: #FFFFFF;
+      border-left: 1.5px solid var(--border);
+      display: flex; flex-direction: column;
+      z-index: 26; flex-shrink: 0;
+      box-shadow: -6px 0 24px rgba(16, 38, 27, 0.08);
+      transition: width 0.22s ease, opacity 0.2s ease;
+    }
+    .inspector.collapsed { width: 0; border-left: none; overflow: hidden; opacity: 0; }
+    .insp-head {
+      padding: 14px 16px;
+      background: linear-gradient(135deg, #1B3B2B, #10261B);
+      color: #FFFDF7;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+      flex-shrink: 0;
+    }
+    .insp-kicker { font-size: 10.5px; font-weight: 800; color: #6EE7B7; letter-spacing: 0.03em; text-transform: uppercase; }
+    .insp-title { font-size: 16px; font-weight: 800; margin-top: 3px; line-height: 1.3; }
+    .insp-close {
+      background: rgba(255,255,255,0.14); border: none; color: #FFFFFF;
+      width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
+      font-size: 16px; font-weight: 800; flex-shrink: 0;
+    }
+    .insp-close:hover { background: rgba(255,255,255,0.28); }
+    .insp-body {
+      flex: 1; overflow-y: auto; padding: 14px 16px 24px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .insp-section {
+      background: #F8FAF9; border: 1px solid #E2EBE5; border-radius: 13px; padding: 12px;
+    }
+    .insp-sec-title {
+      font-size: 12px; font-weight: 800; color: var(--tb-forest);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-bottom: 8px;
+    }
+    .insp-summary { font-size: 12.8px; line-height: 1.55; color: #263E32; }
+
+    /* Expandable Accordion inside Inspector */
+    .acc-item {
+      border: 1px solid #DCE7E0; border-radius: 10px; background: #FFFFFF;
+      margin-bottom: 7px; overflow: hidden;
+    }
+    .acc-item:last-child { margin-bottom: 0; }
+    .acc-btn {
+      width: 100%; border: none; background: transparent; padding: 9px 11px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-family: inherit; font-size: 12.2px; font-weight: 800; color: var(--tb-forest);
+      cursor: pointer; text-align: left;
+    }
+    .acc-btn:hover { background: #F2F8F4; }
+    .acc-chevron { transition: transform 0.18s; font-size: 11px; color: #64748B; }
+    .acc-item.open .acc-chevron { transform: rotate(90deg); color: #E0248B; }
+    .acc-content {
+      display: none; padding: 0 11px 10px 11px;
+      font-size: 12px; line-height: 1.5; color: #365043;
+      border-top: 1px dashed #E5EFE8; padding-top: 8px;
+    }
+    .acc-item.open .acc-content { display: block; }
+    .acc-content ul { padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+
+    /* Clickable Link Chips in Inspector */
+    .link-chip-list { display: flex; flex-direction: column; gap: 6px; }
+    .link-chip {
+      border: 1px solid #D5E2DA; background: #FFFFFF; border-radius: 10px;
+      padding: 8px 10px; cursor: pointer; text-align: left;
+      transition: all 0.15s ease; font-family: inherit;
+    }
+    .link-chip:hover { border-color: #E0248B; background: #FFF5FA; transform: translateX(2px); }
+    .link-chip-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 800; color: var(--tb-forest); }
+    .link-chip-sub { font-size: 11px; color: #4B6558; margin-top: 3px; line-height: 1.35; }
+
+    .formula-box {
+      background: #10261B; color: #A7F3D0;
+      padding: 10px 12px; border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px; line-height: 1.5;
+      border-left: 3px solid #FF3EA5;
+    }
+
+    /* Role Matrix Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(16, 38, 27, 0.62);
+      backdrop-filter: blur(4px); z-index: 60;
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #FFFFFF; border-radius: 20px; width: 1080px; max-width: 100%;
+      max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.3); border: 1.5px solid var(--border);
+    }
+    .modal-head {
+      background: linear-gradient(135deg, #10261B, #1B3B2B); color: #FFFDF7;
+      padding: 16px 22px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-body { padding: 20px 22px; overflow-y: auto; }
+    .matrix-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .matrix-col {
+      border-radius: 16px; padding: 16px; border: 1.5px solid #E2E8F0;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .matrix-col h3 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .matrix-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .matrix-list li {
+      background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 10px;
+      padding: 9px 11px; font-size: 12.2px; line-height: 1.45; cursor: pointer;
+      transition: transform 0.14s, border-color 0.14s;
+    }
+    .matrix-list li:hover { transform: translateY(-1px); border-color: #E0248B; }
+    .matrix-list li strong { display: block; color: var(--tb-forest); font-size: 12.5px; margin-bottom: 2px; }
+
+    /* Responsive Mobile/Tablet Support */
+    @media (max-width: 1024px) {
+      .topbar { flex-wrap: wrap; padding: 9px 12px; }
+      .subbar { flex-wrap: wrap; padding: 8px 12px; }
+      .search-box input { width: 150px; }
+      .inspector {
+        position: fixed; right: 0; top: 0; bottom: 0; width: 92vw; max-width: 420px; z-index: 50;
+      }
+      .inspector.collapsed { width: 0; }
+      .matrix-grid { grid-template-columns: 1fr; }
+      .canvas-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-logo">MS</div>
+        <div style="min-width:0;">
+          <div class="brand-title">ThaiBev <span>StockMS</span> — แผนผังการเชื่อมโยงระบบ & มุมมองการใช้งาน</div>
+          <div class="brand-sub">คู่มือแนะนำโรงงานใหม่: ข้อมูลที่กรอกเข้าสู่ระบบ เชื่อมโยงสู่แดชบอร์ดหน้างาน · ควบคุมคุณภาพ (QC) · ผู้บริหาร</div>
+        </div>
+      </div>
+
+      <div class="role-tabs" id="roleTabs" role="tablist" aria-label="เลือกมุมมองตามบทบาท">
+        <button class="role-btn active" data-role="all" onclick="setRoleFilter('all')">
+          <span class="dot" style="background:#10B981;"></span> ภาพรวมทั้งระบบ (18)
+        </button>
+        <button class="role-btn" data-role="ops" onclick="setRoleFilter('ops')">
+          <span class="dot" style="background:#0D9488;"></span> 👷 หน้างาน (Operations)
+        </button>
+        <button class="role-btn" data-role="qc" onclick="setRoleFilter('qc')">
+          <span class="dot" style="background:#DB2777;"></span> 🧪 ควบคุมคุณภาพ (QC)
+        </button>
+        <button class="role-btn" data-role="exec" onclick="setRoleFilter('exec')">
+          <span class="dot" style="background:#D97706;"></span> 👔 ผู้บริหาร (Executive)
+        </button>
+      </div>
+
+      <div class="header-actions">
+        <button class="icon-btn accent" onclick="openRoleMatrix()" title="เปรียบเทียบหน้าที่และเมนูที่ควรดูของทั้ง 3 บทบาท">
+          📋 ตาราง 3 บทบาท
+        </button>
+        <button class="icon-btn" onclick="toggleInspector(!state.inspectorOpen)" title="เปิด/ซ่อนแผงรายละเอียดด้านขวา">
+          ℹ️ รายละเอียด
+        </button>
+        <button class="icon-btn" onclick="resetFocus()" title="ล้างการเลือกทั้งหมด (ESC)">
+          ↺ รีเซ็ต
+        </button>
+        <button class="icon-btn" onclick="toggleFullscreen()" id="fsBtn" title="โหมดเต็มจอสำหรับพรีเซ้นต์">
+          ⛶ เต็มจอ
+        </button>
+      </div>
+    </header>
+
+    <!-- SUBBAR: ROLE BRIEF + SEARCH + ZOOM -->
+    <div class="subbar">
+      <div class="role-brief" id="roleBrief"></div>
+      <div class="subbar-right">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="searchInput" placeholder="ค้นหาเมนู, KPI, SAP, QC..." oninput="handleSearch(this.value)" />
+        </div>
+        <div class="zoom-group">
+          <button class="zoom-btn" onclick="zoomBy(-0.12)" title="ซูมออก">−</button>
+          <span class="zoom-val" id="zoomLabel">100%</span>
+          <button class="zoom-btn" onclick="zoomBy(0.12)" title="ซูมเข้า">+</button>
+          <button class="zoom-btn" onclick="fitToScreen()" title="จัดพอดีหน้าจอ" style="border-left:1px solid var(--border);">พอดีจอ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <div class="viewport" id="viewport">
+        <div class="stage" id="stage">
+          <!-- Swimlane backgrounds rendered by JS -->
+          <div id="swimlanesLayer"></div>
+          <!-- SVG Connectors rendered by JS -->
+          <svg class="edges-svg" id="edgesSvg" viewBox="0 0 1740 1060">
+            <defs>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#94A3B8" />
+              </marker>
+              <marker id="arrow-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#059669" />
+              </marker>
+              <marker id="arrow-ops" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0D9488" />
+              </marker>
+              <marker id="arrow-qc" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#DB2777" />
+              </marker>
+              <marker id="arrow-exec" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D97706" />
+              </marker>
+              <marker id="arrow-pink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#E0248B" />
+              </marker>
+            </defs>
+            <g id="edgesGroup"></g>
+          </svg>
+          <!-- Edge Floating Labels (only visible for active/hovered wires) -->
+          <div class="edge-label-layer" id="edgeLabelLayer"></div>
+          <!-- Node Cards Layer -->
+          <div class="nodes-layer" id="nodesLayer"></div>
+        </div>
+
+        <div class="canvas-hint">
+          <span class="hint-item"><span class="dot" style="background:#E0248B;"></span> คลิก <b>กล่องข้อมูล</b> เพื่อ Highlight เส้นทางเชื่อมโยง & แตกดูรายละเอียดภายใน</span>
+          <span class="hint-item"><span class="dot" style="background:#059669;"></span> คลิก <b>เส้นเชื่อมโยง</b> โดยตรงเพื่อดูข้อมูลและสูตรที่ส่งผ่านเส้นนั้น</span>
+          <span class="hint-item">ลากพื้นหลังเพื่อเลื่อน · <span class="kbd">Scroll</span> ซูม · <span class="kbd">ESC</span> ล้างเลือก</span>
+        </div>
+      </div>
+
+      <!-- RIGHT DRILL-DOWN INSPECTOR -->
+      <aside class="inspector collapsed" id="inspector">
+        <div class="insp-head" id="inspHead">
+          <div>
+            <div class="insp-kicker" id="inspKicker">INTERACTIVE ARCHITECTURE GUIDE</div>
+            <div class="insp-title" id="inspTitle">คลิกที่กล่องหรือเส้นเชื่อมโยงเพื่อดูรายละเอียด</div>
+          </div>
+          <button class="insp-close" onclick="toggleInspector(false)" title="ซ่อนแผงรายละเอียด">×</button>
+        </div>
+        <div class="insp-body" id="inspBody"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 3-ROLE COMPARISON MATRIX MODAL -->
+  <div class="modal-backdrop" id="roleMatrixModal" onclick="if(event.target===this) closeRoleMatrix()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#6EE7B7;letter-spacing:0.04em;">ROLE-BASED ADOPTION GUIDE · คู่มือสำหรับโรงงานใหม่</div>
+          <h2 style="font-size:18px;font-weight:800;margin-top:2px;">เปรียบเทียบ: หน้างาน · ควบคุมคุณภาพ (QC) · ผู้บริหาร ดูอะไรบ้าง?</h2>
+        </div>
+        <button class="insp-close" onclick="closeRoleMatrix()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="matrix-grid" id="matrixGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SWIMLANE DEFINITIONS (Fixed non-overlapping geometry: 1700 x 1030)
+    // =========================================================================
+    const SWIMLANES = [
+      {
+        id: 'col1', x: 24, w: 334,
+        title: '1. ข้อมูลที่โรงงานกรอกเข้าระบบ',
+        sub: 'กรอกครั้งเดียว ซิงค์เชื่อมทั้ง 2 ระบบทันที',
+        badge: 'INPUTS',
+        bg: 'rgba(236, 253, 245, 0.72)', headBg: '#D1FAE5', color: '#065F46', badgeBg: '#059669', badgeText: '#FFFFFF'
+      },
+      {
+        id: 'col2', x: 482, w: 314,
+        title: '2. กลไกประมวลผลกลาง & ซิงค์',
+        sub: 'FIFO · ความจุสุทธิ · Spec QC · คลาวด์',
+        badge: 'ENGINES',
+        bg: 'rgba(241, 245, 249, 0.78)', headBg: '#E2E8F0', color: '#1E293B', badgeBg: '#1B3B2B', badgeText: '#6EE7B7'
+      },
+      {
+        id: 'col3', x: 920, w: 344,
+        title: '3. แดชบอร์ดหน้างาน & ควบคุมคุณภาพ',
+        sub: 'งานรายวัน · OSP · ผังถัง 3D · ผล Lab QC',
+        badge: 'OPS & QC',
+        bg: 'rgba(240, 253, 250, 0.72)', headBg: '#CCFBF1', color: '#115E59', badgeBg: '#0D9488', badgeText: '#FFFFFF'
+      },
+      {
+        id: 'col4', x: 1388, w: 330,
+        title: '4. แดชบอร์ดผู้บริหาร & ส่วนกลาง',
+        sub: 'CVD · เทียบทุกโรงงาน · Audit & Rollback',
+        badge: 'EXECUTIVE',
+        bg: 'rgba(255, 251, 235, 0.78)', headBg: '#FEF3C7', color: '#92400E', badgeBg: '#D97706', badgeText: '#FFFFFF'
+      }
+    ];
+
+    // =========================================================================
+    // 2. ROLE PLAYBOOKS
+    // =========================================================================
+    const ROLE_PLAYBOOKS = {
+      all: {
+        badge: '🌐 ภาพรวมทั้งระบบ (18 โมดูล · 25 เส้นเชื่อมโยง)',
+        badgeBg: '#E6F4EC', badgeColor: '#1B3B2B',
+        text: 'กรอกข้อมูลรับ-จ่าย-ปรุง-กลั่น-QC เพียงครั้งเดียว ระบบเชื่อมโยงอัตโนมัติสู่เอกสาร OSP, ผังถัง 3D, แดชบอร์ดควบคุมคุณภาพ และศูนย์วิเคราะห์ผู้บริหารทุกโรงงาน'
+      },
+      ops: {
+        badge: '👷 มุมมองหน้างาน (Operations)',
+        badgeBg: '#CCFBF1', badgeColor: '#0F766E',
+        text: 'กรอกรับ-จ่ายประจำวัน (ข้อ 1–4) แล้วตรวจสอบ: % ถังคงโรง, ถังค้าง <20,000 L, ผังถัง 3D / Layer 50x, พิมพ์แบบฟอร์ม OSP (PDF A3 1 หน้า) และ Export Excel 3 ชีท'
+      },
+      qc: {
+        badge: '🧪 มุมมองควบคุมคุณภาพ (QC / Lab)',
+        badgeBg: '#FCE7F3', badgeColor: '#9D174D',
+        text: 'ควรโฟกัส: ถังรอวิเคราะห์ (≥95%), ผลตรวจ 6 ค่าหลัก (ดีกรี/pH/กรด/อัลดีไฮด์/ฟูเซล/ความขุ่น), อายุเก็บบ่ม 40°/70° ต้นทาง, เปลี่ยนกระดาษกรอง และสอบกลับข้างขวด 5 ขั้นตอน'
+      },
+      exec: {
+        badge: '👔 มุมมองผู้บริหาร (Executive / Admin)',
+        badgeBg: '#FEF3C7', badgeColor: '#92400E',
+        text: 'ควรโฟกัส: ค่า CVD 70° (เดือน/วันคงเหลือ), กราฟแนวโน้มเทียบ Upper/Lower WV, เปรียบเทียบทุกโรงงานเทียบเกณฑ์ ≥95%, ต้นทุนกระดาษกรอง (บาท/L), Audit รายถัง และ Logs ย้อนข้อมูล'
+      }
+    };
+
+    // =========================================================================
+    // 3. NODE CATALOG (18 Nodes with exact non-overlapping coordinates & drill-downs)
+    // =========================================================================
+    const NODES = [
+      // --- COLUMN 1: DATA INPUTS (x=38, w=306, h=148, gap=24) ---
+      {
+        id: 'in_bottling', col: 1, x: 38, y: 118, w: 306, h: 152,
+        accent: '#059669', tag: 'INPUT · ข้อ 1–2', tagBg: '#D1FAE5', tagColor: '#065F46',
+        roles: ['ops', 'exec'],
+        title: 'จ่ายบรรจุ อ.111 -> อ.113 & ตกพื้น',
+        desc: 'บันทึกจ่ายน้ำสุรา 40° เข้าถังรอบรรจุ (เช่น 2319 / 2303), ยอดจ่ายบรรจุจริง, น้ำสุราตกพื้น และเลขใบโอน (311)',
+        file: 'Frontend.html (ข้อ 1–2)',
+        summary: 'จุดบันทึกขาจ่ายน้ำสุราสำเร็จรูปจากอาคาร 111 ส่งไปยังถังรอบรรจุอาคาร 113 เพื่อเข้าสายการบรรจุ พร้อมตรวจความถูกต้องของยอดยกมา-รับ-จ่าย-ตกพื้น และตรวจสอบเลขที่ใบโอน (311) 10 หลักอัตโนมัติ',
+        formula: 'คงเหลือถังรอบรรจุ = ยกมา + รับโอนจาก อ.111 − จ่ายบรรจุจริง − ตกพื้น',
+        sections: [
+          {
+            title: 'ข้อมูลที่หน้างานกรอก',
+            items: [
+              'เลือกถัง อ.111 ต้นทางและปริมาณที่ส่งเข้าถังรอบรรจุ (รองรับโรงงานที่มี 1 ถัง เช่น 2319 หรือ 2 ถัง อัตโนมัติ)',
+              'กรอกยอดจ่ายบรรจุจริง (ลิตร) และน้ำสุราตกพื้น (Floor Loss)',
+              'กรอกเลขที่ใบโอน (311) — ระบบเตือนทันทีหากไม่ครบ 10 หลัก (แต่ยังบันทึกได้กรณีรอออกเลข)'
+            ]
+          },
+          {
+            title: 'ประโยชน์ต่อระบบปลายทาง',
+            items: [
+              'ตัดยอด FIFO อัตโนมัติจากเลเยอร์เก่าสุดของถัง อ.111 เพื่อบันทึกประวัติอายุเก็บบ่มที่จ่ายบรรจุจริง',
+              'ส่งยอดจ่ายบรรจุรายวันไปคำนวณอัตราการใช้เฉลี่ย (L/วัน) และวันคงเหลือใน Daily Report'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'in_blending', col: 1, x: 38, y: 294, w: 306, h: 152,
+        accent: '#059669', tag: 'INPUT · ข้อ 3', tagBg: '#D1FAE5', tagColor: '#065F46',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'ปรุงสุราประจำวัน & ใบโอน/ตัด/รับ',
+        desc: 'Batch No. เริ่มที่ 1 ทุกวันที่ 1 อัตโนมัติ · ปรุงหลายอัตรา · ยอด 70° (ลิตร) · SAP 311 / 261 / 521',
+        file: 'Frontend.html (ข้อ 3.1–3.8)',
+        summary: 'ศูนย์คำนวณและบันทึกการปรุงสุรา 70° เป็น 40° (หรือดีกรีอื่น) ระบบรันเลขถังปรุง (Batch No.) ใหม่อัตโนมัติทุกวันที่ 1 ของเดือน รองรับหลายอัตราการปรุงในวันเดียว คำนวณน้ำดีมิน (Demin) และแยกเอกสาร SAP 311 / 261 / 521 ชัดเจน',
+        formula: 'น้ำดีมินที่ใช้ = ยอดรับปรุง 40° รวม − ยอดเบิก 70° ต้นทางรวม\nจัดสรรลงถัง อ.111 ตามพื้นที่ว่าง (Need-to-Full) และโอนล้นอัตโนมัติ',
+        sections: [
+          {
+            title: 'ฟังก์ชันช่วยงานหน้างาน (ข้อ 3.1–3.8)',
+            items: [
+              'ข้อ 3.2: Batch No. เริ่มต้นที่ 1 อัตโนมัติทุกวันที่ 1 และรันต่อเนื่องจนสิ้นเดือน',
+              'ข้อ 3.4: ยอดถัง 70° จ่ายไปปรุง (หน่วยลิตร) แทนหน่วยเท เดิม',
+              'ข้อ 3.5: เพิ่มอัตราค่าปรุงได้หลายค่าในวันเดียว (Multi-Rate) พร้อมกำหนดช่วงถังปรุง',
+              'ข้อ 3.7–3.8: เรียงลำดับถังปรุงที่ 1..N รายวัน, ใส่ใบตัดน้ำสุรา (261) และใบรับน้ำสุรา (521) แถวรวมสุดท้าย'
+            ]
+          },
+          {
+            title: 'ข้อมูลที่เชื่อมต่อไปยัง QC และผู้บริหาร',
+            items: [
+              'สร้างเลเยอร์น้ำสุรา 40° ใหม่พร้อมผูก Batch ต้นทาง 70° สำหรับคำนวณ "ตัวแทนวันบ่ม 70° ต้นทาง"',
+              'ส่งยอดเบิก 70° รายวันไปคำนวณค่า CVD 70° (จำนวนเดือน/วันคงเหลือ)'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'in_distill', col: 1, x: 38, y: 470, w: 306, h: 152,
+        accent: '#059669', tag: 'INPUT · ข้อ 4', tagBg: '#D1FAE5', tagColor: '#065F46',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'รับกลั่น D1–D4 & โอนย้าย 70°/40°',
+        desc: 'รับกลั่นแยกถัง+ใบจอง (521) · แหล่งกากน้ำตาล · โอนโรงบ่ม->อ.110 (311) · โอน 40° กรองซ้ำ',
+        file: 'Frontend.html (ข้อ 4.1–4.3)',
+        summary: 'บันทึกรับน้ำสุรา 70° จากหม้อกลั่น D1–D4 เข้าถังโรงบ่มหรือ อ.110 พร้อมผูกแหล่งกากน้ำตาลและเลขใบจอง (521) แยกตามจำนวนถังที่รับ รวมถึงการโอนย้าย 70° และโอนย้าย 40° (กรณีขุ่น/กรองซ้ำ/ปรับสัดส่วน)',
+        formula: 'รับกลั่นเข้า อ.110 -> บันทึกช่อง "รับ กลั่น/ปรุง" ใน OSP & Excel\nรับกลั่นเข้าโรงบ่ม -> บันทึกช่องรับโอน/รับกลั่น พร้อมเริ่มนับอายุบ่ม 14 วัน',
+        sections: [
+          {
+            title: 'รายละเอียดข้อ 4.1 – 4.3',
+            items: [
+              'ข้อ 4.1: กรอกยอดหม้อกลั่น D1–D4, เลือกแหล่งกากน้ำตาล และใส่เลขใบจองน้ำสุรากลั่น (521) แยกตามถังที่รับ (รับ 2 ถัง = 2 เลขที่)',
+              'ข้อ 4.2: โอนย้าย 70° จากโรงบ่ม -> อาคาร 110 พร้อมเลขที่ใบโอน (311)',
+              'ข้อ 4.3: โอนย้าย 40° ภายใน อ.111 (ระบุเหตุผล เช่น ขุ่นต้องกรองซ้ำ, Hold รอตรวจ) พร้อมติดแท็กกรองซ้ำ'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'in_qc_filter', col: 1, x: 38, y: 646, w: 306, h: 152,
+        accent: '#DB2777', tag: 'INPUT · QC / LAB', tagBg: '#FCE7F3', tagColor: '#9D174D',
+        roles: ['qc', 'ops'],
+        title: 'ผลตรวจ Lab QC 6 ค่า & กระดาษกรอง',
+        desc: 'ดีกรี · pH · กรด · อัลดีไฮด์ · ฟูเซล · ความขุ่น (แก้ย้อนหลังได้แม้จ่ายหมดแล้ว) + สต็อก/เปลี่ยนกระดาษกรอง',
+        file: 'index.html / dashboard.html',
+        summary: 'บันทึกผลการวิเคราะห์คุณภาพน้ำสุราจากห้องปฏิบัติการครบ 6 พารามิเตอร์มาตรฐาน และบันทึกสต็อก/รอบเปลี่ยนกระดาษกรองสุรา (รองรับหลายยี่ห้อ/หลายเครื่องกรอง)',
+        formula: 'สถานะ QC = PASS เมื่อครบ 6 ค่าอยู่ในเกณฑ์มาตรฐาน · ISSUE เมื่อมีค่าออกนอกสเปค\nอัตราใช้กระดาษกรอง = ปริมาณสุราที่กรอง (L) ÷ จำนวนแผ่นที่ใช้',
+        sections: [
+          {
+            title: 'พารามิเตอร์ QC 6 ค่า & จุดเด่นใหม่',
+            items: [
+              'ดีกรีแอลกอฮอล์ (Degree), ค่า pH, ปริมาณกรด (Acid), อัลดีไฮด์ (Aldehyde), ฟูเซลออยล์ (Fusel Oil), ความขุ่น (Turbidity)',
+              'แก้ไขผลวิเคราะห์ย้อนหลังได้ทุกเมื่อ แม้เลเยอร์น้ำสุรานั้นจะถูกจ่ายบรรจุหมดไปแล้วก็ตาม (ผ่านปุ่ม ✎ แก้ QC ในตารางประวัติและ Dashboard)',
+              'ตั้งค่าเกณฑ์มาตรฐาน QC เฉพาะโรงงานได้ (ปลดล็อกสิทธิ์ QC Power User)'
+            ]
+          },
+          {
+            title: 'ระบบสต็อกและรอบเปลี่ยนกระดาษกรอง',
+            items: [
+              'บันทึกยี่ห้อ/รุ่น/ราคาต่อแผ่น/สต็อกขั้นต่ำ และสูตรจำนวนแผ่นต่อเครื่องกรอง',
+              'ตัดสต็อกอัตโนมัติเมื่อบันทึกรอบเปลี่ยน พร้อมคำนวณ L/แผ่น และต้นทุนบาท/ลิตร'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'in_master', col: 1, x: 38, y: 822, w: 306, h: 152,
+        accent: '#059669', tag: 'INPUT · SETUP', tagBg: '#D1FAE5', tagColor: '#065F46',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'ตั้งค่าถัง อาคาร & ความจุใช้งาน',
+        desc: 'Master Setup ถัง/อาคาร/ดีกรี · Check List เลือกถังรวมความจุ · ถังปรับปรุง/ทัณฑ์บน · สถานะ Hold',
+        file: 'index.html (ตั้งค่าระบบ)',
+        summary: 'ศูนย์กำหนดโครงสร้างกายภาพของโรงงานแต่ละแห่ง (Multi-Tenant อิสระ 13 โรงงาน) กำหนดความจุถังจริง Check List ว่าจะรวมถังไหนเข้า Working Volume พร้อมระบุสถานะถังปรับปรุง/ทัณฑ์บน/Hold',
+        formula: 'ความจุใช้งานสุทธิ = Σ(ความจุถังที่ติ๊ก Check List) − ถังปรับปรุง − ถังทัณฑ์บน − ถังปรุง 1-2',
+        sections: [
+          {
+            title: 'ตั้งค่าที่รองรับทุกโรงงาน',
+            items: [
+              'เพิ่ม/ลบ/แก้ไข อาคาร ถังเก็บ ถังรอบรรจุ (เช่น 2319 หรือ 2303/2304) และกลุ่มดีกรี (70°, 40°, 35°, 30°, 28°)',
+              'Check List ความจุใช้งาน: ติ๊กเลือกได้อิสระว่าถังไหนควรนำไปรวมในความจุรวมทั้ง 2 ระบบ',
+              'กำหนดถัง "ปรับปรุง (Repair)" หรือ "ทัณฑ์บน (Bonded)" -> หักความจุและ Highlight แสดงชัดเจนทุกหน้าจอ',
+              'เปิด/ปิดสถานะ Hold ถัง พร้อมบันทึกเหตุผลเมื่อพบปัญหาคุณภาพ'
+            ]
+          }
+        ]
+      },
+
+      // --- COLUMN 2: CORE ENGINES (x=496, w=286, h=176, gap=36) ---
+      {
+        id: 'eng_bridge', col: 2, x: 496, y: 134, w: 286, h: 176,
+        accent: '#1B3B2B', tag: 'CORE · SYNC BRIDGE', tagBg: '#E2E8F0', tagColor: '#1E293B',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'StockMS Bridge (ซิงค์ 2 ทิศทาง)',
+        desc: 'เชื่อม Frontend.html <-> index.html ระดับ 0.001 L · กันข้อมูลเบิ้ลด้วย Tx ID · ตรวจ SAP 10 หลัก · ยอดยกมาอัตโนมัติ',
+        file: 'stockms-bridge.js',
+        summary: 'สะพานข้อมูลกลางที่แปลงแบบฟอร์มการทำงานรายวัน (Frontend.html) ให้เป็นรายการเดินบัญชีมาตรฐาน (liquor_transactions) ของ index.html และแปลงย้อนกลับได้สมบูรณ์แบบ 100% พร้อมระบบป้องกันรายการซ้ำ (Deduplication by tx.id)',
+        formula: 'Frontend Day Form ⇄ StockMSBridge ⇄ liquor_transactions (0.001 L Precision)\nAuto-Dedup by tx.id (ป้องกันยอดทะลุ 100% จากการซิงค์ซ้ำ)',
+        sections: [
+          {
+            title: 'ความสามารถหลักของ Bridge',
+            items: [
+              'เชื่อมโยงข้อมูลทั้ง 2 หน้าจอแบบ Real-Time ข้ามแท็บ (BroadcastChannel) และข้ามเครื่อง (Firebase)',
+              'ตรวจเลขที่ SAP (311 / 261 / 521) 10 หลัก และซิงค์ช่องกรอกข้อมูลครบเท่ากันทั้ง 2 หน้าจอ',
+              'ระบบ Deduplication อัตโนมัติ (dedupeTransactionsById) ป้องกันข้อมูลเบิ้ลและการคืนชีพถังปรุงสุราที่ลบไปแล้ว',
+              'ระบบ Draft Auto-Save ทุก 1 นาที (ไม่เปลืองโควต้า Cloud) และซิงค์ Cloud เมื่อกดบันทึก/ลบ'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'eng_fifo', col: 2, x: 496, y: 348, w: 286, h: 176,
+        accent: '#1B3B2B', tag: 'CORE · FIFO & AGING', tagBg: '#E2E8F0', tagColor: '#1E293B',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'FIFO Layer & Aging Engine',
+        desc: 'จำลองชั้นเลเยอร์น้ำสุราเข้าก่อน-ออกก่อน · คำนวณอายุเก็บบ่ม 40° และตัวแทนวันบ่ม 70° ดีกรีสูงต้นทาง',
+        file: 'index.html / Frontend.html',
+        summary: 'หัวใจการคำนวณสต็อกเชิงลึกแบบ First-In First-Out (FIFO) เก็บประวัติทุกชั้น (Layer) ที่เติมเข้าถัง ทำให้ทราบวันบ่มที่แท้จริงของสุราแต่ละชั้น และสามารถตามรอยย้อนกลับจากวันจ่ายบรรจุไปจนถึงหม้อกลั่นและกากน้ำตาลต้นทาง',
+        formula: 'ตัวแทนอายุบ่มถัง = อายุของเลเยอร์เก่าที่สุดที่ยังเหลืออยู่ในถัง (วัน)\nตัวแทนวันบ่ม 70° ต้นทาง = ค่าเฉลี่ยถ่วงน้ำหนักอายุบ่มของถัง 70° ที่ใช้ปรุงBatchนั้น',
+        sections: [
+          {
+            title: 'กลไก FIFO & การบ่มมาตรฐาน',
+            items: [
+              'เมื่อโอนย้ายถัง (Transfer) ระบบยกชั้นเลเยอร์พร้อมวันที่รับจริงและผล QC ติดตามไปยังถังปลายทาง',
+              'เกณฑ์บ่มมาตรฐาน: น้ำสุรา 70° >= 14 วัน | น้ำสุรา 40° >= 7 วัน (ปรับได้ตามกลุ่มดีกรี)',
+              'คำนวณประวัติวันบ่มย้อนหลังเฉพาะถังที่จ่ายบรรจุแล้ว แยกกรอง 40° / 70° ได้ชัดเจน'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'eng_cap_qc', col: 2, x: 496, y: 562, w: 286, h: 176,
+        accent: '#1B3B2B', tag: 'CORE · CAP & SPEC', tagBg: '#E2E8F0', tagColor: '#1E293B',
+        roles: ['ops', 'qc', 'exec'],
+        title: 'Capacity & QC Spec Engine',
+        desc: 'คำนวณ Working Volume สุทธิตาม Check List · หักถังปรับปรุง/ทัณฑ์บน/ถังปรุง · ประเมิน Spec QC 6 ค่า & ≥95%',
+        file: 'firebase-sync.js (DegreeGroups)',
+        summary: 'เครื่องยนต์กลางที่รับประกันว่าตัวเลข "% ความจุคงโรง" และ "สถานะ QC" ของทุกหน้าจอ (`index.html`, `Frontend.html`, `dashboard.html`) ตรงกันเป๊ะทุกจุด โดยใช้กติกาเดียวในการหักถังปรับปรุง ทัณฑ์บน ถังปรุง 1-2 และถังที่ไม่ได้ติ๊ก Check List',
+        formula: '% ความจุสุทธิ = (ปริมาณรวมเฉพาะถังใช้งาน ÷ ความจุรวมเฉพาะถังใช้งาน) × 100\nเงื่อนไขรอวิเคราะห์ QC = ถัง 40° ที่มีปริมาณ ≥ 95% ของความจุ และยังไม่มีผล Lab',
+        sections: [
+          {
+            title: 'กฎการคำนวณที่เป็นมาตรฐานเดียวทั้งระบบ',
+            items: [
+              'ไม่รวมถังปรุงสุรา 1–2 (Blending Vessels) ในความจุคงโรง และไม่แสดงในผังถังหากโรงงานไม่ได้ใช้งาน',
+              'หักความจุและปริมาณของถัง "ปรับปรุง (Repair)", "ทัณฑ์บน (Bonded)" และถังที่นำ Check List ออกพร้อมกันทั้งเศษและส่วน',
+              'ประเมิน Spec QC ทั้ง 6 ค่าแบบ Real-Time เพื่อแจ้งเตือน Issue และคัดแยกถัง ≥95% ที่รอตรวจ Lab'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'eng_cloud', col: 2, x: 496, y: 776, w: 286, h: 176,
+        accent: '#1B3B2B', tag: 'CORE · CLOUD & AUDIT', tagBg: '#E2E8F0', tagColor: '#1E293B',
+        roles: ['ops', 'exec'],
+        title: 'Firebase Cloud + Cache & Audit',
+        desc: 'แบ่ง Chunk รายเดือน · IndexedDB Cache ลด Read >95% · รองรับ 13 โรงงานฟรีแพลน · Snapshot ย้อนข้อมูล',
+        file: 'firebase-sync.js',
+        summary: 'โครงสร้างฐานข้อมูลคลาวด์แบบ Multi-Tenant แยกคลังแต่ละโรงงานเด็ดขาด ออกแบบ Monthly Chunk Partitioning + IndexedDB Cache เพื่อรองรับ 13 โรงงานภายใต้ Firebase Spark Free Plan พร้อมระบบบันทึก Log และ Snapshot สำหรับย้อนข้อมูลรายโรงงาน',
+        formula: 'Monthly Chunk (chunk_YYYY-MM) -> แก้/ลบ 1 วัน เขียนแค่ 1 Chunk\nIndexedDB Hash Check -> โหลดซ้ำเสีย 0 Reads สำหรับเดือนที่ไม่เปลี่ยนแปลง',
+        sections: [
+          {
+            title: 'ความปลอดภัย & การประหยัดโควต้า (13 โรงงาน)',
+            items: [
+              'แยกสิทธิ์สิทธิ์ชัดเจน: บัญชีโรงงานเห็นและแก้ได้เฉพาะโรงงานตนเอง (ซ่อนปุ่ม Import ให้เฉพาะ Admin)',
+              'รองรับการเปลี่ยนรหัสผ่านเองได้ทันทีโดยไม่หลุดออกจากระบบ',
+              'เก็บ Telemetry โควต้า Read/Write/Delete/Egress/Storage รายวัน-รายเดือนเทียบเพดานฟรีแพลน'
+            ]
+          }
+        ]
+      },
+
+      // --- COLUMN 3: OPS & QC OUTPUTS (x=934, w=316, h=152, gap=24) ---
+      {
+        id: 'out_ops_dash', col: 3, x: 934, y: 118, w: 316, h: 152,
+        accent: '#0D9488', tag: '👷 หน้างาน · DASHBOARD', tagBg: '#CCFBF1', tagColor: '#0F766E',
+        roles: ['ops'],
+        title: 'แดชบอร์ดคงโรงประจำวัน & ค้างถัง',
+        desc: 'การ์ด % ถัง 70°/40° ชัดเจน 2 ตำแหน่ง · ยอดยกมา-รับ-จ่าย-คงเหลือ · แจ้งเตือนถังค้าง <20K · Highlight ปรับปรุง/ทัณฑ์บน',
+        file: 'Frontend.html / index.html',
+        summary: 'หน้าจอสรุปภาพรวมหน้างานประจำวัน ดูได้ทันทีใน 5 วินาทีว่าแต่ละอาคาร (โรงบ่ม 70°, อ.110, อ.111, อ.113) เหลือพื้นที่ว่างกี่ลิตร มีถังไหนต่ำกว่าเกณฑ์ค้างถัง 20,000 L หรือติดสถานะปรับปรุง/ทัณฑ์บน/Hold',
+        formula: 'พื้นที่ว่างรับได้ (Free Space) = ความจุใช้งานสุทธิ − ปริมาณคงเหลือสุทธิ',
+        sections: [
+          {
+            title: 'สิ่งที่หน้างานควรดูทุกเช้า',
+            items: [
+              'เปอร์เซ็นต์คงโรง 70° และ 40° (ทศนิยม 2 ตำแหน่ง) เพื่อคุมสต็อกไม่ให้ล้นหรือขาด',
+              'การ์ดสรุป 4 กิจกรรมวันนี้: ปรุงสุรา 40°, จ่ายบรรจุ อ.113, รับกลั่น D1–D4, คงเหลือถังรอบรรจุ',
+              'กราฟแท่งเปรียบเทียบคงเหลือ vs Working Volume รายถัง แยกตามอาคาร (ขยายเต็มจอได้)',
+              'ป้ายเตือนถังค้างต่ำกว่า 20,000 L, ถัง Hold และถังปรับปรุง/ทัณฑ์บน'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'out_ops_docs', col: 3, x: 934, y: 294, w: 316, h: 152,
+        accent: '#0D9488', tag: '👷 หน้างาน · REPORTS', tagBg: '#CCFBF1', tagColor: '#0F766E',
+        roles: ['ops', 'exec'],
+        title: 'แบบฟอร์ม OSP (PDF A3) & Excel',
+        desc: 'OSP-EFM-BD-01-01/00 พิมพ์ 1 หน้าเต็ม A3 ช่องหมายเหตุครบ · Daily Report · Export Excel 3 ชีทพร้อมส่ง',
+        file: 'Frontend.html / index.html',
+        summary: 'ลดภาระการทำเอกสารซ้ำซ้อนจาก 1 ชั่วโมงเหลือ 1 คลิก สร้างรายงานทางการ OSP-EFM-BD-01-01/00 แบบ Autofit คอลัมน์เต็มสัดส่วนหน้า A3 ไม่อัดฟอนต์จนอ่านยาก พร้อมไฟล์ Excel 3 ชีท (รายงานประจำวัน + RawData + บันทึกการปรุง) และ Daily Report ประจำวัน/เดือน/ปี',
+        formula: 'รับกลั่น D1–D4 ลง อ.110 -> แสดงอัตโนมัติในช่อง "รับ กลั่น/ปรุง" ทั้ง PDF และ Excel',
+        sections: [
+          {
+            title: 'เอกสารที่ออกได้อัตโนมัติ',
+            items: [
+              'OSP-EFM-BD-01-01/00 (PDF A3 Landscape 1 หน้าเต็ม): ตารางกระทบยอดทุกถัง ช่องหมายเหตุขยายเต็มไม่ตัดคำ',
+              'Export Excel (.xlsx) 3 ชีท: แบบฟอร์ม OSP, ตาราง RawData กระทบยอด, และรายละเอียดใบโอน 311/261/521',
+              'Daily Report (index.html): สรุปยอดยกมา-รับ-จ่าย-คงเหลือ วัน/MTD/YTD, น้ำดีมิน และจำนวนวันคงเหลือ'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'out_ops_layout', col: 3, x: 934, y: 470, w: 316, h: 152,
+        accent: '#0D9488', tag: '👷 หน้างาน · VISUAL 3D', tagBg: '#CCFBF1', tagColor: '#0F766E',
+        roles: ['ops', 'qc'],
+        title: 'ผังถัง 3D Stock Layout & Layer 50x',
+        desc: 'ดูระดับน้ำสุรา 3D รายอาคาร · เลเยอร์ซูมขยาย 50 เท่า + กรองรายถัง · ย้อนดูสถานะถังตามวันที่ · รองรับมือถือ',
+        file: 'index.html (Stock Layout)',
+        summary: 'เห็นภาพคลังสุราทั้งโรงงานเหมือนเดินตรวจหน้าถังจริง แสดงถัง 3D แยกตามอาคารและสีตามดีกรี (ไม่ปนถังปรุงสุราที่ไม่มีอยู่จริง) พร้อมกราฟ Layer Visualization ที่กดขยายและซูมได้ถึง 50 เท่าเพื่อดูเลเยอร์บางๆ ชัดเจนทุกชั้น',
+        formula: 'คลิกถัง 3D ใดก็ได้ -> กรองตาราง History Log เฉพาะถังนั้นทันที',
+        sections: [
+          {
+            title: 'การใช้งานสำหรับหน้างานและมือถือ',
+            items: [
+              'Stock Layout 3D: ดู % เติมถัง, ป้าย Active/Next In Line, อายุบ่ม (พร้อม/กำลังบ่ม), ถังซ่อมบำรุง/ทัณฑ์บน',
+              'เลือกวันที่ย้อนหลังใน Stock Layout เพื่อจำลองภาพคลัง ณ วันนั้นได้ทันที',
+              'Layer Visualization ขยายเต็มจอ + เลือกฟิลเตอร์รายถัง + ปรับสเกลซูมสูงสุด 50x',
+              'Responsive Mobile View: เปิดตรวจระดับถังและบันทึกข้อมูลจากสมาร์ทโฟนหน้างานได้ครบทุกฟังก์ชัน'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'out_qc_hub', col: 3, x: 934, y: 646, w: 316, h: 152,
+        accent: '#DB2777', tag: '🧪 ควบคุมคุณภาพ · LAB QC', tagBg: '#FCE7F3', tagColor: '#9D174D',
+        roles: ['qc'],
+        title: 'ศูนย์ควบคุมคุณภาพ 6 ค่า & รอตรวจ ≥95%',
+        desc: 'แจ้งเตือนถังเต็ม ≥95% ที่ยังไม่ตรวจ · QC Dashboard กราฟเปรียบเทียบ 6 ค่า · แจ้งเตือนนอกสเปค · แก้ QC ย้อนหลัง',
+        file: 'dashboard.html / index.html',
+        summary: 'ศูนย์บัญชาการของทีมควบคุมคุณภาพ (QC / Lab) รวมทุกอย่างที่ต้องเฝ้าระวังไว้ในหน้าเดียว ตั้งแต่คิวถังที่เติม ≥95% รอเก็บตัวอย่าง ไปจนถึงกราฟเปรียบเทียบ 6 ค่าเคมีและรายการที่หลุดสเปค',
+        formula: 'คิวรอวิเคราะห์ = ถัง 40° ที่มี Volume ≥ 95% Cap และเลเยอร์ล่าสุดยังไม่มีผล QC',
+        sections: [
+          {
+            title: 'สิ่งที่ทีมควบคุมคุณภาพ (QC) ควรดูเป็นประจำ',
+            items: [
+              'ป้ายแจ้งเตือน "รอวิเคราะห์ (≥95%)" บนแถบด้านบน -> กดดูรายชื่อถังพร้อมกรอกผล Lab ได้ทันที',
+              'กราฟ Radar & Custom QC Compare: เทียบค่า ดีกรี, pH, กรด, อัลดีไฮด์, ฟูเซล, ความขุ่น ย้อนหลังรายถัง/รายเดือน',
+              'แจ้งเตือน QC Issue & ถัง Hold: ตรวจสอบรายการที่ออกนอก Spec และสั่ง Hold ถังป้องกันหลุดจ่ายบรรจุ',
+              'ปุ่มแก้ไขผลวิเคราะห์ย้อนหลัง: แก้ไขตัวเลขที่คีย์ผิดได้แม้เลเยอร์น้ำสุรานั้นจ่ายบรรจุหมดถังไปแล้ว'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'out_qc_trace', col: 3, x: 934, y: 822, w: 316, h: 152,
+        accent: '#DB2777', tag: '🧪 ควบคุมคุณภาพ · AGING & TRACE', tagBg: '#FCE7F3', tagColor: '#9D174D',
+        roles: ['qc', 'ops'],
+        title: 'อายุเก็บบ่ม 40°/70°, กรอง & สอบกลับ',
+        desc: 'กรองดูอายุบ่ม 40° หรือ 70° รายถัง · เตือนครบเกณฑ์ 14/7 วัน · เตือนเปลี่ยนกระดาษกรอง · สอบกลับข้างขวด 5 ขั้น',
+        file: 'Frontend.html / dashboard.html',
+        summary: 'เครื่องมือรับประกันความสม่ำเสมอของรสชาติและมาตรฐานอาหารปลอดภัย (Food Safety / ISO) ควบคุมอายุการเก็บบ่มทั้ง 70° ต้นทางและ 40° ก่อนบรรจุ พร้อมระบบแจ้งเตือนเปลี่ยนกระดาษกรองล่วงหน้า และสอบกลับ (Traceability) ได้ครบ 5 ขั้นตอน',
+        formula: 'Traceability 5 ขั้น: วันที่บรรจุ (อ.113) -> ถัง 40° (อ.111) -> Batch ปรุง -> ถัง 70° (อ.110/โรงบ่ม) -> แหล่งกากน้ำตาล',
+        sections: [
+          {
+            title: 'มุมมองสำคัญสำหรับงานควบคุมคุณภาพ',
+            items: [
+              'ตาราง "อายุเก็บบ่ม 40°/70°": กดเลือกดีกรี 40° หรือ 70° -> Dropdown กรองเฉพาะถังดีกรีนั้น แสดงประวัติบ่มจริงและตัวแทนวันบ่ม 70° ต้นทาง',
+              'Aging Forecast 7 วันล่วงหน้า (dashboard.html): ดูว่าวันพรุ่งนี้ถึง 7 วันข้างหน้าจะมีสุราครบอายุบ่มพร้อมจ่ายกี่ลิตร',
+              'Preventive Alert กระดาษกรอง: เตือนล่วงหน้าเมื่อปริมาณการกรองถึงเกณฑ์ (เช่น 85%) หรือสต็อกต่ำกว่า Min',
+              'Reverse Traceability: ค้นหาจากวันที่บรรจุหรือเลขถัง ย้อนกลับเห็นผล QC 6 ค่า และผู้ส่งมอบกากน้ำตาลครบสายโซ่'
+            ]
+          }
+        ]
+      },
+
+      // --- COLUMN 4: EXECUTIVE & GOVERNANCE (x=1402, w=302, h=176, gap=36) ---
+      {
+        id: 'exec_cvd', col: 4, x: 1402, y: 134, w: 302, h: 176,
+        accent: '#D97706', tag: '👔 ผู้บริหาร · PLANNING', tagBg: '#FEF3C7', tagColor: '#92400E',
+        roles: ['exec', 'ops'],
+        title: 'CVD 70° & กราฟแนวโน้ม Upper/Lower WV',
+        desc: 'การ์ด CVD สุรา 70° (เดือน/วันคงเหลือสุทธิ) · กราฟเส้นไทม์ไลน์เทียบ Upper Working Vol & Lower 20K/ถัง',
+        file: 'Frontend.html (Dashboard)',
+        summary: 'เครื่องมือวางแผนกำลังการผลิตและการกลั่นระดับบริหาร แปลงปริมาณสต็อก 70° เป็นจำนวนเดือน/วันที่รองรับการปรุงได้จริง (CVD) พร้อมกราฟแนวโน้มรายเดือน/ทุกเดือนเทียบเพดานบน (Upper WV 100%) และเกณฑ์ล่าง (Lower 20,000 L/ถัง)',
+        formula: 'CVD (เดือน) = (สต็อก 70° สุทธิพร้อมใช้ − ค้างถัง) ÷ ค่าเฉลี่ยเบิกปรุงต่อเดือน\nUpper WV = 100% ความจุสุทธิ | Lower = 20,000 L × จำนวนถังใช้งาน',
+        sections: [
+          {
+            title: 'ข้อมูลตัดสินใจสำหรับผู้บริหาร',
+            items: [
+              'ประเมินระยะเวลาสต็อก 70° คงเหลือ (เดือน / วัน) เพื่อวางแผนหยุดซ่อมบำรุงหม้อกลั่นหรือเร่งกำลังการกลั่น',
+              'กราฟเส้นไทม์ไลน์ (ขยายเต็มจอได้): แตะจุดใดก็ได้ดูยอดรับ-จ่าย ถังที่ใช้ แหล่งกากน้ำตาล และคำแนะนำอัตโนมัติ',
+              'เฝ้าระวังแนวโน้มเข้าใกล้ Upper WV (≥96% เสี่ยงล้นถัง) หรือต่ำกว่า Lower (เสี่ยงขาดน้ำสุราปรุง)'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'exec_compare', col: 4, x: 1402, y: 348, w: 302, h: 176,
+        accent: '#D97706', tag: '👔 ผู้บริหาร · EXECUTIVE', tagBg: '#FEF3C7', tagColor: '#92400E',
+        roles: ['exec'],
+        title: 'Executive Dashboard & เปรียบเทียบโรงงาน',
+        desc: 'KPI รวมทั้งเครือ · เปรียบเทียบ 13 โรงงานเทียบเกณฑ์นโยบาย ≥95% · คำแนะนำอัจฉริยะ 4 ด้าน · Heatmap ถัง',
+        file: 'dashboard.html / เปรียบเทียบโรงงาน',
+        summary: 'มุมมองภาพใหญ่ระดับผู้บริหารโรงงานและส่วนกลาง (Head Office) เปรียบเทียบประสิทธิภาพและระดับคงคลังของทุกโรงงานพร้อมกัน เทียบกับนโยบายคงโรง ≥95% พร้อมสรุปคำแนะนำเชิงกลยุทธ์อัตโนมัติ 4 หมวด',
+        formula: 'ระดับความเสี่ยงโรงงาน = ประเมินจาก % คงคลังเทียบเกณฑ์ ≥95% + QC Issue + อายุบ่ม + สต็อกกรอง',
+        sections: [
+          {
+            title: 'สิ่งที่ผู้บริหารเห็นในหน้าเดียว',
+            items: [
+              'ตารางเปรียบเทียบทุกโรงงาน (National Compare): % สต็อก 70°/40°, ยอดผลิต-บรรจุ 30 วัน, อัตรา QC ผ่าน, คงเหลือกระดาษกรอง',
+              'คำแนะนำอัจฉริยะ 4 ด้าน: นโยบายสต็อก ≥95%, การผลิต/บรรจุ Top-N, คุณภาพ QC/อายุบ่ม, โครงสร้างถัง/ความเสี่ยง',
+              'Executive Dashboard (`dashboard.html`): กราฟความจุรายโซน, Heatmap ถังทุกอาคาร, Daily Flow และ Aging Forecast'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'exec_audit', col: 4, x: 1402, y: 562, w: 302, h: 176,
+        accent: '#D97706', tag: '👔 ผู้บริหาร · AUDIT & COST', tagBg: '#FEF3C7', tagColor: '#92400E',
+        roles: ['exec', 'qc'],
+        title: 'Audit รายถัง (Workflow) & ต้นทุนกรอง',
+        desc: 'แผนผัง Audit Flow รายถัง (เลือกถังเอง ไม่ทับซ้อน) · ประสิทธิภาพกระดาษกรอง (L/แผ่น) · ต้นทุน (บาท/ลิตร)',
+        file: 'index.html (Audit Trail & กรอง)',
+        summary: 'ตรวจสอบความโปร่งใสของทุกหยดน้ำสุราในแต่ละถังผ่านแผนผัง Workflow Diagram ที่เรียงเส้นทางรับเข้า-โอน-ปรุง-จ่ายออกเป็นระเบียบไม่ทับซ้อน พร้อมวิเคราะห์ต้นทุนและประสิทธิภาพการใช้วัสดุสิ้นเปลือง (กระดาษกรอง)',
+        formula: 'ต้นทุนกรองต่อลิตร (บาท/L) = มูลค่ากระดาษกรองที่ใช้ในรอบ ÷ ปริมาณสุราที่กรองได้จริง',
+        sections: [
+          {
+            title: 'การตรวจสอบเชิงลึกและควบคุมต้นทุน',
+            items: [
+              'Audit Trail แบบ Workflow Diagram: เลือกเลขถังที่ต้องการตรวจสอบ เห็นต้นทาง-ปลายทาง-Batch-SAP-ผล QC ครบถ้วน',
+              'วิเคราะห์ประสิทธิภาพกระดาษกรอง: เปรียบเทียบ L/แผ่น และ บาท/ลิตร ระหว่างยี่ห้อ/รุ่น และแต่ละรอบการเปลี่ยน',
+              'ตรวจจับความผิดปกติเมื่ออัตราการกรองตกลงผิดปกติ (เช่น น้ำสุราขุ่นหรือต้องกรองซ้ำบ่อย)'
+            ]
+          }
+        ]
+      },
+      {
+        id: 'exec_gov', col: 4, x: 1402, y: 776, w: 302, h: 176,
+        accent: '#D97706', tag: '👔 ADMIN · GOVERNANCE', tagBg: '#FEF3C7', tagColor: '#92400E',
+        roles: ['exec'],
+        title: 'Logs Real-Time, ย้อนข้อมูล & โควต้า',
+        desc: 'บันทึกทุกกิจกรรม (เพิ่ม/แก้/ลบ) ทั้ง 2 ระบบ Real-Time · กดย้อนข้อมูล (Rollback) · Backup ไฟล์เดียว · โควต้า 13 โรงงาน',
+        file: 'index.html (Logs & จัดการผู้ใช้)',
+        summary: 'ระบบธรรมาภิบาลข้อมูลสำหรับ Admin และผู้จัดการโรงงาน ตรวจสอบได้ทันทีว่าใคร เพิ่ม/แก้ไข/ลบ ข้อมูลอะไร เมื่อไร จากหน้า Frontend หรือ index พร้อมปุ่มย้อนข้อมูล (Undo / Restore) เฉพาะโรงงานได้ทันทีหากคีย์ผิด และแดชบอร์ดติดตามโควต้าฐานข้อมูลฟรีแพลน',
+        formula: '1 Backup JSON = ข้อมูลครบทั้ง index.html + Frontend.html (ขนาดเล็กเท่ากันเป๊ะ)',
+        sections: [
+          {
+            title: 'ความมั่นใจด้านความปลอดภัยและการดูแลระบบ',
+            items: [
+              'Activity Log Real-Time: บันทึกทุกกิจกรรมจากทั้ง 2 หน้าจอ พร้อมรายละเอียด (+เพิ่ม/-ลบ/~แก้ไข รายการ)',
+              'One-Click Rollback: ย้อนข้อมูลกลับก่อนทำรายการ (Undo) หรือเฉพาะรายการได้โดยไม่กระทบโรงงานอื่น',
+              'Unified Backup / Import: สิทธิ์ Import จำกัดเฉพาะ Admin ป้องกันผู้ใช้ทับข้อมูลโดยไม่ตั้งใจ',
+              'Spark Free Quota Monitor: แสดง Read/Write/Delete/Egress/Storage เทียบโควต้ารายวันและรายเดือนสำหรับ 13 โรงงาน'
+            ]
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 4. EDGES / CONNECTORS (28 rich semantic links with formulas & payloads)
+    // =========================================================================
+    const EDGES = [
+      // Inputs -> Core Engines
+      { id: 'e1', from: 'in_bottling', to: 'eng_bridge', role: 'ops', label: 'จ่ายบรรจุ อ.111->อ.113 + SAP 311',
+        detail: 'แปลงยอดส่งเข้าถังรอบรรจุ (TRANSFER_OUT/IN) + ยอดจ่ายบรรจุ/ตกพื้น (OUT) พร้อมเลขใบโอน 311 เป็นรายการเดินบัญชีมาตรฐานความละเอียด 0.001 L' },
+      { id: 'e2', from: 'in_blending', to: 'eng_bridge', role: 'ops', label: 'ปรุงสุรา + SAP 311/261/521',
+        detail: 'แปลงแผนการปรุงประจำวัน (Batch 1..N, หลายอัตรา) เป็นคู่ BLEND_OUT (70°) และ BLEND_IN (40°) พร้อมจัดสรรโอนล้นอัตโนมัติและเก็บเลข 311/261/521' },
+      { id: 'e3', from: 'in_blending', to: 'eng_fifo', role: 'qc', label: 'ผูก Batch 70° ต้นทาง -> 40°',
+        detail: 'ส่งข้อมูลสัดส่วนถัง 70° ต้นทางที่จ่ายไปปรุงเข้า FIFO Engine เพื่อสร้าง Layer 40° ใหม่และคำนวณ "ตัวแทนวันบ่ม 70° ต้นทาง"' },
+      { id: 'e4', from: 'in_distill', to: 'eng_bridge', role: 'ops', label: 'รับกลั่น D1–D4 (521) & โอนย้าย',
+        detail: 'แปลงรับกลั่นเข้าโรงบ่ม/อ.110 (IN + ใบจอง 521 + กากน้ำตาล) และการโอนย้าย 70°/40° (กรองซ้ำ) ลงฐานข้อมูลกลาง' },
+      { id: 'e5', from: 'in_distill', to: 'eng_fifo', role: 'qc', label: 'วันที่รับกลั่น & กากน้ำตาล -> Layer',
+        detail: 'บันทึกวันที่รับกลั่นจริงและแหล่งกากน้ำตาลลงในชั้น Layer ของถัง เพื่อเริ่มนับอายุบ่ม 14 วัน และใช้สอบกลับย้อนหลัง 5 ขั้นตอน' },
+      { id: 'e6', from: 'in_qc_filter', to: 'eng_cap_qc', role: 'qc', label: 'ผล Lab 6 ค่า & รอบเปลี่ยนกรอง',
+        detail: 'ส่งผลตรวจ 6 พารามิเตอร์เทียบเกณฑ์ Spec ประจำโรงงานเพื่อกำหนดสถานะ PASS/ISSUE และส่งข้อมูลรอบเปลี่ยนกระดาษกรองไปคำนวณ L/แผ่น' },
+      { id: 'e7', from: 'in_qc_filter', to: 'eng_cloud', role: 'qc', label: 'อัปเดตผล QC ย้อนหลัง & สต็อกกรอง',
+        detail: 'บันทึกการแก้ไขผลวิเคราะห์ QC ย้อนหลัง (แม้เลเยอร์จ่ายหมดแล้ว) และยอดตัดสต็อกกระดาษกรองขึ้น Firebase พร้อม Log กิจกรรม' },
+      { id: 'e8', from: 'in_master', to: 'eng_cap_qc', role: 'ops', label: 'Check List ความจุ & ปรับปรุง/ทัณฑ์บน',
+        detail: 'กำหนดถังที่รวมใน Working Volume สุทธิ หักถังปรับปรุง/ทัณฑ์บน/ถังปรุง 1-2 และส่งสถานะ Hold ถังไปยังทุกหน้าจอ' },
+      { id: 'e9', from: 'in_master', to: 'eng_cloud', role: 'exec', label: 'โครงสร้าง Multi-Tenant 13 โรงงาน',
+        detail: 'บันทึกโครงสร้างอาคาร ถัง กลุ่มดีกรี และสิทธิ์ผู้ใช้แยกตามโรงงานใน Firestore พร้อมซิงค์ข้ามเครื่องอัตโนมัติ' },
+
+      // Core Engines -> Ops & QC Outputs
+      { id: 'e10', from: 'eng_bridge', to: 'out_ops_dash', role: 'ops', label: 'ยอดยกมา-รับ-จ่าย-คงเหลือรายถัง',
+        detail: 'ส่งยอดกระทบยอดรายถังความละเอียดทศนิยม 3 ตำแหน่ง และสรุป 4 กิจกรรมประจำวัน (ปรุง / บรรจุ / กลั่น / รอบรรจุ) ไปยังแดชบอร์ดหน้างาน' },
+      { id: 'e11', from: 'eng_bridge', to: 'out_ops_docs', role: 'ops', label: 'ข้อมูลตาราง OSP A3 & Excel 3 ชีท',
+        detail: 'ป้อนข้อมูลยอดยกมา-รับกลั่น/ปรุง-รับโอน-จ่ายปรุง-จ่ายบรรจุ-จ่ายโอน-คงเหลือ และเลข SAP 311/261/521 สร้าง PDF A3 และ Excel 3 ชีทอัตโนมัติ' },
+      { id: 'e12', from: 'eng_fifo', to: 'out_ops_layout', role: 'ops', label: 'ระดับถัง 3D & ชั้น Layer ซูม 50x',
+        detail: 'ส่งปริมาณคงเหลือและโครงสร้างชั้น Layer ของทุกถังในแต่ละวัน เพื่อแสดงถัง 3D Stock Layout และกราฟเลเยอร์แบบซูมได้ 50 เท่า' },
+      { id: 'e13', from: 'eng_fifo', to: 'out_qc_trace', role: 'qc', label: 'อายุบ่ม 40°/70° ต้นทาง & Trace 5 ขั้น',
+        detail: 'ส่งอายุเก็บบ่มรายชั้น, ตัวแทนวันบ่ม 70° ต้นทาง, คาดการณ์ครบเกณฑ์บ่ม 7 วันล่วงหน้า และสายโซ่สอบกลับถึงแหล่งกากน้ำตาล' },
+      { id: 'e14', from: 'eng_cap_qc', to: 'out_ops_dash', role: 'ops', label: '% ความจุสุทธิ 2 ตำแหน่ง & ป้ายเตือน',
+        detail: 'ส่งค่า % คงโรง 70° และ 40° ที่หักถังปรับปรุง/ทัณฑ์บน/ถังปรุงแล้ว พร้อมป้าย Highlight ถังปรับปรุง/ทัณฑ์บน/Hold/<20K' },
+      { id: 'e15', from: 'eng_cap_qc', to: 'out_ops_layout', role: 'ops', label: 'กรองถังใช้งาน & สีตามดีกรี',
+        detail: 'ซ่อนถังปรุงสุราที่โรงงานไม่มีออกจาก Stock Layout, แสดงไอคอนซ่อมบำรุง/ทัณฑ์บน และกำหนดสีตามกลุ่มดีกรีจริง' },
+      { id: 'e16', from: 'eng_cap_qc', to: 'out_qc_hub', role: 'qc', label: 'คิวรอตรวจ ≥95% & ผลตรวจ Spec 6 ค่า',
+        detail: 'คำนวณรายชื่อถัง 40° ที่เต็ม ≥95% รอเก็บตัวอย่าง Lab และประเมินสถานะ PASS/ISSUE ของผลตรวจ 6 ค่าใน QC Dashboard' },
+      { id: 'e17', from: 'eng_cap_qc', to: 'out_qc_trace', role: 'qc', label: 'แจ้งเตือนกระดาษกรองล่วงหน้า (85%)',
+        detail: 'คำนวณปริมาณการกรองสะสมเทียบความจุรอบเปลี่ยน แจ้งเตือนก่อนกระดาษกรองตันและเมื่อสต็อกถึงเกณฑ์ขั้นต่ำ' },
+      { id: 'e18', from: 'eng_cloud', to: 'out_ops_docs', role: 'ops', label: 'ประวัติ Daily Report (MTD / YTD)',
+        detail: 'ดึงข้อมูลรายการรายเดือนจาก Monthly Chunks + IndexedDB Cache เพื่อสรุปยอดรับ-จ่ายสะสมเดือน (MTD) และปี (YTD) ใน Daily Report' },
+
+      // Ops & QC Outputs / Engines -> Executive & Governance
+      { id: 'e19', from: 'out_ops_dash', to: 'exec_cvd', role: 'exec', label: 'สต็อกสุทธิ 70°/40° & ค่าเฉลี่ยใช้รายวัน',
+        detail: 'ส่งยอดคงเหลือสุทธิพร้อมใช้ (หักค้างถังและถังปรับปรุง/ทัณฑ์บน) และอัตราปรุงเฉลี่ย ไปคำนวณ CVD (เดือน/วัน) และพล็อตเส้น Upper/Lower WV' },
+      { id: 'e20', from: 'out_ops_docs', to: 'exec_compare', role: 'exec', label: 'สรุป KPI รายวัน/30 วันเทียบ ≥95%',
+        detail: 'ส่งตัวชี้วัด % คงคลัง, ยอดกลั่น-ปรุง-บรรจุ 30 วัน และน้ำดีมิน ไปเปรียบเทียบทุกโรงงานในหน้า National Compare' },
+      { id: 'e21', from: 'out_ops_layout', to: 'exec_compare', role: 'exec', label: 'Heatmap & ความจุรายโซนอาคาร',
+        detail: 'สรุปภาพรวมความหนาแน่นรายอาคาร/โซนเข้าสู่ Executive Dashboard (`dashboard.html`) เพื่อตรวจสมดุลพื้นที่คลัง' },
+      { id: 'e22', from: 'out_qc_hub', to: 'exec_compare', role: 'exec', label: 'อัตรา QC ผ่าน & ประเด็นคุณภาพ',
+        detail: 'ส่งสัดส่วนผลตรวจผ่าน/พบ Issue และจำนวนถัง Hold ไปสร้างคำแนะนำผู้บริหารหมวด "คุณภาพ QC & อายุบ่ม"' },
+      { id: 'e23', from: 'out_qc_trace', to: 'exec_audit', role: 'qc', label: 'สายโซ่ Audit รายถัง & ต้นทุนกรอง (บ./L)',
+        detail: 'ส่งประวัติรับเข้า-โอน-ปรุง-จ่ายออกของแต่ละถังสร้าง Workflow Diagram และส่ง L/แผ่น + บาท/ลิตร ของกระดาษกรองให้ผู้บริหารวิเคราะห์ต้นทุน' },
+      { id: 'e24', from: 'eng_cloud', to: 'exec_gov', role: 'exec', label: 'Audit Logs Real-Time, Snapshot & โควต้า',
+        detail: 'ส่งบันทึกกิจกรรมทุกการเพิ่ม/แก้/ลบ จากทั้ง Frontend & index พร้อม Snapshot สำหรับกดย้อนข้อมูล (Rollback) และมิเตอร์โควต้าฟรีแพลน 13 โรงงาน' },
+      { id: 'e25', from: 'eng_bridge', to: 'eng_cloud', role: 'exec', label: 'เขียนเฉพาะ Chunk เดือนที่เปลี่ยน (Delta)',
+        detail: 'บันทึกการแก้ไขหรือลบทั้งวันแบบ Differential Monthly Chunk ทำให้บันทึกไวขึ้นมากและประหยัด Write Quota สำหรับ 13 โรงงาน' }
+    ];
+
+    // =========================================================================
+    // 5. STATE & HELPERS
+    // =========================================================================
+    const nodeMap = Object.fromEntries(NODES.map(n => [n.id, n]));
+    const edgeMap = Object.fromEntries(EDGES.map(e => [e.id, e]));
+
+    const state = {
+      role: 'all',
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      hoveredEdgeId: null,
+      searchQuery: '',
+      scale: 0.78,
+      tx: 20,
+      ty: 16,
+      inspectorOpen: false
+    };
+
+    const edgeGeom = {}; // id -> { d, mx, my, x1, y1, x2, y2 }
+
+    function getRoleColor(role) {
+      if (role === 'ops') return '#0D9488';
+      if (role === 'qc') return '#DB2777';
+      if (role === 'exec') return '#D97706';
+      return '#059669';
+    }
+    function getRoleMarker(role) {
+      if (role === 'ops') return 'url(#arrow-ops)';
+      if (role === 'qc') return 'url(#arrow-qc)';
+      if (role === 'exec') return 'url(#arrow-exec)';
+      return 'url(#arrow-active)';
+    }
+
+    // Recursive upstream + downstream graph traversal for node focus
+    function getConnectedPath(startNodeId) {
+      const nodeSet = new Set([startNodeId]);
+      const edgeSet = new Set();
+
+      // Upstream DFS
+      const upStack = [startNodeId];
+      while (upStack.length) {
+        const cur = upStack.pop();
+        EDGES.forEach(e => {
+          if (e.to === cur) {
+            edgeSet.add(e.id);
+            if (!nodeSet.has(e.from)) {
+              nodeSet.add(e.from);
+              upStack.push(e.from);
+            }
+          }
+        });
+      }
+      // Downstream DFS
+      const downStack = [startNodeId];
+      while (downStack.length) {
+        const cur = downStack.pop();
+        EDGES.forEach(e => {
+          if (e.from === cur) {
+            edgeSet.add(e.id);
+            if (!nodeSet.has(e.to)) {
+              nodeSet.add(e.to);
+              downStack.push(e.to);
+            }
+          }
+        });
+      }
+      return { nodeSet, edgeSet };
+    }
+
+    function computeRoleActiveSets(role) {
+      if (role === 'all') {
+        return {
+          nodeSet: new Set(NODES.map(n => n.id)),
+          edgeSet: new Set(EDGES.map(e => e.id))
+        };
+      }
+      const nodeSet = new Set(NODES.filter(n => n.roles.includes(role)).map(n => n.id));
+      const edgeSet = new Set(EDGES.filter(e => e.role === role || (nodeSet.has(e.from) && nodeSet.has(e.to))).map(e => e.id));
+      return { nodeSet, edgeSet };
+    }
+
+    // =========================================================================
+    // 6. COMPUTE NON-OVERLAPPING EDGE ROUTING (Sorted Port Spreading)
+    // =========================================================================
+    function computeEdgeGeometries() {
+      const outByNode = {};
+      const inByNode = {};
+      NODES.forEach(n => { outByNode[n.id] = []; inByNode[n.id] = []; });
+      EDGES.forEach(e => {
+        if (outByNode[e.from]) outByNode[e.from].push(e);
+        if (inByNode[e.to]) inByNode[e.to].push(e);
+      });
+
+      // Sort outgoing edges by target Y, incoming edges by source Y -> minimizes crossings!
+      Object.values(outByNode).forEach(list => list.sort((a, b) => (nodeMap[a.to].y + nodeMap[a.to].h / 2) - (nodeMap[b.to].y + nodeMap[b.to].h / 2)));
+      Object.values(inByNode).forEach(list => list.sort((a, b) => (nodeMap[a.from].y + nodeMap[a.from].h / 2) - (nodeMap[b.from].y + nodeMap[b.from].h / 2)));
+
+      EDGES.forEach(e => {
+        const src = nodeMap[e.from];
+        const dst = nodeMap[e.to];
+        const outList = outByNode[e.from];
+        const inList = inByNode[e.to];
+        const oIdx = outList.indexOf(e);
+        const iIdx = inList.indexOf(e);
+
+        // Special internal vertical link in same column (e.g., eng_bridge -> eng_cloud)
+        if (src.col === dst.col) {
+          const x = src.x + src.w + 4;
+          const y1 = src.y + src.h - 24;
+          const y2 = dst.y + 24;
+          const bulge = x + 46;
+          const d = `M ${x} ${y1} C ${bulge} ${y1}, ${bulge} ${y2}, ${x} ${y2}`;
+          edgeGeom[e.id] = { d, x1: x, y1, x2: x, y2, mx: bulge - 8, my: (y1 + y2) / 2 };
+          return;
+        }
+
+        const padOut = Math.min(26, src.h * 0.2);
+        const padIn = Math.min(26, dst.h * 0.2);
+        const y1 = outList.length === 1
+          ? src.y + src.h / 2
+          : src.y + padOut + ((src.h - 2 * padOut) * (oIdx / (outList.length - 1)));
+        const y2 = inList.length === 1
+          ? dst.y + dst.h / 2
+          : dst.y + padIn + ((dst.h - 2 * padIn) * (iIdx / (inList.length - 1)));
+
+        const x1 = src.x + src.w + 2;
+        const x2 = dst.x - 4;
+        const dx = x2 - x1;
+        // Stagger control point subtly so parallel wires stay crisp & separated
+        const stagger = ((oIdx - (outList.length - 1) / 2) * 10);
+        const cx1 = x1 + dx * 0.45 + stagger;
+        const cx2 = x2 - dx * 0.45 + stagger;
+        const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        // Exact cubic Bezier midpoint at t=0.5
+        const mx = 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2;
+        const my = 0.125 * y1 + 0.375 * y1 + 0.375 * y2 + 0.125 * y2;
+        edgeGeom[e.id] = { d, x1, y1, x2, y2, mx, my };
+      });
+    }
+
+    // =========================================================================
+    // 7. INITIAL RENDER (Swimlanes, Edges, Nodes)
+    // =========================================================================
+    function renderStaticStage() {
+      // Swimlanes
+      const swEl = document.getElementById('swimlanesLayer');
+      swEl.innerHTML = SWIMLANES.map(sw => `
+        <div class="swimlane" style="left:${sw.x}px; width:${sw.w}px; background:${sw.bg};">
+          <div class="swimlane-head" style="background:${sw.headBg}; color:${sw.color};">
+            <div>
+              <div class="swimlane-title">${sw.title}</div>
+              <div class="swimlane-sub">${sw.sub}</div>
+            </div>
+            <span class="swimlane-step" style="background:${sw.badgeBg}; color:${sw.badgeText};">${sw.badge}</span>
+          </div>
+        </div>
+      `).join('');
+
+      // SVG Edges
+      computeEdgeGeometries();
+      const egEl = document.getElementById('edgesGroup');
+      egEl.innerHTML = EDGES.map(e => {
+        const g = edgeGeom[e.id];
+        return `
+          <g class="edge-group" id="edge-${e.id}" data-edge="${e.id}"
+             onclick="selectEdge('${e.id}', event)"
+             onmouseenter="hoverEdge('${e.id}')"
+             onmouseleave="hoverEdge(null)">
+            <path class="edge-hit" d="${g.d}"></path>
+            <path class="edge-path" d="${g.d}" marker-end="url(#arrow-muted)"></path>
+            <path class="edge-flow" d="${g.d}"></path>
+          </g>
+        `;
+      }).join('');
+
+      // Node Cards
+      const nlEl = document.getElementById('nodesLayer');
+      nlEl.innerHTML = NODES.map(n => {
+        const rolePips = n.roles.map(r => {
+          const map = { ops: ['pip-ops', 'หน้างาน'], qc: ['pip-qc', 'QC'], exec: ['pip-exec', 'บริหาร'] };
+          return `<span class="role-pip ${map[r][0]}">${map[r][1]}</span>`;
+        }).join('');
+        const hasIn = EDGES.some(e => e.to === n.id);
+        const hasOut = EDGES.some(e => e.from === n.id);
+        return `
+          <div class="node-card" id="node-${n.id}" data-node="${n.id}"
+               style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; --node-accent:${n.accent};"
+               onclick="selectNode('${n.id}', event)">
+            ${hasIn ? '<span class="port-dot port-in"></span>' : ''}
+            ${hasOut ? '<span class="port-dot port-out"></span>' : ''}
+            <div>
+              <div class="node-top">
+                <span class="node-tag" style="background:${n.tagBg}; color:${n.tagColor};">${n.tag}</span>
+                <div class="node-roles">${rolePips}</div>
+              </div>
+              <div class="node-title">${n.title}</div>
+              <div class="node-desc">${n.desc}</div>
+            </div>
+            <div class="node-footer">
+              <span class="node-file" title="${n.file}">${n.file}</span>
+              <span class="expand-pill">+ แตกดูภายใน</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. VISUAL HIGHLIGHT & PATH ENGINE
+    // =========================================================================
+    function updateVisualState() {
+      const hasSearch = state.searchQuery.trim().length > 0;
+      const q = state.searchQuery.trim().toLowerCase();
+
+      let activeNodes = null;
+      let activeEdges = null;
+      let isFocusMode = false;
+
+      if (state.selectedEdgeId) {
+        const e = edgeMap[state.selectedEdgeId];
+        activeNodes = new Set([e.from, e.to]);
+        activeEdges = new Set([e.id]);
+        isFocusMode = true;
+      } else if (state.selectedNodeId) {
+        const path = getConnectedPath(state.selectedNodeId);
+        activeNodes = path.nodeSet;
+        activeEdges = path.edgeSet;
+        isFocusMode = true;
+      } else if (hasSearch) {
+        const matched = NODES.filter(n =>
+          n.title.toLowerCase().includes(q) ||
+          n.desc.toLowerCase().includes(q) ||
+          n.summary.toLowerCase().includes(q) ||
+          n.file.toLowerCase().includes(q) ||
+          n.tag.toLowerCase().includes(q)
+        );
+        activeNodes = new Set(matched.map(n => n.id));
+        activeEdges = new Set(EDGES.filter(e => activeNodes.has(e.from) || activeNodes.has(e.to)).map(e => e.id));
+        isFocusMode = true;
+      } else if (state.role !== 'all') {
+        const sets = computeRoleActiveSets(state.role);
+        activeNodes = sets.nodeSet;
+        activeEdges = sets.edgeSet;
+        isFocusMode = true;
+      }
+
+      // Apply classes to Nodes
+      NODES.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (!el) return;
+        const isSelected = state.selectedNodeId === n.id;
+        const inPath = !isFocusMode || activeNodes.has(n.id);
+        el.classList.toggle('selected', isSelected);
+        el.classList.toggle('in-path', isFocusMode && inPath && !isSelected);
+        el.classList.toggle('dimmed', isFocusMode && !inPath);
+      });
+
+      // Apply classes & colors to Edges
+      const labelsToShow = [];
+      EDGES.forEach(e => {
+        const gEl = document.getElementById(`edge-${e.id}`);
+        if (!gEl) return;
+        const pathEl = gEl.querySelector('.edge-path');
+        const isSelEdge = state.selectedEdgeId === e.id;
+        const isHoverEdge = state.hoveredEdgeId === e.id;
+        const inPath = !isFocusMode || activeEdges.has(e.id);
+
+        gEl.classList.toggle('selected-edge', isSelEdge);
+        gEl.classList.toggle('highlighted', (isFocusMode && inPath && !isSelEdge) || isHoverEdge);
+        gEl.classList.toggle('dimmed', isFocusMode && !inPath && !isHoverEdge);
+
+        if (isSelEdge) {
+          pathEl.style.stroke = '#E0248B';
+          pathEl.setAttribute('marker-end', 'url(#arrow-pink)');
+          labelsToShow.push({ edge: e, primary: true });
+        } else if (isHoverEdge) {
+          pathEl.style.stroke = '#1B3B2B';
+          pathEl.setAttribute('marker-end', 'url(#arrow-active)');
+          labelsToShow.push({ edge: e, primary: true });
+        } else if (isFocusMode && inPath) {
+          const color = state.selectedNodeId ? getRoleColor(e.role) : getRoleColor(state.role === 'all' ? e.role : state.role);
+          pathEl.style.stroke = color;
+          pathEl.setAttribute('marker-end', getRoleMarker(state.selectedNodeId ? e.role : (state.role === 'all' ? e.role : state.role)));
+          // Show concise pills ONLY on direct neighbors of selected node (max 5 to keep zero overlap!)
+          if (state.selectedNodeId && (e.from === state.selectedNodeId || e.to === state.selectedNodeId)) {
+            labelsToShow.push({ edge: e, primary: false });
+          }
+        } else {
+          pathEl.style.stroke = '#94A3B8';
+          pathEl.setAttribute('marker-end', 'url(#arrow-muted)');
+        }
+      });
+
+      // Render non-overlapping floating labels ONLY for hovered/selected edge or direct links of selected node
+      const lblLayer = document.getElementById('edgeLabelLayer');
+      const placed = [];
+      lblLayer.innerHTML = labelsToShow.slice(0, 6).map(item => {
+        const g = edgeGeom[item.edge.id];
+        let lx = g.mx, ly = g.my - 14;
+        // Avoid vertical collision between sibling edge pills
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const clash = placed.some(p => Math.abs(p.x - lx) < 160 && Math.abs(p.y - ly) < 32);
+          if (!clash) break;
+          ly += (attempt % 2 === 0 ? -32 : 32);
+        }
+        placed.push({ x: lx, y: ly });
+        return `<div class="edge-pill ${item.primary ? '' : 'secondary'}" style="left:${lx.toFixed(1)}px; top:${ly.toFixed(1)}px;">${item.edge.label}</div>`;
+      }).join('');
+
+      updateRoleBrief();
+    }
+
+    function updateRoleBrief() {
+      const rb = ROLE_PLAYBOOKS[state.role] || ROLE_PLAYBOOKS.all;
+      document.getElementById('roleBrief').innerHTML = `
+        <span class="role-brief-badge" style="background:${rb.badgeBg}; color:${rb.badgeColor};">${rb.badge}</span>
+        <span class="role-brief-text">${rb.text}</span>
+      `;
+    }
+
+    // =========================================================================
+    // 9. INTERACTION HANDLERS (Click Node / Click Edge / Drill-Down Inspector)
+    // =========================================================================
+    function selectNode(nodeId, ev) {
+      if (ev) ev.stopPropagation();
+      state.selectedEdgeId = null;
+      state.selectedNodeId = nodeId;
+      toggleInspector(true);
+      updateVisualState();
+      renderNodeInspector(nodeMap[nodeId]);
+    }
+
+    function selectEdge(edgeId, ev) {
+      if (ev) ev.stopPropagation();
+      state.selectedNodeId = null;
+      state.selectedEdgeId = edgeId;
+      toggleInspector(true);
+      updateVisualState();
+      renderEdgeInspector(edgeMap[edgeId]);
+    }
+
+    function hoverEdge(edgeId) {
+      state.hoveredEdgeId = edgeId;
+      updateVisualState();
+    }
+
+    function setRoleFilter(role) {
+      state.role = role;
+      state.selectedNodeId = null;
+      state.selectedEdgeId = null;
+      document.querySelectorAll('.role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === role));
+      updateVisualState();
+      renderOverviewInspector();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val || '';
+      if (state.searchQuery.trim()) {
+        state.selectedNodeId = null;
+        state.selectedEdgeId = null;
+      }
+      updateVisualState();
+    }
+
+    function resetFocus() {
+      state.selectedNodeId = null;
+      state.selectedEdgeId = null;
+      state.searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      setRoleFilter('all');
+      fitToScreen();
+    }
+
+    function toggleInspector(open) {
+      state.inspectorOpen = open;
+      document.getElementById('inspector').classList.toggle('collapsed', !open);
+      setTimeout(fitToScreen, 240);
+    }
+
+    function toggleAccordion(btn) {
+      btn.closest('.acc-item').classList.toggle('open');
+    }
+
+    function renderNodeInspector(n) {
+      if (!n) return;
+      const incoming = EDGES.filter(e => e.to === n.id);
+      const outgoing = EDGES.filter(e => e.from === n.id);
+      const path = getConnectedPath(n.id);
+
+      document.getElementById('inspKicker').textContent = `${n.tag} · ${n.file}`;
+      document.getElementById('inspTitle').textContent = n.title;
+
+      const roleNames = { ops: '👷 หน้างาน (Operations)', qc: '🧪 ควบคุมคุณภาพ (QC / Lab)', exec: '👔 ผู้บริหาร (Executive)' };
+      const roleBadges = n.roles.map(r => `<span class="role-pip pip-${r}" style="font-size:11px;padding:3px 9px;">${roleNames[r]}</span>`).join(' ');
+
+      const accHtml = (n.sections || []).map((sec, idx) => `
+        <div class="acc-item ${idx === 0 ? 'open' : ''}">
+          <button class="acc-btn" onclick="toggleAccordion(this)">
+            <span>${sec.title}</span>
+            <span class="acc-chevron">▶</span>
+          </button>
+          <div class="acc-content">
+            <ul>${sec.items.map(it => `<li>${it}</li>`).join('')}</ul>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('inspBody').innerHTML = `
+        <div class="insp-section">
+          <div class="insp-sec-title">
+            <span>ภาพรวมโมดูล & บทบาทที่ใช้งาน</span>
+            <span style="font-size:10.5px;color:#059669;">เชื่อมโยง ${path.nodeSet.size} โมดูล · ${path.edgeSet.size} เส้นทาง</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;">${roleBadges}</div>
+          <p class="insp-summary">${n.summary}</p>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>สูตร / กลไกหลักภายใน</span></div>
+          <div class="formula-box">${n.formula.replace(/\n/g, '<br>')}</div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>แตกดูรายละเอียดภายใน (คลิกเพื่อย่อ/ขยาย)</span></div>
+          ${accHtml}
+        </div>
+
+        ${incoming.length ? `
+          <div class="insp-section">
+            <div class="insp-sec-title"><span>📥 รับข้อมูลจากต้นทาง (${incoming.length})</span></div>
+            <div class="link-chip-list">
+              ${incoming.map(e => `
+                <button class="link-chip" onclick="selectEdge('${e.id}', event)">
+                  <div class="link-chip-top">
+                    <span>จาก: ${nodeMap[e.from].title}</span>
+                    <span style="color:#E0248B;font-size:10.5px;">ดูเส้นทาง ▸</span>
+                  </div>
+                  <div class="link-chip-sub"><b>${e.label}</b></div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${outgoing.length ? `
+          <div class="insp-section">
+            <div class="insp-sec-title"><span>📤 ส่งต่อไปยังปลายทาง (${outgoing.length})</span></div>
+            <div class="link-chip-list">
+              ${outgoing.map(e => `
+                <button class="link-chip" onclick="selectEdge('${e.id}', event)">
+                  <div class="link-chip-top">
+                    <span>ไปที่: ${nodeMap[e.to].title}</span>
+                    <span style="color:#059669;font-size:10.5px;">ดูเส้นทาง ▸</span>
+                  </div>
+                  <div class="link-chip-sub"><b>${e.label}</b></div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderEdgeInspector(e) {
+      if (!e) return;
+      const src = nodeMap[e.from];
+      const dst = nodeMap[e.to];
+      document.getElementById('inspKicker').textContent = 'FOCUSED CONNECTION · เส้นเชื่อมโยงที่เลือก';
+      document.getElementById('inspTitle').textContent = e.label;
+
+      document.getElementById('inspBody').innerHTML = `
+        <div class="insp-section" style="border-color:#F472B6; background:#FFF5FA;">
+          <div class="insp-sec-title" style="color:#9D174D;"><span>ข้อมูลที่ไหลผ่านเส้นเชื่อมโยงนี้</span></div>
+          <p class="insp-summary">${e.detail}</p>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>ต้นทาง (Source)</span></div>
+          <button class="link-chip" style="width:100%;" onclick="selectNode('${src.id}', event)">
+            <div class="link-chip-top">
+              <span>${src.title}</span>
+              <span style="color:#059669;font-size:10.5px;">เปิดรายละเอียด ▸</span>
+            </div>
+            <div class="link-chip-sub">${src.desc}</div>
+          </button>
+        </div>
+
+        <div style="text-align:center;font-weight:900;color:#E0248B;font-size:13px;">▼ ส่งข้อมูลอัตโนมัติ (Real-Time) ▼</div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>ปลายทาง (Target)</span></div>
+          <button class="link-chip" style="width:100%;" onclick="selectNode('${dst.id}', event)">
+            <div class="link-chip-top">
+              <span>${dst.title}</span>
+              <span style="color:#E0248B;font-size:10.5px;">เปิดรายละเอียด ▸</span>
+            </div>
+            <div class="link-chip-sub">${dst.desc}</div>
+          </button>
+        </div>
+
+        <button class="icon-btn" style="width:100%;justify-content:center;background:#1B3B2B;color:#FFF;padding:9px;" onclick="resetFocus()">
+          ↺ กลับสู่ภาพรวมทั้งระบบ
+        </button>
+      `;
+    }
+
+    function renderOverviewInspector() {
+      const rb = ROLE_PLAYBOOKS[state.role] || ROLE_PLAYBOOKS.all;
+      document.getElementById('inspKicker').textContent = 'THAIBEV STOCKMS · PRESENTATION BRIEF';
+      document.getElementById('inspTitle').textContent = state.role === 'all'
+        ? 'เริ่มต้นใช้งานแผนผังเชื่อมโยงระบบ'
+        : rb.badge;
+
+      const quickList = (state.role === 'all'
+        ? ['in_blending', 'out_ops_dash', 'out_qc_hub', 'out_qc_trace', 'exec_cvd', 'exec_compare']
+        : NODES.filter(n => n.roles.includes(state.role) && n.col >= 3).map(n => n.id)
+      ).map(id => nodeMap[id]).filter(Boolean);
+
+      document.getElementById('inspBody').innerHTML = `
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>สรุปหัวใจของมุมมองนี้</span></div>
+          <p class="insp-summary">${rb.text}</p>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>จุดไฮไลต์แนะนำสำหรับพรีเซ้นต์ (คลิกเพื่อโฟกัส)</span></div>
+          <div class="link-chip-list">
+            ${quickList.map(n => `
+              <button class="link-chip" onclick="selectNode('${n.id}', event)">
+                <div class="link-chip-top">
+                  <span>${n.title}</span>
+                  <span style="color:#E0248B;font-size:10.5px;">โฟกัสเส้นทาง ▸</span>
+                </div>
+                <div class="link-chip-sub">${n.desc}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-sec-title"><span>โครงสร้าง 2 ระบบที่เชื่อมกัน 100%</span></div>
+          <div class="acc-item open">
+            <button class="acc-btn" onclick="toggleAccordion(this)">
+              <span>1. Frontend.html — งานบันทึกหน้างานรายวัน & OSP</span>
+              <span class="acc-chevron">▶</span>
+            </button>
+            <div class="acc-content">ออกแบบเหมือนใบงานหน้างาน (ข้อ 1–4) กรอกจ่ายบรรจุ ปรุงสุรา รับกลั่น โอนย้าย ออก PDF A3 (OSP) + Excel 3 ชีท + กราฟ CVD และ Upper/Lower WV</div>
+          </div>
+          <div class="acc-item">
+            <button class="acc-btn" onclick="toggleAccordion(this)">
+              <span>2. index.html — คลังควบคุมสต็อก FIFO & Audit</span>
+              <span class="acc-chevron">▶</span>
+            </button>
+            <div class="acc-content">ระบบบัญชีถังแบบ FIFO Layer แสดงผังถัง 3D, ซูมเลเยอร์ 50x, ตั้งค่าถัง/Check List ความจุ, ผลตรวจ QC, สต็อกกระดาษกรอง, Audit Workflow และ Logs ย้อนข้อมูล</div>
+          </div>
+          <div class="acc-item">
+            <button class="acc-btn" onclick="toggleAccordion(this)">
+              <span>3. dashboard.html — ศูนย์บริหาร & ควบคุมคุณภาพ</span>
+              <span class="acc-chevron">▶</span>
+            </button>
+            <div class="acc-content">สรุปภาพรวมผู้บริหารและทีม QC: คาดการณ์อายุบ่ม 7 วันล่วงหน้า, เปรียบเทียบผล QC 6 ค่า, Heatmap ความจุทุกโซน และแก้ไขผล QC ย้อนหลัง</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. 3-ROLE COMPARISON MATRIX MODAL
+    // =========================================================================
+    function openRoleMatrix() {
+      const cols = [
+        {
+          title: '👷 หน้างาน (Operations)', bg: '#F0FDFA', border: '#5EEAD4', color: '#0F766E',
+          subtitle: 'บันทึกประจำวัน + คุมระดับถัง + ออกเอกสารส่งงาน',
+          items: [
+            { id: 'in_bottling', head: '1. กรอกรับ-จ่ายรายวัน (ข้อ 1–4)', desc: 'จ่ายบรรจุ อ.111->อ.113, ปรุงสุราหลายอัตรา, รับกลั่น D1–D4, ใส่เลข SAP 311/261/521 ครบในที่เดียว' },
+            { id: 'out_ops_dash', head: '2. ดูแดชบอร์ด % ถังคงโรง & ค้างถัง <20K', desc: 'เช็คพื้นที่ว่างรับสุรา 70°/40° ชัดเจน 2 ตำแหน่ง พร้อมป้ายเตือนถังปรับปรุง/ทัณฑ์บน/Hold' },
+            { id: 'out_ops_layout', head: '3. ตรวจผังถัง 3D & Layer ซูม 50x', desc: 'เห็นระดับน้ำสุราจริงในทุกอาคาร ใช้งานผ่านมือถือหน้าถังได้ทันที' },
+            { id: 'out_ops_docs', head: '4. ออกแบบฟอร์ม OSP (PDF A3) & Excel 3 ชีท', desc: 'พิมพ์ 1 หน้าเต็ม A3 ช่องหมายเหตุครบ ไม่ต้องคีย์ Excel ซ้ำซ้อน' }
+          ]
+        },
+        {
+          title: '🧪 ควบคุมคุณภาพ (QC / Lab)', bg: '#FDF2F8', border: '#F472B6', color: '#9D174D',
+          subtitle: 'คุมมาตรฐาน 6 ค่า + อายุบ่ม + กระดาษกรอง + สอบกลับ',
+          items: [
+            { id: 'out_qc_hub', head: '1. ตรวจคิวถังรอวิเคราะห์ (≥95%)', desc: 'ระบบแจ้งเตือนถัง 40° ที่เติมเต็มเกือบครบความจุทันที เพื่อเก็บตัวอย่างตรวจ Lab' },
+            { id: 'in_qc_filter', head: '2. บันทึก & แก้ไขผลวิเคราะห์ 6 ค่า (แก้ย้อนหลังได้)', desc: 'ดีกรี, pH, กรด, อัลดีไฮด์, ฟูเซล, ความขุ่น — แก้ตัวเลขย้อนหลังได้แม้จ่ายบรรจุหมดถังแล้ว' },
+            { id: 'out_qc_trace', head: '3. คุมอายุเก็บบ่ม 40°/70° ต้นทาง & Aging Alert', desc: 'แยกกรอง 40°/70° ดูอายุบ่มจริง, ตัวแทนบ่ม 70° ต้นทาง และคาดการณ์ครบเกณฑ์ 7 วันล่วงหน้า' },
+            { id: 'exec_audit', head: '4. เฝ้าระวังกระดาษกรอง & สอบกลับข้างขวด 5 ขั้น', desc: 'เตือนเปลี่ยนกระดาษกรองก่อนตัน (85%) และย้อนรอยถึงหม้อกลั่น/แหล่งกากน้ำตาลได้ทุก Lot' }
+          ]
+        },
+        {
+          title: '👔 ผู้บริหาร & ส่วนกลาง (Executive)', bg: '#FFFBEB', border: '#FBBF24', color: '#92400E',
+          subtitle: 'วางแผน CVD + เทียบทุกโรงงาน + ต้นทุน + ธรรมาภิบาล',
+          items: [
+            { id: 'exec_cvd', head: '1. ดูค่า CVD 70° & กราฟ Upper/Lower WV', desc: 'ประเมินจำนวนเดือน/วันคงเหลือสุทธิ วางแผนกำลังกลั่นและป้องกันสต็อกทะลุ Upper WV หรือขาดแคลน' },
+            { id: 'exec_compare', head: '2. เปรียบเทียบทุกโรงงานเทียบเกณฑ์ ≥95%', desc: 'เห็นภาพรวม 13 โรงงานในตารางเดียว พร้อมคำแนะนำอัจฉริยะ 4 ด้าน (สต็อก/ผลิต/QC/โครงสร้าง)' },
+            { id: 'exec_audit', head: '3. Audit รายถัง (Workflow) & ต้นทุนกระดาษกรอง', desc: 'ตรวจสอบการไหลของน้ำสุรารายถังแบบไม่ทับซ้อน และคุมต้นทุนกรอง (L/แผ่น และ บาท/ลิตร)' },
+            { id: 'exec_gov', head: '4. Activity Logs Real-Time, ย้อนข้อมูล & โควต้า', desc: 'ตรวจการเพิ่ม/แก้/ลบ ทุกโรงงาน กดย้อนข้อมูล (Rollback) ได้ทันที และคุมโควต้าฟรีแพลน 13 โรงงาน' }
+          ]
+        }
+      ];
+      document.getElementById('matrixGrid').innerHTML = cols.map(c => `
+        <div class="matrix-col" style="background:${c.bg}; border-color:${c.border};">
+          <div>
+            <h3 style="color:${c.color};">${c.title}</h3>
+            <div style="font-size:11.5px;color:#475569;font-weight:700;margin-top:2px;">${c.subtitle}</div>
+          </div>
+          <ul class="matrix-list">
+            ${c.items.map(it => `
+              <li onclick="jumpFromMatrix('${it.id}')">
+                <strong>${it.head}</strong>
+                <span>${it.desc}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `).join('');
+      document.getElementById('roleMatrixModal').classList.add('open');
+    }
+
+    function closeRoleMatrix() {
+      document.getElementById('roleMatrixModal').classList.remove('open');
+    }
+
+    function jumpFromMatrix(nodeId) {
+      closeRoleMatrix();
+      selectNode(nodeId);
+    }
+
+    // =========================================================================
+    // 11. PAN, ZOOM & FIT-TO-SCREEN ENGINE
+    // =========================================================================
+    const viewportEl = document.getElementById('viewport');
+    const stageEl = document.getElementById('stage');
+
+    function applyTransform() {
+      stageEl.style.transform = `translate(${state.tx.toFixed(1)}px, ${state.ty.toFixed(1)}px) scale(${state.scale.toFixed(3)})`;
+      document.getElementById('zoomLabel').textContent = `${Math.round(state.scale * 100)}%`;
+    }
+
+    function fitToScreen() {
+      const vw = viewportEl.clientWidth || 1200;
+      const vh = viewportEl.clientHeight || 720;
+      const padX = 24, padY = 20;
+      const sx = (vw - padX * 2) / 1740;
+      const sy = (vh - padY * 2) / 1060;
+      state.scale = Math.max(0.32, Math.min(1.18, Math.min(sx, sy)));
+      state.tx = (vw - 1740 * state.scale) / 2;
+      state.ty = Math.max(8, (vh - 1060 * state.scale) / 2 - 4);
+      applyTransform();
+    }
+
+    function zoomBy(delta) {
+      const vw = viewportEl.clientWidth || 1200;
+      const vh = viewportEl.clientHeight || 720;
+      const cx = vw / 2, cy = vh / 2;
+      const nextScale = Math.max(0.32, Math.min(1.8, state.scale + delta));
+      const ratio = nextScale / state.scale;
+      state.tx = cx - (cx - state.tx) * ratio;
+      state.ty = cy - (cy - state.ty) * ratio;
+      state.scale = nextScale;
+      applyTransform();
+    }
+
+    let isPanning = false, panStartX = 0, panStartY = 0, origTx = 0, origTy = 0, didDrag = false;
+    viewportEl.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.node-card') || e.target.closest('.edge-group')) return;
+      isPanning = true; didDrag = false;
+      panStartX = e.clientX; panStartY = e.clientY;
+      origTx = state.tx; origTy = state.ty;
+      viewportEl.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      const dx = e.clientX - panStartX, dy = e.clientY - panStartY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) didDrag = true;
+      state.tx = origTx + dx;
+      state.ty = origTy + dy;
+      applyTransform();
+    });
+    window.addEventListener('mouseup', () => {
+      if (!isPanning) return;
+      isPanning = false;
+      viewportEl.classList.remove('dragging');
+    });
+    viewportEl.addEventListener('click', (e) => {
+      if (didDrag) { didDrag = false; return; }
+      if (!e.target.closest('.node-card') && !e.target.closest('.edge-group')) {
+        if (state.selectedNodeId || state.selectedEdgeId) {
+          state.selectedNodeId = null;
+          state.selectedEdgeId = null;
+          updateVisualState();
+          renderOverviewInspector();
+        }
+      }
+    });
+    viewportEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = viewportEl.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      const nextScale = Math.max(0.32, Math.min(1.8, state.scale + delta));
+      const ratio = nextScale / state.scale;
+      state.tx = mx - (mx - state.tx) * ratio;
+      state.ty = my - (my - state.ty) * ratio;
+      state.scale = nextScale;
+      applyTransform();
+    }, { passive: false });
+
+    // Touch pan support for tablet/mobile
+    let touchStart = null;
+    viewportEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1 && !e.target.closest('.node-card')) {
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, tx: state.tx, ty: state.ty };
+      }
+    }, { passive: true });
+    viewportEl.addEventListener('touchmove', (e) => {
+      if (touchStart && e.touches.length === 1) {
+        state.tx = touchStart.tx + (e.touches[0].clientX - touchStart.x);
+        state.ty = touchStart.ty + (e.touches[0].clientY - touchStart.y);
+        applyTransform();
+      }
+    }, { passive: true });
+    viewportEl.addEventListener('touchend', () => { touchStart = null; });
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeRoleMatrix();
+        state.selectedNodeId = null;
+        state.selectedEdgeId = null;
+        updateVisualState();
+        renderOverviewInspector();
+      }
+    });
+
+    window.addEventListener('resize', fitToScreen);
+
+    // Boot
+    renderStaticStage();
+    renderOverviewInspector();
+    updateVisualState();
+    fitToScreen();
+  </script>
+</body>
+</html>

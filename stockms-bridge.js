@@ -825,7 +825,19 @@
         const options = opts || {};
         const profile = buildFactoryProfile(payload, options.baseMasterTanks || []);
         const safePayload = payload || {};
-        const txs = Array.isArray(safePayload.liquor_transactions) ? safePayload.liquor_transactions : [];
+        const rawTxs = Array.isArray(safePayload.liquor_transactions) ? safePayload.liquor_transactions : [];
+        const txs = typeof global.dedupeTransactionsById === 'function'
+            ? global.dedupeTransactionsById(rawTxs)
+            : (() => {
+                const seen = new Set();
+                return rawTxs.filter(tx => {
+                    if (!tx) return false;
+                    const k = (tx.id !== undefined && tx.id !== null && String(tx.id) !== '') ? String(tx.id) : null;
+                    if (k && seen.has(k)) return false;
+                    if (k) seen.add(k);
+                    return true;
+                });
+            })();
         const normDate = (typeof global.normalizeDateBE === 'function')
             ? global.normalizeDateBE
             : (s => beToCe(s));

@@ -40,8 +40,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
-    <script src="firebase-sync.js?v=20261221b"></script>
-    <script src="stockms-bridge.js?v=20261221b"></script>
+    <script src="firebase-sync.js?v=20261221c"></script>
+    <script src="stockms-bridge.js?v=20261221c"></script>
 
     <!-- Google Fonts & Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2007,7 +2007,19 @@
                 tankStates[t.id] = { id: t.id, vol: 0, cap: t.cap, b: t.b, type: isBlendingTank(t.id) ? '40Deg' : (t.type || (BUILDINGS[t.b] ? BUILDINGS[t.b].type : 'High')), agingDays: grpT?.agingDays || (grpT?.category === 'raw' ? 14 : 7), category: grpT?.category || 'raw', degreeKey: grpT?.degreeKey || '70', layers: [] };
             });
 
-            [...txs].sort((a, b) => dashParseLocalDate(a.date) - dashParseLocalDate(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
+            const dedupedTxs = typeof window.dedupeTransactionsById === 'function'
+                ? window.dedupeTransactionsById(txs)
+                : (() => {
+                    const seen = new Set();
+                    return (Array.isArray(txs) ? txs : []).filter(tx => {
+                        if (!tx) return false;
+                        const k = (tx.id !== undefined && tx.id !== null && String(tx.id) !== '') ? String(tx.id) : null;
+                        if (k && seen.has(k)) return false;
+                        if (k) seen.add(k);
+                        return true;
+                    });
+                })();
+            [...dedupedTxs].sort((a, b) => dashParseLocalDate(a.date) - dashParseLocalDate(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
                 const t = tankStates[tx.tankId];
                 if (!t) return;
 
@@ -2109,9 +2121,9 @@
                 const included = window.StockMSDegreeGroups?.isTankIncludedInCapacity
                     ? window.StockMSDegreeGroups.isTankIncludedInCapacity(tDef, tankConfig, globalSettings)
                     : (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair');
-                if (zoneStats[t.b]) {
-                    if (tankConfig[t.id]?.status !== 'bonded') zoneStats[t.b].vol += t.vol;
-                    if (included) zoneStats[t.b].cap += t.cap;
+                if (zoneStats[t.b] && included) {
+                    zoneStats[t.b].vol += t.vol;
+                    zoneStats[t.b].cap += t.cap;
                 }
             });
             renderZoneBar(zoneStats);

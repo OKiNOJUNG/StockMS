@@ -50,8 +50,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
-    <script src="firebase-sync.js?v=20261221b"></script>
-    <script src="stockms-bridge.js?v=20261221b"></script>
+    <script src="firebase-sync.js?v=20261221c"></script>
+    <script src="stockms-bridge.js?v=20261221c"></script>
     
     <!-- Icons & Typography -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2509,6 +2509,23 @@ function updateTrfRow(id, type, field, value) {
         // --- CORE LOGIC ---
         function recalculateState() {
             window.simStateCache = {}; // ล้างแคชประวัติเพื่อให้อัปเดตยอดคงเหลือถูกต้องเมื่อมีการแก้ไขหรือลบ
+            if (typeof window.dedupeTransactionsById === 'function' && Array.isArray(transactions) && transactions.length > 1) {
+                const deduped = window.dedupeTransactionsById(transactions);
+                if (deduped.length !== transactions.length) {
+                    transactions = deduped;
+                }
+            } else if (Array.isArray(transactions) && transactions.length > 1) {
+                const seen = new Set();
+                const unique = [];
+                transactions.forEach(tx => {
+                    if (!tx) return;
+                    const k = (tx.id !== undefined && tx.id !== null && String(tx.id) !== '') ? String(tx.id) : null;
+                    if (k && seen.has(k)) return;
+                    if (k) seen.add(k);
+                    unique.push(tx);
+                });
+                if (unique.length !== transactions.length) transactions = unique;
+            }
             initTankStates();
             const normD = window.normalizeDateBE || (s => String(s || '').slice(0, 10));
             const sortedTx = [...transactions].sort((a,b) => normD(a.date).localeCompare(normD(b.date)) || (Number(a.id) || 0) - (Number(b.id) || 0));
@@ -4639,6 +4656,7 @@ function updateKPI(textId, percentId, current, target) {
             const filter = document.getElementById('buildingFilter').value;
             
             let filteredTanks = TANK_DEFINITIONS.filter(t => {
+                if (typeof isBlendingTank === 'function' && isBlendingTank(t.id) && tankConfig[t.id]?.includeInCap !== true) return false;
                 if (filter === 'all' || !filter) return true;
                 return t.b === filter;
             });
@@ -4804,8 +4822,13 @@ const bgColors = filteredTanks.map(t => {
             const fullNetByDeg = {};
             allNeededDates.forEach(d => { fullNetByDeg[d] = {}; });
 
-            transactions.forEach(tx => {
-                if (tankConfig[tx.tankId]?.status === 'bonded') return;
+            const trendSourceTxs = typeof window.dedupeTransactionsById === 'function'
+                ? window.dedupeTransactionsById(transactions)
+                : transactions;
+            trendSourceTxs.forEach(tx => {
+                const txCfg = tankConfig[tx.tankId];
+                if (txCfg?.status === 'bonded' || txCfg?.status === 'repair' || txCfg?.includeInCap === false) return;
+                if (typeof isBlendingTank === 'function' && isBlendingTank(tx.tankId) && txCfg?.includeInCap !== true) return;
                 const typeUpper = (tx.type || '').toUpperCase();
                 if (typeUpper.includes('TRANSFER')) return;
 
@@ -6904,8 +6927,9 @@ function renderStockLayout() {
             container.innerHTML = '';
 
             // จัดกลุ่มตาม key ของอาคาร (เรียงตามลำดับอาคาร) ป้องกันชื่อซ้ำทับกัน
+            const isVisibleLayoutTank = (t) => !(typeof isBlendingTank === 'function' && isBlendingTank(t.id) && tankConfig[t.id]?.includeInCap !== true);
             const bldgKeys = Object.keys(BUILDINGS);
-            const hasVisibleBuildings = bldgKeys.some(bKey => TANK_DEFINITIONS.some(t => t.b === bKey));
+            const hasVisibleBuildings = bldgKeys.some(bKey => TANK_DEFINITIONS.some(t => t.b === bKey && isVisibleLayoutTank(t)));
             if (!hasVisibleBuildings) {
                 container.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">ไม่พบข้อมูลถังในอาคารที่กำหนด</div>`;
                 return;
@@ -6914,7 +6938,7 @@ function renderStockLayout() {
             bldgKeys.forEach(bKey => {
                 const bObj = BUILDINGS[bKey];
                 const bName = bObj?.name || bKey;
-                const tanksInBldg = TANK_DEFINITIONS.filter(t => t.b === bKey);
+                const tanksInBldg = TANK_DEFINITIONS.filter(t => t.b === bKey && isVisibleLayoutTank(t));
                 if(tanksInBldg.length === 0) return;
 
                 const bGrp = resolveGroupMeta(bObj?.type);
@@ -6925,7 +6949,10 @@ function renderStockLayout() {
 
                 let netZoneCap = 0, netZoneVol = 0;
                 tanksInBldg.forEach(t => {
-                    if (tankConfig[t.id]?.status !== 'bonded') {
+                    const includedInZone = window.StockMSDegreeGroups?.isTankIncludedInCapacity
+                        ? window.StockMSDegreeGroups.isTankIncludedInCapacity(t, tankConfig, globalSettings)
+                        : (tankConfig[t.id]?.status !== 'bonded' && tankConfig[t.id]?.status !== 'repair' && tankConfig[t.id]?.includeInCap !== false);
+                    if (includedInZone) {
                         netZoneCap += t.cap;
                         netZoneVol += getTankVolumeAtDate(t.id, targetDate);
                     }
