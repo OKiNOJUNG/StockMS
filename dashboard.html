@@ -40,8 +40,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
-    <script src="firebase-sync.js?v=20261216"></script>
-    <script src="stockms-bridge.js?v=20261216"></script>
+    <script src="firebase-sync.js?v=20261221b"></script>
+    <script src="stockms-bridge.js?v=20261221b"></script>
 
     <!-- Google Fonts & Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2128,7 +2128,7 @@
                 compatStates[id] = { currentVolume: ts.vol, layers: ts.layers.map(l => ({ ...l, volume: l.vol })) };
             });
             const visibilityList = window.StockMSDegreeGroups?.computeDegreeVisibility
-                ? window.StockMSDegreeGroups.computeDegreeVisibility(txs, compatStates, customTanks, BUILDINGS, tankConfig, groups)
+                ? window.StockMSDegreeGroups.computeDegreeVisibility(txs, compatStates, customTanks, BUILDINGS, tankConfig, groups, globalSettings)
                 : groups.map(g => ({ group: g, currentVol: 0, hasTx: false, txCount: 0, isVisible: false }));
             const visibleEntries = visibilityList.filter(e => e.isVisible);
 
@@ -3539,6 +3539,7 @@ Batch: ${l.batch || '-'}
                             : String(rawDate);
                         extracted.push({
                             id: tx.id || `TX-${Date.now()}`,
+                            txId: tx.id,
                             date: normDate,
                             tankId: tInfo.displayTank,
                             building: bldg,
@@ -4515,12 +4516,91 @@ Batch: ${l.batch || '-'}
                         </td>
                         <td class="p-3">
                             ${sixParamsHtml}
+                            ${r.txId ? `<div class="mt-1.5"><button type="button" onclick="editDashboardTransactionQC(${Number(r.txId)})" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 inline-flex items-center gap-1 transition cursor-pointer" title="แก้ไขผลวิเคราะห์ย้อนหลังได้แม้เลเยอร์ถูกจ่ายออกไปแล้ว"><i class="fas fa-flask text-[9px]"></i> แก้ไขผล QC</button></div>` : ''}
                         </td>
                         ${adviceTd}
                     </tr>
                 `;
             }).join('');
         }
+
+        async function editDashboardTransactionQC(txId) {
+            if (!txId) return;
+            const rawTxs = JSON.parse(localStorage.getItem('liquor_transactions') || '[]');
+            const tx = rawTxs.find(t => String(t.id) === String(txId));
+            if (!tx) {
+                if (typeof Swal !== 'undefined') Swal.fire('ไม่พบรายการ', 'ไม่พบ Transaction อ้างอิงในระบบ', 'error');
+                return;
+            }
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const normD = window.normalizeDateBE || (s => String(s || '').slice(0, 10));
+            const qc = tx.qcData || {};
+            const { value: vals } = await Swal.fire({
+                title: `<span class="text-base font-extrabold text-cyan-800"><i class="fas fa-flask mr-1.5"></i>แก้ไขผลวิเคราะห์ย้อนหลัง (QC)</span>`,
+                html: `
+                    <div class="text-left space-y-3 text-xs">
+                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <div class="font-extrabold text-slate-800">ถัง ${esc(tx.tankId)} · Batch: <span class="text-indigo-700">${esc(tx.batch || '-')}</span></div>
+                            <div class="text-[11px] text-slate-500">วันที่ ${esc(tx.date)} · ปริมาณ ${(parseFloat(tx.volume) || 0).toLocaleString()} L (แก้ไขได้แม้เลเยอร์ถูกใช้/จ่ายไปแล้ว)</div>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Degree</label><input id="dashEditQC_deg" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.degree ?? '')}"></div>
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">pH</label><input id="dashEditQC_ph" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.ph ?? '')}"></div>
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">%Acid</label><input id="dashEditQC_acid" type="number" step="0.0001" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.acid ?? '')}"></div>
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Aldehyde</label><input id="dashEditQC_ald" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.aldehyde ?? '')}"></div>
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Fusel Oil</label><input id="dashEditQC_fus" type="number" step="1" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.fusel ?? '')}"></div>
+                            <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Turbidity</label><input id="dashEditQC_tur" type="number" step="0.01" class="w-full border border-slate-300 rounded-lg p-2 text-xs" value="${esc(qc.turbidity ?? '')}"></div>
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonColor: '#0891b2',
+                confirmButtonText: '<i class="fas fa-save mr-1"></i> บันทึกผลวิเคราะห์',
+                cancelButtonText: 'ยกเลิก',
+                preConfirm: () => ({
+                    degree: document.getElementById('dashEditQC_deg').value.trim(),
+                    ph: document.getElementById('dashEditQC_ph').value.trim(),
+                    acid: document.getElementById('dashEditQC_acid').value.trim(),
+                    aldehyde: document.getElementById('dashEditQC_ald').value.trim(),
+                    fusel: document.getElementById('dashEditQC_fus').value.trim(),
+                    turbidity: document.getElementById('dashEditQC_tur').value.trim()
+                })
+            });
+            if (!vals) return;
+            const hasAny = Object.values(vals).some(v => v !== '');
+            const finalQc = hasAny ? vals : null;
+            tx.qcData = finalQc;
+            const txDateNorm = normD(tx.date);
+            const txBatch = String(tx.batch || '').trim();
+            rawTxs.forEach(other => {
+                if (other.id === tx.id || !Array.isArray(other.sourceLayers)) return;
+                other.sourceLayers.forEach(sl => {
+                    const matchBatch = txBatch && txBatch !== '-' && String(sl.batch || sl.sourceBatch || '').trim() === txBatch;
+                    const matchDate = normD(sl.date) === txDateNorm;
+                    const matchTank = !sl.fromTank || sl.fromTank === tx.tankId || sl.tankId === tx.tankId;
+                    if (matchBatch && matchDate && matchTank) sl.qcData = finalQc;
+                });
+            });
+            localStorage.setItem('liquor_transactions', JSON.stringify(rawTxs));
+            if (window.StockMSStorage?.commitActivePayload) {
+                const payload = window.StockMSStorage.readActivePayload();
+                if (payload) {
+                    payload.liquor_transactions = rawTxs;
+                    await window.StockMSStorage.commitActivePayload(payload, {
+                        sourceApp: 'dashboard.html',
+                        action: 'QC_UPDATE',
+                        category: 'tx',
+                        actionLabel: `แก้ไขผล QC ถัง ${tx.tankId}`,
+                        summaryText: `แก้ไขผลวิเคราะห์ย้อนหลัง ถัง ${tx.tankId} (Batch ${tx.batch || '-'})`
+                    });
+                }
+            }
+            if (typeof updateQCAlertBadges === 'function') updateQCAlertBadges();
+            if (typeof filterQCRecords === 'function') filterQCRecords();
+            if (typeof renderDashboard === 'function') renderDashboard();
+            Swal.fire({ icon: 'success', title: 'บันทึกผล QC สำเร็จ', confirmButtonColor: '#0891b2' });
+        }
+        window.editDashboardTransactionQC = editDashboardTransactionQC;
 
         function openQCAnomalyModal(defaultTab = 'trend') {
             try {

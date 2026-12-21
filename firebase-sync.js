@@ -321,6 +321,23 @@
             const id = String(t.id);
             if (!localMap.has(id)) mergedMap.delete(id);
         });
+        // Prevent same-day Frontend commit collisions from doubling a day's transactions
+        const localAddedFeDates = new Set();
+        localTxs.forEach(t => {
+            const id = String(t.id);
+            if (!baseMap.has(id) && t.feSource === 'frontend') {
+                const ceD = normalizeDateBE(t.date).slice(0, 10);
+                if (ceD) localAddedFeDates.add(ceD);
+            }
+        });
+        if (localAddedFeDates.size > 0) {
+            Array.from(mergedMap.entries()).forEach(([id, rt]) => {
+                if (!baseMap.has(id) && rt && rt.feSource === 'frontend') {
+                    const ceD = normalizeDateBE(rt.date).slice(0, 10);
+                    if (ceD && localAddedFeDates.has(ceD)) mergedMap.delete(id);
+                }
+            });
+        }
         // Apply additions & modifications made locally
         localTxs.forEach(t => {
             const id = String(t.id);
@@ -758,13 +775,24 @@
                 if (group.category === 'finished' && ['40', '35', '30', '28'].includes(deg)) return finishedPoolSum;
                 return 0;
             }
-            const deductCap = excludedDirectSum > 0 ? excludedDirectSum : (group.category === 'finished' ? excludedFinishedSum : 0);
+            const grossDirectSum = directSum + excludedDirectSum;
+            const grossFinishedSum = finishedPoolSum + excludedFinishedSum;
+            const resolveManualCap = (manualVal, grossSum, exclSum) => {
+                if (!(manualVal > 0)) return 0;
+                // Only deduct excluded (bonded/repair) tanks if manualVal was stored as GROSS capacity (not already net usable)
+                if (exclSum > 0 && grossSum > 0 && manualVal >= grossSum - 1000) {
+                    return Math.max(0, manualVal - exclSum);
+                }
+                return manualVal;
+            };
+            const effGross = excludedDirectSum > 0 ? grossDirectSum : (group.category === 'finished' ? grossFinishedSum : 0);
+            const effExcl = excludedDirectSum > 0 ? excludedDirectSum : (group.category === 'finished' ? excludedFinishedSum : 0);
             const byDegVal = Number(gs.capByDegree?.[deg]);
-            if (byDegVal > 0) return Math.max(0, byDegVal - deductCap);
+            if (byDegVal > 0) return resolveManualCap(byDegVal, effGross, effExcl);
             const legacyKey = `cap${deg}`;
-            if (Number(gs[legacyKey]) > 0) return Math.max(0, Number(gs[legacyKey]) - deductCap);
+            if (Number(gs[legacyKey]) > 0) return resolveManualCap(Number(gs[legacyKey]), effGross, effExcl);
             if (directSum > 0) return directSum;
-            if (group.category === 'finished' && Number(gs.cap40) > 0 && ['40', '35', '30', '28'].includes(deg)) return Math.max(0, Number(gs.cap40) - deductCap);
+            if (group.category === 'finished' && Number(gs.cap40) > 0 && ['40', '35', '30', '28'].includes(deg)) return resolveManualCap(Number(gs.cap40), grossFinishedSum, excludedFinishedSum);
             if (group.category === 'finished' && ['40', '35', '30', '28'].includes(deg)) return finishedPoolSum;
             return 0;
         },
@@ -782,10 +810,14 @@
             }
             return { usage: Math.max(0, usage || 0), supply: Math.max(0, supply || 0) };
         },
-        computeDegreeVisibility: (txs, tankStates, tankDefs, buildings, tankConfig, explicitGroups) => {
+        computeDegreeVisibility: (txs, tankStates, tankDefs, buildings, tankConfig, explicitGroups, globalSettings) => {
             const groups = StockMSDegreeGroupsEngine.getAll(explicitGroups);
             const defs = Array.isArray(tankDefs) ? tankDefs : [];
             const cfg = tankConfig || {};
+            let gs = globalSettings;
+            if (!gs) {
+                try { gs = JSON.parse(localStorage.getItem('global_settings') || '{}'); } catch (e) { gs = {}; }
+            }
             const states = tankStates || {};
             const map = new Map();
             const ensureEntry = (g) => {
@@ -797,9 +829,12 @@
             groups.forEach(ensureEntry);
 
             Object.entries(states).forEach(([id, tank]) => {
-                if (cfg[id]?.status === 'bonded') return;
-                if (isDefaultBlendingTankGlobal(id)) return;
+                const st = cfg[id]?.status;
+                if (st === 'bonded' || st === 'repair') return;
+                if (cfg[id]?.includeInCap === false) return;
+                if (isDefaultBlendingTankGlobal(id) && cfg[id]?.includeInCap !== true) return;
                 const def = defs.find(t => t.id === id);
+                if (def && !StockMSDegreeGroupsEngine.isTankIncludedInCapacity(def, cfg, gs)) return;
                 const layers = Array.isArray(tank.layers) ? tank.layers : [];
                 const lastLayer = layers[layers.length - 1];
                 const defaultGroup = def ? StockMSDegreeGroupsEngine.resolveTankGroup(def, buildings, groups) : StockMSDegreeGroupsEngine.getByIdOrDegree('High', groups);
@@ -2029,8 +2064,13 @@
         const myAuthVer = Number(s.authVersion) || 1;
         const myPwdFp = s.passwordHashFingerprint || '';
         const myPwdChangedMs = Date.parse(s.passwordChangedAt || '0') || 0;
+        let baselineCaptured = false;
+        let baseVer = myAuthVer;
+        let baseFp = myPwdFp;
+        let baseChangedMs = myPwdChangedMs;
 
         unsubscribeSelfUserSnap = fbDb.collection('users').doc(myUsername).onSnapshot((doc) => {
+            if (isHandlingPasswordKick) return;
             if (!doc.exists) {
                 forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
                 return;
@@ -2048,9 +2088,23 @@
             const cloudFp = getPasswordFingerprint(d.passwordHash);
             const cloudChangedMs = Date.parse(d.passwordChangedByUserAt || '0') || 0;
 
-            const verBumped = cloudVer > myAuthVer;
-            const hashChanged = Boolean(myPwdFp && cloudFp && cloudFp !== myPwdFp);
-            const tsBumped = Boolean(cloudChangedMs > 0 && myPwdChangedMs > 0 && cloudChangedMs > myPwdChangedMs + 1000);
+            if (!baselineCaptured) {
+                baselineCaptured = true;
+                // Only kick on initial snapshot if Admin explicitly bumped authVersion beyond this session
+                if (cloudVer > myAuthVer) {
+                    forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
+                    return;
+                }
+                // Latch Firestore's current doc state as baseline so stale mirror hashes never cause a login bounce loop
+                baseVer = Math.max(myAuthVer, cloudVer);
+                baseFp = cloudFp || myPwdFp;
+                baseChangedMs = Math.max(myPwdChangedMs, cloudChangedMs);
+                return;
+            }
+
+            const verBumped = cloudVer > baseVer;
+            const hashChanged = Boolean(baseFp && cloudFp && cloudFp !== baseFp);
+            const tsBumped = Boolean(cloudChangedMs > 0 && baseChangedMs > 0 && cloudChangedMs > baseChangedMs + 1000);
             if (verBumped || hashChanged || tsBumped) {
                 forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบหรือผู้ใช้งานอื่น' });
             }
@@ -5844,6 +5898,9 @@
             throw new Error('บัญชีผู้ใช้งานนี้ถูกระงับการใช้งาน');
         }
 
+        const cloudHashBeforeHeal = cloudUserDoc?.passwordHash || effectiveUser.passwordHash || '';
+        const cloudChangedBeforeHeal = cloudUserDoc?.passwordChangedByUserAt || cloudUserDoc?.updatedAt || '';
+        let healPersisted = true;
         const candidateHash = hashPasswordWithSalt(plainPassword, effectiveUser.salt);
         if (candidateHash !== effectiveUser.passwordHash) {
             // Auto-heal split-brain accounts: Firebase Auth already proved password validity
@@ -5856,6 +5913,7 @@
                 effectiveUser.authUid = authRes.uid || effectiveUser.authUid || '';
                 effectiveUser.updatedAt = healIso;
                 if (fbDb && cloudUserDoc) {
+                    healPersisted = false;
                     try {
                         await fbDb.collection('users').doc(username).update({
                             salt: healedSalt,
@@ -5863,8 +5921,22 @@
                             authUid: authRes.uid || cloudUserDoc.authUid || '',
                             updatedAt: healIso
                         });
+                        healPersisted = true;
                     } catch (healErr) {
-                        console.warn('User credential heal note:', healErr.code || healErr.message);
+                        if (healErr?.code === 'permission-denied') {
+                            try {
+                                await fbDb.collection('users').doc(username).update({
+                                    salt: healedSalt,
+                                    passwordHash: healedHash,
+                                    updatedAt: healIso
+                                });
+                                healPersisted = true;
+                            } catch (healErr2) {
+                                console.warn('User credential heal note:', healErr2.code || healErr2.message);
+                            }
+                        } else {
+                            console.warn('User credential heal note:', healErr.code || healErr.message);
+                        }
                     }
                 }
             } else {
@@ -5897,8 +5969,8 @@
             activeFactory: effectiveUser.role === 'admin' ? (localStorage.getItem(ADMIN_LAST_FACTORY_KEY) || 'ms-ssd') : effectiveUser.username,
             authUid: authRes.uid || '',
             authVersion: Number(effectiveUser.authVersion) || 1,
-            passwordHashFingerprint: getPasswordFingerprint(effectiveUser.passwordHash),
-            passwordChangedAt: effectiveUser.passwordChangedByUserAt || effectiveUser.updatedAt || '',
+            passwordHashFingerprint: getPasswordFingerprint(healPersisted ? effectiveUser.passwordHash : cloudHashBeforeHeal),
+            passwordChangedAt: healPersisted ? (effectiveUser.passwordChangedByUserAt || effectiveUser.updatedAt || '') : cloudChangedBeforeHeal,
             loginAt: new Date().toISOString()
         };
         saveSession(sessionObj, rememberMe);
@@ -6109,100 +6181,146 @@
             }
         }
 
-        // Sync metadata to Firestore /users/{username}; if live Console rules reject with permission-denied,
-        // keep Firebase Auth credential updated so login across all devices still works cleanly.
-        if (fbDb && fbAuth?.currentUser && !fbAuth.currentUser.isAnonymous) {
-            const userRef = fbDb.collection('users').doc(session.username);
-            if (!cloudDocExisted) {
+        // Pause self-security snapshot while updating own user doc so Firestore's echo never self-kicks mid-flight
+        const prevHandlingKick = isHandlingPasswordKick;
+        isHandlingPasswordKick = true;
+        if (unsubscribeSelfUserSnap) {
+            try { unsubscribeSelfUserSnap(); } catch (e) { }
+            unsubscribeSelfUserSnap = null;
+        }
+        let cloudDocSynced = false;
+        try {
+            // Sync metadata to Firestore /users/{username}; if live Console rules reject with permission-denied,
+            // keep Firebase Auth credential updated so login across all devices still works cleanly.
+            if (fbDb && fbAuth?.currentUser && !fbAuth.currentUser.isAnonymous) {
+                const userRef = fbDb.collection('users').doc(session.username);
+                if (!cloudDocExisted) {
+                    try {
+                        const checkSnap = await userRef.get({ source: 'server' });
+                        if (checkSnap.exists) {
+                            cloudDocExisted = true;
+                            userDoc = checkSnap.data();
+                        }
+                    } catch (e) { }
+                }
+                const fullPatch = {
+                    salt: newSalt,
+                    passwordHash: newHash,
+                    authUid: fbAuth.currentUser.uid,
+                    updatedAt: nowIso,
+                    passwordChangedByUserAt: nowIso
+                };
+                if (cloudDocExisted) {
+                    if (!userDoc.authEmail && fbAuth.currentUser.email) fullPatch.authEmail = fbAuth.currentUser.email;
+                    if (!userDoc.authVersion) fullPatch.authVersion = Number(userDoc.authVersion) || 1;
+                }
                 try {
-                    const checkSnap = await userRef.get({ source: 'server' });
-                    if (checkSnap.exists) {
-                        cloudDocExisted = true;
-                        userDoc = checkSnap.data();
+                    if (cloudDocExisted) {
+                        try {
+                            await userRef.update(fullPatch);
+                            cloudDocSynced = true;
+                        } catch (uErr) {
+                            if (uErr?.code === 'permission-denied') {
+                                try {
+                                    await userRef.update({
+                                        salt: newSalt,
+                                        passwordHash: newHash,
+                                        authUid: fbAuth.currentUser.uid,
+                                        updatedAt: nowIso
+                                    });
+                                    cloudDocSynced = true;
+                                } catch (uErr2) {
+                                    if (uErr2?.code === 'permission-denied') {
+                                        await userRef.update({
+                                            salt: newSalt,
+                                            passwordHash: newHash,
+                                            updatedAt: nowIso
+                                        });
+                                        cloudDocSynced = true;
+                                    } else {
+                                        throw uErr2;
+                                    }
+                                }
+                            } else {
+                                throw uErr;
+                            }
+                        }
+                    } else {
+                        await userRef.set({
+                            username: session.username,
+                            displayName: (String(userDoc.displayName || session.username).trim().slice(0, 100) || session.username),
+                            role: userDoc.role === 'admin' ? 'admin' : 'factory',
+                            salt: newSalt,
+                            passwordHash: newHash,
+                            authUid: fbAuth.currentUser.uid,
+                            authEmail: fbAuth.currentUser.email || buildAuthEmail(session.username, userDoc.authVersion || 1),
+                            authVersion: Number(userDoc.authVersion) || 1,
+                            active: userDoc.active !== false,
+                            createdAt: userDoc.createdAt || nowIso,
+                            updatedAt: nowIso,
+                            createdBy: userDoc.createdBy || 'system',
+                            passwordChangedByUserAt: nowIso
+                        });
+                        cloudDocSynced = true;
                     }
-                } catch (e) { }
+                } catch (dbErr) {
+                    if (authUpdated && dbErr?.code === 'permission-denied') {
+                        console.info('User doc mirror skipped (permission-denied); Firebase Auth credential updated');
+                    } else {
+                        if (authUpdated) {
+                            try { await fbAuth.currentUser.updatePassword(oldAuthPass); } catch (rbErr) { }
+                        }
+                        throw new Error(`ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ (${dbErr?.code || dbErr?.message || 'sync-failed'})`);
+                    }
+                }
             }
-            const fullPatch = {
+
+            const updatedDoc = {
+                ...userDoc,
                 salt: newSalt,
                 passwordHash: newHash,
-                authUid: fbAuth.currentUser.uid,
+                authUid: fbAuth?.currentUser?.uid || userDoc.authUid || '',
                 updatedAt: nowIso,
                 passwordChangedByUserAt: nowIso
             };
-            if (cloudDocExisted) {
-                if (!userDoc.authEmail && fbAuth.currentUser.email) fullPatch.authEmail = fbAuth.currentUser.email;
-                if (!userDoc.authVersion) fullPatch.authVersion = Number(userDoc.authVersion) || 1;
+            reg[session.username] = updatedDoc;
+            saveLocalUsersRegistry(reg);
+
+            // Refresh active session fingerprint in-place so this tab stays authenticated without bouncing
+            const curSession = getSession();
+            if (curSession && curSession.username === session.username) {
+                const updatedSession = {
+                    ...curSession,
+                    authUid: fbAuth?.currentUser?.uid || curSession.authUid || '',
+                    authVersion: Number(updatedDoc.authVersion) || curSession.authVersion || 1,
+                    passwordHashFingerprint: cloudDocSynced ? getPasswordFingerprint(newHash) : curSession.passwordHashFingerprint,
+                    passwordChangedAt: cloudDocSynced ? nowIso : (curSession.passwordChangedAt || '')
+                };
+                const wasPersistent = Boolean(localStorage.getItem(SESSION_STORAGE_KEY));
+                saveSession(updatedSession, wasPersistent);
             }
-            try {
-                if (cloudDocExisted) {
-                    try {
-                        await userRef.update(fullPatch);
-                    } catch (uErr) {
-                        if (uErr?.code === 'permission-denied') {
-                            await userRef.update({
-                                salt: newSalt,
-                                passwordHash: newHash,
-                                authUid: fbAuth.currentUser.uid,
-                                updatedAt: nowIso
-                            });
-                        } else {
-                            throw uErr;
-                        }
-                    }
-                } else {
-                    await userRef.set({
-                        username: session.username,
-                        displayName: (String(userDoc.displayName || session.username).trim().slice(0, 100) || session.username),
-                        role: userDoc.role === 'admin' ? 'admin' : 'factory',
-                        salt: newSalt,
-                        passwordHash: newHash,
-                        authUid: fbAuth.currentUser.uid,
-                        authEmail: fbAuth.currentUser.email || buildAuthEmail(session.username, userDoc.authVersion || 1),
-                        authVersion: Number(userDoc.authVersion) || 1,
-                        active: userDoc.active !== false,
-                        createdAt: userDoc.createdAt || nowIso,
-                        updatedAt: nowIso,
-                        createdBy: userDoc.createdBy || 'system',
-                        passwordChangedByUserAt: nowIso
-                    });
-                }
-            } catch (dbErr) {
-                if (authUpdated && dbErr?.code === 'permission-denied') {
-                    console.info('User doc mirror skipped (permission-denied); Firebase Auth credential updated');
-                } else {
-                    if (authUpdated) {
-                        try { await fbAuth.currentUser.updatePassword(oldAuthPass); } catch (rbErr) { }
-                    }
-                    throw new Error(`ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ (${dbErr?.code || dbErr?.message || 'sync-failed'})`);
-                }
+
+            await writeAuditLog('PASSWORD_CHANGE_SELF', session.username, {
+                category: 'auth',
+                actionLabel: 'เปลี่ยนรหัสผ่านเอง',
+                summaryText: `ผู้ใช้ ${session.username} เปลี่ยนรหัสผ่านด้วยตนเอง`,
+                canRollback: false
+            });
+
+            // Notify OTHER open tabs/devices for this account to re-login with the new password
+            broadcastPasswordChangedKick(session.username, {
+                changedBy: session.username,
+                authVersion: Number(updatedDoc.authVersion) || 1,
+                passwordHashFingerprint: getPasswordFingerprint(newHash),
+                passwordChangedAt: nowIso
+            });
+            return { kickedSelf: false, cloudDocSynced, username: session.username };
+        } finally {
+            isHandlingPasswordKick = prevHandlingKick;
+            if (getSession()?.username === session.username) {
+                subscribeSelfUserSecurityRealtime();
             }
         }
-
-        const updatedDoc = {
-            ...userDoc,
-            salt: newSalt,
-            passwordHash: newHash,
-            authUid: fbAuth?.currentUser?.uid || userDoc.authUid || '',
-            updatedAt: nowIso,
-            passwordChangedByUserAt: nowIso
-        };
-        reg[session.username] = updatedDoc;
-        saveLocalUsersRegistry(reg);
-
-        await writeAuditLog('PASSWORD_CHANGE_SELF', session.username, {
-            category: 'auth',
-            actionLabel: 'เปลี่ยนรหัสผ่านเอง',
-            summaryText: `ผู้ใช้ ${session.username} เปลี่ยนรหัสผ่านด้วยตนเอง`,
-            canRollback: false
-        });
-
-        broadcastPasswordChangedKick(session.username, {
-            changedBy: session.username,
-            authVersion: Number(updatedDoc.authVersion) || 1,
-            passwordHashFingerprint: getPasswordFingerprint(newHash),
-            passwordChangedAt: nowIso
-        });
-        return { kickedSelf: true, username: session.username };
     }
 
     async function adminCreateOrResetUser({ usernameRaw, displayName, password, role, isEdit }) {
@@ -8525,7 +8643,6 @@
                     submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> กำลังบันทึก...';
                 }
                 try {
-                    const sessionBefore = getSession();
                     await changeOwnPassword(
                         document.getElementById('cpCurrent').value,
                         document.getElementById('cpNew').value,
@@ -8533,13 +8650,15 @@
                     );
                     closeModal('changePasswordModal');
                     cpForm.reset();
-                    if (sessionBefore?.username) {
-                        await forceLogoutDueToPasswordChange(sessionBefore.username, {
-                            changedBy: sessionBefore.username,
-                            isSelf: true
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'เปลี่ยนรหัสผ่านสำเร็จ!',
+                            text: 'รหัสผ่านใหม่ถูกบันทึกและซิงค์แล้ว สามารถใช้งานต่อได้ทันที และใช้รหัสผ่านใหม่ในการเข้าสู่ระบบครั้งถัดไป',
+                            confirmButtonColor: '#059669'
                         });
-                    } else if (typeof Swal !== 'undefined') {
-                        Swal.fire('เปลี่ยนรหัสผ่านสำเร็จ!', 'รหัสผ่านใหม่ถูกบันทึกเข้าระบบและซิงค์ข้ามเครื่องแล้ว', 'success');
+                    } else {
+                        alert('เปลี่ยนรหัสผ่านสำเร็จ! สามารถใช้รหัสผ่านใหม่ในการเข้าสู่ระบบครั้งถัดไปได้ทันที');
                     }
                 } catch (err) {
                     errBox.textContent = err.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';

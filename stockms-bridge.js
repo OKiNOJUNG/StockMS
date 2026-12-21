@@ -370,13 +370,16 @@
         const b113Fallback = DEFAULT_BUILDINGS_META.find(m => m.id === 'b113');
         const b113Max = b113Tanks.reduce((m, t) => Math.max(m, Number(t.workingVol) || 0), 0);
         const b113Scale = computeAutoYScale(b113Max, 20000, 5000);
+        const b113Desc = b113Tanks.length === 1
+            ? `ถังรอบรรจุ (${b113Tanks[0].id}) · Working Volume ${(Number(b113Tanks[0].workingVol) || 16000).toLocaleString()} ลิตร (1 ถัง)`
+            : `${b113Fallback.desc} (${b113Tanks.length} ถัง)`;
         buildings.push({
             ...b113Fallback,
             yMax: b113Scale.yMax,
             yStep: b113Scale.yStep,
             degreeKey: '40',
             category: 'finished',
-            desc: `${b113Fallback.desc} (${b113Tanks.length} ถัง)`
+            desc: b113Desc
         });
 
         const tankById = {};
@@ -495,9 +498,10 @@
         const distTargets = distOrder.length > 0
             ? distOrder.map(tid => ({ tankId: tid, amount: distByTank[tid], booking521: distBooking521ByTank[tid] || prevDist521Map[tid] || '' }))
             : [{ tankId: profile.defaultAgingTankId, amount: 0, booking521: '' }];
-        // Extract molasses supplier if recorded in notes or safePrevFe
+        // Extract molasses supplier if recorded in feMeta, notes, or safePrevFe
         let molFromNotes = '';
         for (const tx of distInTxs) {
+            if (tx.feMeta?.molassesSupplier) { molFromNotes = String(tx.feMeta.molassesSupplier).trim(); break; }
             const m = String(tx.notes || '').match(/กากน้ำตาล[^:]*:\s*([^|\n]+)/);
             if (m && m[1]) { molFromNotes = m[1].trim(); break; }
         }

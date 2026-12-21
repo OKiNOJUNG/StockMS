@@ -82,8 +82,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <script>window.__STOCKMS_PAGE_MODE__ = 'frontend';</script>
-  <script src="firebase-sync.js?v=20261216"></script>
-  <script src="stockms-bridge.js?v=20261216"></script>
+  <script src="firebase-sync.js?v=20261221b"></script>
+  <script src="stockms-bridge.js?v=20261221b"></script>
 
   <style>
     /* Shared StockMS Cloud/Staging Badge & Admin Modal Backdrop */
@@ -3186,12 +3186,13 @@
         const r = validateSapDoc10(val);
         if (!r.valid) issues.push(`${label}: ${r.msg}`);
       };
+      const prepIds = getPrepTankIds();
       (day.dispatchesToBottling || []).forEach((dp, i) => {
-        check(`ข้อ 1 แถว ${i + 1} ใบโอน (311) 1`, dp.sapOrder1);
-        check(`ข้อ 1 แถว ${i + 1} ใบโอน (311) 2`, dp.sapOrder2);
+        check(prepIds.hasPrep2 ? `ข้อ 1 แถว ${i + 1} ใบโอน (311) 1` : `ข้อ 1 แถว ${i + 1} ใบโอน (311)`, dp.sapOrder1);
+        if (prepIds.hasPrep2) check(`ข้อ 1 แถว ${i + 1} ใบโอน (311) 2`, dp.sapOrder2);
       });
-      check('ข้อ 2 ถังรอบรรจุ 1 (SAP)', day.bottling?.prep1?.sapOrder);
-      check('ข้อ 2 ถังรอบรรจุ 2 (SAP)', day.bottling?.prep2?.sapOrder);
+      check(prepIds.hasPrep2 ? 'ข้อ 2 ถังรอบรรจุ 1 (SAP)' : `ข้อ 2 ถังรอบรรจุ (${prepIds.p1}) (SAP)`, day.bottling?.prep1?.sapOrder);
+      if (prepIds.hasPrep2) check('ข้อ 2 ถังรอบรรจุ 2 (SAP)', day.bottling?.prep2?.sapOrder);
       const bl = day.blending || {};
       const nB = parseInt(bl.batchCount, 10) || 0;
       for (let i = 0; i < nB; i++) {
@@ -4129,6 +4130,7 @@
             color: g.color || (g.category === 'raw' ? '#1F8A65' : '#FF3EA5'),
             ending: 0,
             bondedVol: 0,
+            excludedVol: 0,
             workingVol: 0,
             excludedCap: 0,
             tankCount: 0,
@@ -4150,6 +4152,7 @@
               color: r.color || (isRawTankFe(r) ? '#1F8A65' : '#FF3EA5'),
               ending: 0,
               bondedVol: 0,
+              excludedVol: 0,
               workingVol: 0,
               excludedCap: 0,
               tankCount: 0,
@@ -4169,10 +4172,10 @@
           } else if (r.status === 'repair') {
             entry.repairCount += 1;
             entry.excludedCap += cap;
-            entry.ending += vol;
+            entry.excludedVol += vol;
           } else if (r.includeInCap === false) {
             entry.excludedCap += cap;
-            entry.ending += vol;
+            entry.excludedVol += vol;
           } else {
             entry.usableTankCount += 1;
             entry.ending += vol;
@@ -4331,9 +4334,10 @@
         }
       });
 
+      const prepIds = getPrepTankIds();
       (day.dispatchesToBottling || []).forEach((dp, idx) => {
         const p1 = Number(dp.toPrep1) || 0;
-        const p2 = Number(dp.toPrep2) || 0;
+        const p2 = prepIds.hasPrep2 ? (Number(dp.toPrep2) || 0) : 0;
         if (p1 + p2 > 0) {
           tx.push({
             id: `TX-DP-${idx + 1}`,
@@ -4341,24 +4345,23 @@
             badgeStyle: `background-color:${c40.softBg}; color:${c40.text}; border-color:${c40.border};`,
             badgeClass: '',
             from: dp.tankId,
-            to: `เตรียม 1 (${fmtNum(p1)}) · เตรียม 2 (${fmtNum(p2)})`,
+            to: prepIds.hasPrep2 ? `${prepIds.p1} (${fmtNum(p1)}) · ${prepIds.p2} (${fmtNum(p2)})` : `ถังรอบรรจุ ${prepIds.p1} (${fmtNum(p1)})`,
             amount: p1 + p2,
             degree: '40°',
-            sapOrder: `${dp.sapOrder1 || '-'} / ${dp.sapOrder2 || '-'}`,
+            sapOrder: prepIds.hasPrep2 ? `${dp.sapOrder1 || '-'} / ${dp.sapOrder2 || '-'}` : (dp.sapOrder1 || '-'),
             note: 'จ่ายจาก อ.111 ไป อ.113'
           });
         }
       });
 
       const bot = day.bottling || {};
-      const prepIds = getPrepTankIds();
       if ((Number(bot.prep1?.discharge) || 0) > 0 || (Number(bot.prep1?.floorLoss) || 0) > 0) {
         tx.push({
           id: 'TX-BOT-1',
           category: `จ่ายบรรจุ ${prepIds.p1}`,
           badgeStyle: `background-color:${c40.softBg}; color:${c40.text}; border-color:${c40.border};`,
           badgeClass: '',
-          from: `ถังรอบรรจุ 1 (${prepIds.p1})`,
+          from: prepIds.hasPrep2 ? `ถังรอบรรจุ 1 (${prepIds.p1})` : `ถังรอบรรจุ (${prepIds.p1})`,
           to: 'สายการบรรจุ (SAP GI)',
           amount: Number(bot.prep1.discharge) || 0,
           degree: '40°',
@@ -5859,12 +5862,14 @@
         const rec40Details = [];
         const dis40Details = [];
         rows.forEach((r) => {
-          if (r.degree === 70) {
-            if (r.colE > 0) rec70Details.push({ tankId: r.id, amount: r.colE, action: r.badges.find((b) => b.includes('รับ')) || 'รับกลั่น 70°' });
+          if (r.status === 'bonded' || r.status === 'repair' || r.includeInCap === false) return;
+          if (isRawTankFe(r)) {
+            const rawRec = Number(r.distIn) || (r.building !== 'aging' ? Number(r.colE) || 0 : 0);
+            if (rawRec > 0) rec70Details.push({ tankId: r.id, amount: rawRec, action: r.badges.find((b) => b.includes('รับ')) || 'รับกลั่น 70°' });
             if (r.colG > 0) dis70Details.push({ tankId: r.id, amount: r.colG, action: r.badges.find((b) => b.includes('จ่าย')) || 'จ่ายปรุง 70°' });
-          } else if (r.degree === 40) {
+          } else if (String(r.degreeKey || r.degree) === '40') {
             if (r.colE > 0) rec40Details.push({ tankId: r.id, amount: r.colE, action: r.badges.find((b) => b.includes('รับ')) || 'รับปรุง 40°' });
-            if (r.colG + r.colH > 0) dis40Details.push({ tankId: r.id, amount: r.colG + r.colH, action: r.badges.find((b) => b.includes('จ่าย') || b === 'ตกพื้น') || 'จ่ายบรรจุ 40°' });
+            if (r.building === 'b113' && (r.colG + r.colH > 0)) dis40Details.push({ tankId: r.id, amount: r.colG + r.colH, action: r.badges.find((b) => b.includes('จ่าย') || b === 'ตกพื้น') || 'จ่ายบรรจุ 40°' });
           }
         });
         const distMolList = getMolassesSuppliersList(recon.day.distillation);
@@ -5911,7 +5916,10 @@
 
       const matchingTanks = MASTER_TANKS.filter((t) => t.spiritType === selectedType);
       const capMatchingTanks = matchingTanks.filter((t) => t.status !== 'bonded' && t.status !== 'repair' && t.includeInCap !== false);
-      const tankCount = matchingTanks.length;
+      const capMatchingIdSet = new Set(capMatchingTanks.map((t) => t.id));
+      const isRawSelected = matchingTanks.length > 0 ? isRawTankFe(matchingTanks[0]) : (deg >= 60 || /70/.test(selectedType));
+      const selectedDegKey = String(matchingTanks[0]?.degreeKey || deg || (isRawSelected ? '70' : '40'));
+      const tankCount = capMatchingTanks.length;
       const heelTankCount = capMatchingTanks.filter((t) => t.building !== 'b113').length;
       const upperVol = capMatchingTanks.reduce((s, t) => s + (Number(t.workingVol) || 0), 0);
       const lowerVol = heelTankCount * 20000;
@@ -5944,34 +5952,39 @@
         let dischargeDetails = [];
 
         if (d.recon) {
-          const typeRows = Object.values(d.recon.tankRows).filter((r) => r.spiritType === selectedType);
-          ending = typeRows.reduce((s, r) => s + r.ending, 0);
+          // Match EXACT same usable/checked tanks as upperVol (excludes bonded, repair & unchecked tanks)
+          const typeRows = Object.values(d.recon.tankRows).filter((r) => capMatchingIdSet.has(r.id));
+          ending = typeRows.reduce((s, r) => s + (Number(r.ending) || 0), 0);
           typeRows.forEach((r) => {
             const isInternal = (r.building === 'b110' || r.building === 'aging' || r.building === 'b111');
-            const rIn = r.colE;
-            const rOut = r.colG + r.colH;
+            const rIn = isRawSelected ? (Number(r.distIn) || (r.building !== 'aging' ? Number(r.colE) || 0 : 0)) : (Number(r.colE) || 0);
+            const rOut = isRawSelected ? (Number(r.colG) || 0) : (r.building === 'b113' ? (Number(r.colG) + Number(r.colH)) : (Number(r.colG) || 0));
             if (rIn > 0) receiveDetails.push({ tankId: r.id, amount: rIn, action: r.badges.find((b) => b.includes('รับ')) || 'รับเข้า' });
             if (rOut > 0) dischargeDetails.push({ tankId: r.id, amount: rOut, action: r.badges.find((b) => b.includes('จ่าย') || b === 'ตกพื้น') || 'จ่ายออก' });
-            if (!isInternal && r.colF > 0) receiveDetails.push({ tankId: r.id, amount: r.colF, action: 'รับโอน' });
-            if (!isInternal && r.colI > 0) dischargeDetails.push({ tankId: r.id, amount: r.colI, action: 'จ่ายโอน' });
+            if (!isInternal && r.colF > 0 && r.building !== 'b113') receiveDetails.push({ tankId: r.id, amount: r.colF, action: 'รับโอน' });
+            if (!isInternal && r.colI > 0 && r.building !== 'b113') dischargeDetails.push({ tankId: r.id, amount: r.colI, action: 'จ่ายโอน' });
           });
-          if (selectedType === 'สุราขาว 70 ดีกรี') {
+          if (isRawSelected) {
             receiveTotal = d.rec70;
             dischargeTotal = d.dis70;
-          } else if (selectedType === 'สุราขาว 40 ดีกรี') {
+            if (receiveDetails.length === 0 && d.rec70Details?.length) receiveDetails = d.rec70Details;
+            if (dischargeDetails.length === 0 && d.dis70Details?.length) dischargeDetails = d.dis70Details;
+          } else if (selectedDegKey === '40') {
             receiveTotal = d.rec40;
             dischargeTotal = d.dis40;
+            if (receiveDetails.length === 0 && d.rec40Details?.length) receiveDetails = d.rec40Details;
+            if (dischargeDetails.length === 0 && d.dis40Details?.length) dischargeDetails = d.dis40Details;
           } else {
             receiveTotal = receiveDetails.reduce((s, x) => s + x.amount, 0);
             dischargeTotal = dischargeDetails.reduce((s, x) => s + x.amount, 0);
           }
-        } else if (selectedType === 'สุราขาว 70 ดีกรี') {
+        } else if (isRawSelected) {
           ending = d.end70;
           receiveTotal = d.rec70;
           dischargeTotal = d.dis70;
           receiveDetails = d.rec70Details;
           dischargeDetails = d.dis70Details;
-        } else if (selectedType === 'สุราขาว 40 ดีกรี') {
+        } else if (selectedDegKey === '40') {
           ending = d.end40;
           receiveTotal = d.rec40;
           dischargeTotal = d.dis40;
@@ -7870,9 +7883,9 @@
               <div>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#FFE3F2] text-[#9D115D]">ข้อ 2</span>
-                  <h3 class="text-base sm:text-lg font-bold text-[#1B3B2B]">ฝั่งบรรจุ (อาคาร 113 · ถังรอบรรจุ 1 และ ถังรอบรรจุ 2)</h3>
+                  <h3 class="text-base sm:text-lg font-bold text-[#1B3B2B]">ฝั่งบรรจุ (อาคาร 113 · ${prepIds.hasPrep2 ? `ถังรอบรรจุ 1 (${escHtml(prepIds.p1)}) และ ถังรอบรรจุ 2 (${escHtml(prepIds.p2)})` : `ถังรอบรรจุ (${escHtml(prepIds.p1)})`})</h3>
                 </div>
-                <p class="text-xs text-[#436152]">ยอดยกมาและยอดรับลงถังซิงค์อัตโนมัติ (Working Volume ถังละ ${fmtNum(p1Row.workingVol)} L) · คงเหลือ = ยกมา + รับลงถัง − จ่ายบรรจุ − ตกพื้น</p>
+                <p class="text-xs text-[#436152]">ยอดยกมาและยอดรับลงถังซิงค์อัตโนมัติ (Working Volume ${prepIds.hasPrep2 ? 'ถังละ' : 'ความจุ'} ${fmtNum(p1Row.workingVol)} L) · คงเหลือ = ยกมา + รับลงถัง − จ่ายบรรจุ − ตกพื้น</p>
               </div>
             </div>
             <span class="contents" data-out="s113-badge">${renderSpiritBadge('สุราขาว 40 ดีกรี', 40, `รวมคงเหลือ อ.113: ${fmtNum(recon.summary113.ending)} L`)}</span>
@@ -7881,9 +7894,9 @@
             <b>Hint ข้อ 2:</b> ตรวจสอบยอดรับลงถัง (ซิงค์จากข้อ 1 ให้อัตโนมัติ แก้ไขทับได้) แล้วกรอก <b>ยอดจ่ายบรรจุ (L)</b>, <b>น้ำสุราตกพื้น (L)</b> และ <b>เลขคำสั่ง SAP</b> ช่องสีเขียวจะคำนวณคงเหลือ อ.113 ให้อัตโนมัติ
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 resp-2col-grid">
+          <div class="grid grid-cols-1 ${prepIds.hasPrep2 ? 'lg:grid-cols-2 resp-2col-grid' : ''} gap-4">
             ${[
-          { key: 'prep1', title: `ถังรอบรรจุ 1 (${prepIds.p1})`, sapLoc: p1Row.sapLoc, row: p1Row, data: day.bottling.prep1, dispatchSum: sumDispatchPrep1 },
+          { key: 'prep1', title: prepIds.hasPrep2 ? `ถังรอบรรจุ 1 (${prepIds.p1})` : `ถังรอบรรจุ (${prepIds.p1})`, sapLoc: p1Row.sapLoc, row: p1Row, data: day.bottling.prep1, dispatchSum: sumDispatchPrep1 },
           ...(p2Row ? [{ key: 'prep2', title: `ถังรอบรรจุ 2 (${prepIds.p2})`, sapLoc: p2Row.sapLoc, row: p2Row, data: day.bottling.prep2, dispatchSum: sumDispatchPrep2 }] : [])
         ].map((item) => {
           const isReceiveSynced = Math.abs((Number(item.data.receive) || 0) - item.dispatchSum) <= 0.01;
@@ -8997,13 +9010,18 @@
 
     function syncBottlingReceiveFromDispatch() {
       const day = appState.days[appState.activeDate];
+      const prepIds = getPrepTankIds();
       const s1 = (day.dispatchesToBottling || []).reduce((s, d) => s + (Number(d.toPrep1) || 0), 0);
-      const s2 = (day.dispatchesToBottling || []).reduce((s, d) => s + (Number(d.toPrep2) || 0), 0);
+      const s2 = prepIds.hasPrep2 ? (day.dispatchesToBottling || []).reduce((s, d) => s + (Number(d.toPrep2) || 0), 0) : 0;
       day.bottling.prep1.receive = s1;
       day.bottling.prep2.receive = s2;
       saveAppState();
       renderCurrentView();
-      showToast('ดึงยอดรับลงถังรอบรรจุ 1 และ 2 สำเร็จ', `ถัง 1: ${fmtNum(s1)} L · ถัง 2: ${fmtNum(s2)} L`, 'success');
+      if (prepIds.hasPrep2) {
+        showToast(`ดึงยอดรับลงถังรอบรรจุ ${prepIds.p1} และ ${prepIds.p2} สำเร็จ`, `${prepIds.p1}: ${fmtNum(s1)} L · ${prepIds.p2}: ${fmtNum(s2)} L`, 'success');
+      } else {
+        showToast(`ดึงยอดรับลงถังรอบรรจุ (${prepIds.p1}) สำเร็จ`, `${prepIds.p1}: ${fmtNum(s1)} L`, 'success');
+      }
     }
 
     function updateDispatchRow(idx, field, val, el) {
@@ -11757,7 +11775,7 @@
       const prepLines = [
         {
           prepId: prepIds.p1,
-          prepTitle: `สายการบรรจุที่ 1 · ถังรอบรรจุ 1 (${prepIds.p1})`,
+          prepTitle: prepIds.hasPrep2 ? `สายการบรรจุที่ 1 · ถังรอบรรจุ 1 (${prepIds.p1})` : `สายการบรรจุ · ถังรอบรรจุ (${prepIds.p1})`,
           sapLoc: recon.tankRows[prepIds.p1]?.sapLoc || '-',
           sapOrder: day.bottling?.prep1?.sapOrder || '-',
           opening: recon.tankRows[prepIds.p1]?.opening || 0,
