@@ -35,13 +35,21 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <!-- Firebase SDKs & Multi-Tenant Cloud Sync + KosMate Mobile UI -->
+    <!-- Cloud Sync SDKs & Multi-Tenant Cloud Sync + KosMate Mobile UI -->
+    <script src="group-config.js?v=20261222a"></script>
+    <script>
+        try {
+            if (window.__STOCKMS_GROUP_CONFIG__?.groupName) {
+                document.title = 'Executive Blending Dashboard | ' + window.__STOCKMS_GROUP_CONFIG__.groupName;
+            }
+        } catch (e) { }
+    </script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
-    <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
-    <script src="firebase-sync.js?v=20261221c"></script>
-    <script src="stockms-bridge.js?v=20261221c"></script>
+    <link rel="stylesheet" href="mobile-kosmate.css?v=20261222a">
+    <script src="firebase-sync.js?v=20261222a"></script>
+    <script src="stockms-bridge.js?v=20261222a"></script>
 
     <!-- Google Fonts & Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -1654,9 +1662,10 @@
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             if (!container) return;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
             const toast = document.createElement('div');
             toast.className = `flex items-center gap-3 px-4 py-3 rounded-2xl glass-panel shadow-2xl border backdrop-blur-xl transition-all duration-300 transform translate-y-2 opacity-0 text-xs font-semibold z-[9999] pointer-events-auto border-indigo-500/40 text-slate-800 bg-white/90`;
-            toast.innerHTML = `<i class="fas fa-info-circle text-indigo-500 text-sm"></i> <span>${message}</span>`;
+            toast.innerHTML = `<i class="fas fa-info-circle text-indigo-500 text-sm"></i> <span>${esc(message)}</span>`;
             container.appendChild(toast);
             requestAnimationFrame(() => { toast.classList.remove('translate-y-2', 'opacity-0'); toast.classList.add('translate-y-0', 'opacity-100'); });
             setTimeout(() => { toast.classList.add('opacity-0', '-translate-y-2'); setTimeout(() => toast.remove(), 300); }, 3000);
@@ -1837,25 +1846,29 @@
 
         function loadData() {
             const memPayload = window.StockMSStorage?.getWorkingMemoryPayload?.() || null;
-            const storedB = safeParseLocalJSON('custom_buildings', memPayload?.custom_buildings || null);
+            const hasMem = Boolean(memPayload && typeof memPayload === 'object');
+            const storedB = (hasMem && memPayload.custom_buildings && typeof memPayload.custom_buildings === 'object')
+                ? JSON.parse(JSON.stringify(memPayload.custom_buildings))
+                : safeParseLocalJSON('custom_buildings', null);
             BUILDINGS = (storedB && typeof storedB === 'object' && !Array.isArray(storedB))
                 ? storedB
                 : JSON.parse(JSON.stringify(DEFAULT_BUILDINGS));
             customDegreeGroups = window.StockMSDegreeGroups?.getAll ? window.StockMSDegreeGroups.getAll() : getDegreeGroups();
-            const lsTxs = safeParseLocalJSON('liquor_transactions', []);
-            const txs = (Array.isArray(lsTxs) && lsTxs.length > 0)
-                ? lsTxs
-                : (Array.isArray(memPayload?.liquor_transactions) ? memPayload.liquor_transactions : lsTxs);
-            let customTanks = safeParseLocalJSON('custom_tanks', memPayload?.custom_tanks || null);
+            const txs = (hasMem && Array.isArray(memPayload.liquor_transactions))
+                ? JSON.parse(JSON.stringify(memPayload.liquor_transactions))
+                : safeParseLocalJSON('liquor_transactions', []);
+            let customTanks = (hasMem && Array.isArray(memPayload.custom_tanks) && memPayload.custom_tanks.length > 0)
+                ? JSON.parse(JSON.stringify(memPayload.custom_tanks))
+                : safeParseLocalJSON('custom_tanks', null);
             if (!customTanks || !Array.isArray(customTanks) || customTanks.length === 0) {
                 customTanks = JSON.parse(JSON.stringify(DEFAULT_TANKS));
             }
             if (typeof window.ensureReferencedTanksInList === 'function') {
                 customTanks = window.ensureReferencedTanksInList(customTanks, txs);
             }
-            const tankConfig = safeParseLocalJSON('tank_config', memPayload?.tank_config || {});
-            const globalSettings = safeParseLocalJSON('global_settings', memPayload?.global_settings || {});
-            const planningData = safeParseLocalJSON('planning_data', memPayload?.planning_data || { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
+            const tankConfig = (hasMem && memPayload.tank_config) ? JSON.parse(JSON.stringify(memPayload.tank_config)) : safeParseLocalJSON('tank_config', {});
+            const globalSettings = (hasMem && memPayload.global_settings) ? JSON.parse(JSON.stringify(memPayload.global_settings)) : safeParseLocalJSON('global_settings', {});
+            const planningData = (hasMem && memPayload.planning_data) ? JSON.parse(JSON.stringify(memPayload.planning_data)) : safeParseLocalJSON('planning_data', { highSupply: 0, highUsage: 0, deg40Usage: 0, deg35Usage: 0, deg30Usage: 0, deg28Usage: 0 });
             return { txs, customTanks, tankConfig, globalSettings, planningData };
         }
 
@@ -3117,10 +3130,11 @@ Batch: ${l.batch || '-'}
         }
 
         function saveCustomQCLimitsToStorage(limits) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             try {
                 localStorage.setItem('custom_qc_limits', JSON.stringify(limits));
                 if (typeof BroadcastChannel !== 'undefined') {
-                    const bc = new BroadcastChannel('blending_stock_sync');
+                    const bc = new BroadcastChannel(window.StockMSAuth?.getBroadcastChannelName?.() || 'blending_stock_sync');
                     bc.postMessage({
                         type: 'QC_LIMITS_UPDATED',
                         factoryId: window.StockMSAuth?.getActiveFactoryId?.() || null,
@@ -3247,6 +3261,10 @@ Batch: ${l.batch || '-'}
 
         function promptQCPowerUserAuth() {
             SoundFX.playClick();
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof showToast === 'function') showToast('บัญชีผู้จัดการมีสิทธิ์ดูข้อมูลอย่างเดียว (Read-Only)', 'info');
+                return;
+            }
             Swal.fire({
                 title: 'ยืนยันสิทธิ์ Power User',
                 text: 'กรุณากรอกรหัสผ่านเพื่อเข้าถึงระบบวิเคราะห์เชิงลึกและมาตรการทีมปรุง',
@@ -3987,6 +4005,7 @@ Batch: ${l.batch || '-'}
         }
 
         function saveCurrentDegreeQCLimits() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             try {
                 if (typeof SoundFX !== 'undefined' && SoundFX.playClick) SoundFX.playClick();
             } catch(e) {}
@@ -4030,6 +4049,7 @@ Batch: ${l.batch || '-'}
         }
 
         function resetCurrentDegreeQCLimits() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             try {
                 if (typeof SoundFX !== 'undefined' && SoundFX.playClick) SoundFX.playClick();
             } catch(e) {}
@@ -4061,6 +4081,7 @@ Batch: ${l.batch || '-'}
         }
 
         function applyPresetFactoryLimits() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             try {
                 if (typeof SoundFX !== 'undefined' && SoundFX.playClick) SoundFX.playClick();
             } catch(e) {}
@@ -4108,10 +4129,12 @@ Batch: ${l.batch || '-'}
             // Update title
             const titleEl = document.getElementById('trendChartTitle');
             const subEl = document.getElementById('trendChartSub');
-            const displayParamName = activeParam === 'acid' ? '%Acid (Total Acid)' : std.name;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            const displayParamName = esc(activeParam === 'acid' ? '%Acid (Total Acid)' : std.name);
+            const displayUnit = esc(std.unit || '-');
             const limitSourceLabel = std.isCustom ? '<span class="text-indigo-600 dark:text-indigo-400 font-bold ml-1">⚙️ [เกณฑ์โรงงาน]</span>' : '<span class="text-slate-500 font-normal ml-1">🏛️ [เกณฑ์ มอก.]</span>';
             
-            if (titleEl) titleEl.innerHTML = `<i class="fas fa-chart-line text-indigo-500"></i> แนวโน้ม ${displayParamName} (${std.unit || '-'}) ตามลำดับเวลา ${limitSourceLabel}`;
+            if (titleEl) titleEl.innerHTML = `<i class="fas fa-chart-line text-indigo-500"></i> แนวโน้ม ${displayParamName} (${displayUnit}) ตามลำดับเวลา ${limitSourceLabel}`;
 
             if (validPoints.length === 0) {
                 if (qcTrendChartInstance) {
@@ -4537,6 +4560,10 @@ Batch: ${l.batch || '-'}
         }
 
         async function editDashboardTransactionQC(txId) {
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถแก้ไขผลวิเคราะห์ QC ได้', 'info');
+                return;
+            }
             if (!txId) return;
             const rawTxs = JSON.parse(localStorage.getItem('liquor_transactions') || '[]');
             const tx = rawTxs.find(t => String(t.id) === String(txId));
@@ -4792,6 +4819,7 @@ Batch: ${l.batch || '-'}
         }
 
         function openCustomQcParamModal() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const modal = document.getElementById('customQcParamModal');
             if (!modal) return;
             const dateEl = document.getElementById('customQcReadingDate');
@@ -4811,6 +4839,7 @@ Batch: ${l.batch || '-'}
         }
 
         function addCustomQcParameter() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const nameEl = document.getElementById('newQcParamName');
             const unitEl = document.getElementById('newQcParamUnit');
             const targetEl = document.getElementById('newQcParamTarget');
@@ -4848,6 +4877,7 @@ Batch: ${l.batch || '-'}
         }
 
         function deleteCustomQcParameter(key) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const limits = getCustomQCLimits();
             if (!limits.__extraParams || !limits.__extraParams[key]) return;
             const label = limits.__extraParams[key].label || key;
@@ -4862,6 +4892,7 @@ Batch: ${l.batch || '-'}
         }
 
         function saveCustomQcReading() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const pKey = document.getElementById('customQcReadingParam')?.value || '';
             const degKey = document.getElementById('customQcReadingDegree')?.value || '70';
             const dateVal = document.getElementById('customQcReadingDate')?.value || '';
@@ -4899,6 +4930,7 @@ Batch: ${l.batch || '-'}
         }
 
         function deleteCustomQcReading(paramKey, readingId) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const limits = getCustomQCLimits();
             if (!limits.__extraReadings || !Array.isArray(limits.__extraReadings[paramKey])) return;
             limits.__extraReadings[paramKey] = limits.__extraReadings[paramKey].filter(x => x.id !== readingId);
@@ -5238,7 +5270,7 @@ Batch: ${l.batch || '-'}
         }
 
         if (typeof BroadcastChannel !== 'undefined') {
-            const syncChannel = new BroadcastChannel('blending_stock_sync');
+            const syncChannel = new BroadcastChannel(window.StockMSAuth?.getBroadcastChannelName?.() || 'blending_stock_sync');
             const myTabId = window.StockMSAuth?.getTabId?.() || null;
             const myEnvMode = window.StockMSAuth?.getEnvMode?.() || null;
             syncChannel.onmessage = (event) => {
@@ -5259,7 +5291,10 @@ Batch: ${l.batch || '-'}
             if (!window.StockMSAuth?.getSession?.()) return;
             const key = String(e.key || '');
             const activeId = window.StockMSAuth?.getActiveFactoryId?.();
-            if (activeId && key.includes('::') && !key.startsWith(`${activeId}::`)) return;
+            const tenantPrefix = window.StockMSAuth?.getTenantPrefix?.() || 'stockms_tenant::';
+            if (key.includes('::')) {
+                if (!key.startsWith(`${tenantPrefix}${activeId}::`)) return;
+            }
             const baseKey = key.includes('::') ? key.split('::').pop() : key;
             if (DASH_SYNC_KEYS.includes(baseKey)) {
                 scheduleDashSyncRefresh();

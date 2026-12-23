@@ -45,13 +45,21 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
 
-    <!-- Firebase SDKs & Multi-Tenant Cloud Sync + KosMate Mobile UI -->
+    <!-- Cloud Sync SDKs & Multi-Tenant Cloud Sync + KosMate Mobile UI -->
+    <script src="group-config.js?v=20261222a"></script>
+    <script>
+        try {
+            if (window.__STOCKMS_GROUP_CONFIG__?.groupName) {
+                document.title = 'Blending Stock Control | ' + window.__STOCKMS_GROUP_CONFIG__.groupName;
+            }
+        } catch (e) { }
+    </script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
-    <link rel="stylesheet" href="mobile-kosmate.css?v=20261216">
-    <script src="firebase-sync.js?v=20261221c"></script>
-    <script src="stockms-bridge.js?v=20261221c"></script>
+    <link rel="stylesheet" href="mobile-kosmate.css?v=20261222a">
+    <script src="firebase-sync.js?v=20261222a"></script>
+    <script src="stockms-bridge.js?v=20261222a"></script>
     
     <!-- Icons & Typography -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2053,6 +2061,10 @@ function getDegStyle(degree, bType) {
 // ตรวจสอบตอนเปิดไฟล์ว่ามีข้อมูลแชร์มาทางลิงก์หรือไม่
 function checkSharedLink() {
     if (window.StockMSAuth && !window.StockMSAuth.getSession()) return;
+    if (window.StockMSAuth && !window.StockMSAuth.isAdmin?.()) {
+        if (window.location.hash.startsWith("#share=")) window.location.hash = "";
+        return;
+    }
     const hash = window.location.hash;
     if (hash.startsWith("#share=")) {
         try {
@@ -2411,11 +2423,12 @@ function renderTrfRows(type) {
                 groupedTanks[t.b].push(t.id);
             }
         });
+        const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
         for(let bKey in groupedTanks) {
             const bName = BUILDINGS[bKey] ? BUILDINGS[bKey].name : bKey;
-            tankOpts += `<optgroup label="${bName}">`;
+            tankOpts += `<optgroup label="${esc(bName)}">`;
             groupedTanks[bKey].sort((a,b) => a.localeCompare(b, undefined, {numeric: true})).forEach(tId => {
-                tankOpts += `<option value="${tId}">${tId}</option>`;
+                tankOpts += `<option value="${esc(tId)}">${esc(tId)}</option>`;
             });
             tankOpts += `</optgroup>`;
         }
@@ -2674,7 +2687,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         function broadcastDataUpdate() {
             if (typeof BroadcastChannel !== 'undefined') {
                 try {
-                    const bc = new BroadcastChannel('blending_stock_sync');
+                    const bcName = window.StockMSAuth?.getBroadcastChannelName?.() || 'blending_stock_sync';
+                    const bc = new BroadcastChannel(bcName);
                     bc.postMessage({
                         type: 'DATA_UPDATED',
                         senderId: window.StockMSAuth?.getTabId?.() || null,
@@ -2689,6 +2703,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
 
         function saveData() {
             if (window.StockMSAuth && !window.StockMSAuth.getSession()) return;
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const serializedTxs = JSON.stringify(transactions);
             const saveSmallKeys = () => {
                 // Preserve latest frontendMeta if another tab updated Frontend.html metadata
@@ -2746,10 +2761,12 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                 if (err.name === 'QuotaExceededError' || err.code === 22) {
                     // Reclaim audit/legacy localStorage bloat and retry once before falling back to IndexedDB
                     try {
-                        localStorage.removeItem('stockms_snapshots_v1');
-                        const logs = JSON.parse(localStorage.getItem('stockms_audit_logs_v1') || '[]');
+                        const snapKey = window.StockMSAuth?.getLocalSnapshotsKey?.() || 'stockms_snapshots_v1';
+                        const logKey = window.StockMSAuth?.getLocalAuditLogsKey?.() || 'stockms_audit_logs_v1';
+                        localStorage.removeItem(snapKey);
+                        const logs = JSON.parse(localStorage.getItem(logKey) || '[]');
                         if (Array.isArray(logs) && logs.length > 25) {
-                            localStorage.setItem('stockms_audit_logs_v1', JSON.stringify(logs.slice(0, 25)));
+                            localStorage.setItem(logKey, JSON.stringify(logs.slice(0, 25)));
                         }
                         localStorage.removeItem('liquor_transactions');
                         saveSmallKeys();
@@ -2817,6 +2834,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
 
         function saveGlobalSettings() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             if (!globalSettings || typeof globalSettings !== 'object') globalSettings = {};
             if (!globalSettings.capByDegree || typeof globalSettings.capByDegree !== 'object') globalSettings.capByDegree = {};
             const useChecklistEl = document.getElementById('msUseCapChecklist');
@@ -2929,7 +2947,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                             recalculateState();
                             if (res.ok === false) {
                                 const cloudErr = window.StockMSStorage?.getLastCloudError?.();
-                                const errNote = cloudErr ? ` [${cloudErr.code}/${cloudErr.stage}: ${cloudErr.message}]` : '';
+                                const safeMsg = cloudErr ? (window.StockMSStorage?.sanitizeError?.(cloudErr.message) || cloudErr.message) : '';
+                                const errNote = cloudErr ? ` [${cloudErr.code}/${cloudErr.stage}: ${safeMsg}]` : '';
                                 Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', `บันทึกในเครื่องเรียบร้อย แต่ยังส่งขึ้นฐานข้อมูลกลางไม่สำเร็จ${errNote}`, 'warning');
                             } else {
                                 Swal.fire('นำเข้าข้อมูลครบทั้ง 2 ระบบสำเร็จ!', `โหลดข้อมูล ${res.summaryInfo.txCount.toLocaleString()} รายการ (${res.summaryInfo.tankCount} ถัง) และซิงค์ index.html + Frontend.html เรียบร้อยแล้ว`, 'success');
@@ -2940,7 +2959,8 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
                     }
                     throw new Error('ไม่พบระบบนำเข้าข้อมูล StockMSBackup');
                 } catch (err) { 
-                    Swal.fire('พบข้อผิดพลาด', 'รูปแบบไฟล์ JSON ไม่ถูกต้อง หรือข้อมูลเสียหาย: ' + err.message, 'error'); 
+                    const safeErr = window.StockMSStorage?.sanitizeError?.(err) || err.message;
+                    Swal.fire('พบข้อผิดพลาด', 'รูปแบบไฟล์ JSON ไม่ถูกต้อง หรือข้อมูลเสียหาย: ' + safeErr, 'error'); 
                     console.error("Import Error:", err);
                 }
                 input.value = '';
@@ -2949,6 +2969,10 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
         function resetSystem() {
             if (window.StockMSAuth && !window.StockMSAuth.getSession()) return;
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถล้างข้อมูลได้', 'info');
+                return;
+            }
             Swal.fire({
                 title: 'ล้างข้อมูลโรงงานนี้?', text: "การกระทำนี้จะล้างข้อมูลเฉพาะโรงงานที่กำลังใช้งานอยู่ และไม่สามารถย้อนกลับได้!", icon: 'warning',
                 showCancelButton: true, confirmButtonColor: '#dc2626', confirmButtonText: 'Clear All'
@@ -2975,11 +2999,16 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
 
         // --- MASTER SETUP (Settings) ---
         function openMasterSettingsModal(tankId = null) {
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถแก้ไขการตั้งค่าระบบ/ถังได้', 'info');
+                return;
+            }
             document.getElementById('masterSetupModal').classList.remove('hidden');
             const bSelect = document.getElementById('msNewTankBldg');
             bSelect.innerHTML = '<option value="" disabled selected>เลือกอาคาร</option>';
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
             Object.keys(BUILDINGS).forEach(key => {
-                bSelect.innerHTML += `<option value="${key}">${BUILDINGS[key].name}</option>`;
+                bSelect.innerHTML += `<option value="${esc(key)}">${esc(BUILDINGS[key].name)}</option>`;
             });
             msSelectedTank = typeof tankId === 'string' ? tankId : null;
             renderMsTankList();
@@ -2998,11 +3027,12 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
             Object.keys(BUILDINGS).forEach(k => grouped[k] = []);
             TANK_DEFINITIONS.forEach(t => { if(grouped[t.b]) grouped[t.b].push(t); });
 
+            const escMsB = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
             Object.keys(grouped).forEach(bKey => {
                 if(grouped[bKey].length > 0) {
                     list.innerHTML += `
                         <div class="text-[10px] font-bold text-slate-400 uppercase mt-3 mb-1 px-2 flex justify-between items-center">
-                            <span>${BUILDINGS[bKey].name}</span>
+                            <span>${escMsB(BUILDINGS[bKey].name)}</span>
                             <span class="text-[8px] font-normal text-slate-300" title="จัดเรียงลำดับการแสดงผล"><i class="fas fa-sort"></i> จัดเรียง</span>
                         </div>
                     `;
@@ -3064,6 +3094,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
 
         function msAddTank() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const id = document.getElementById('msNewTankId').value.trim();
             const bldg = document.getElementById('msNewTankBldg').value;
             const cap = parseFloat(document.getElementById('msNewTankCap').value);
@@ -3089,6 +3120,7 @@ if (tx.type === 'IN' || tx.type === 'INITIAL_IN' || tx.type === 'TRANSFER_IN' ||
         }
 
         function msDeleteTank() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             if(!msSelectedTank) return;
             Swal.fire({title: `ลบถัง ${msSelectedTank}?`, text: 'รายการ Transaction ที่ผูกกับถังนี้จะได้รับผลกระทบ', icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33'}).then(res => {
                 if(res.isConfirmed) {
@@ -3424,6 +3456,7 @@ function syncAllDegreeAndBuildingUI() {
 
         // --- ระบบจัดการอาคาร & ประเภท/กลุ่มดีกรี (Master Setup) ---
         function manageBuildings(initialTab = 'buildings') {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const modal = document.getElementById('buildingDegreeManagerModal');
             if (!modal) return;
             modal.classList.remove('hidden');
@@ -3558,6 +3591,7 @@ function syncAllDegreeAndBuildingUI() {
 
         function submitBuildingForm(e) {
             if (e) e.preventDefault();
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const editKey = document.getElementById('bmBldgEditKey')?.value.trim() || '';
             const rawId = document.getElementById('bmBldgId')?.value.trim() || '';
             const name = document.getElementById('bmBldgName')?.value.trim() || '';
@@ -3591,11 +3625,13 @@ function syncAllDegreeAndBuildingUI() {
             if (idEl) { idEl.value = id; idEl.disabled = true; idEl.classList.add('bg-slate-100', 'text-slate-500'); }
             document.getElementById('bmBldgName').value = b.name || '';
             renderBuildingTypeSelect(b.type);
-            document.getElementById('bmBldgFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขอาคาร: ${id}`;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            document.getElementById('bmBldgFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขอาคาร: ${esc(id)}`;
             switchBuildingManagerTab('buildings');
         }
 
         function deleteBuilding(id) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const tanksInBldg = TANK_DEFINITIONS.filter(t => t.b === id);
             if (tanksInBldg.length > 0) {
                 Swal.fire('ลบไม่ได้', `มีถังจำนวน ${tanksInBldg.length} ใบ ผูกอยู่กับอาคารนี้ กรุณาย้ายถังหรือลบถังก่อน!`, 'warning');
@@ -3638,6 +3674,7 @@ function syncAllDegreeAndBuildingUI() {
 
         function submitDegreeGroupForm(e) {
             if (e) e.preventDefault();
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const editId = document.getElementById('bmDegEditId')?.value.trim() || '';
             const rawCode = document.getElementById('bmDegCode')?.value.trim() || '';
             const name = document.getElementById('bmDegName')?.value.trim() || '';
@@ -3695,11 +3732,13 @@ function syncAllDegreeAndBuildingUI() {
             document.getElementById('bmDegCategory').value = grp.category || 'finished';
             document.getElementById('bmDegAgingDays').value = grp.agingDays ?? 7;
             document.getElementById('bmDegColor').value = grp.color || '#06b6d4';
-            document.getElementById('bmDegFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขกลุ่มดีกรี: ${grp.name}`;
+            const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
+            document.getElementById('bmDegFormTitle').innerHTML = `<i class="fas fa-pen text-amber-500 mr-1.5"></i> แก้ไขกลุ่มดีกรี: ${esc(grp.name)}`;
             switchBuildingManagerTab('degrees');
         }
 
         function deleteDegreeGroup(id) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const groups = getDegreeGroups();
             const grp = groups.find(g => g.id === id);
             if (!grp) return;
@@ -3734,6 +3773,7 @@ function syncAllDegreeAndBuildingUI() {
 
         // --- ระบบแก้ไขถัง (Edit Name, Building, Type, Capacity) ในปุ่มเดียว ---
         async function msEditTank() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             if(!msSelectedTank) return;
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
             if(!def) return;
@@ -3819,6 +3859,7 @@ function syncAllDegreeAndBuildingUI() {
             }
         }
         async function editCurrentLayer(tankId, layerIndex) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const tank = tankStates[tankId];
             const layer = tank.layers[layerIndex];
             const def = TANK_DEFINITIONS.find(t => t.id === tankId);
@@ -3949,6 +3990,10 @@ function syncAllDegreeAndBuildingUI() {
 
         // แก้ไขผลวิเคราะห์คุณภาพ (QC) ย้อนหลังได้ทุกรายการ รวมถึงเลเยอร์ที่ถูกจ่าย/ปรุงไปแล้ว
         async function editTransactionQC(txId) {
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถแก้ไขผล QC ได้', 'info');
+                return;
+            }
             const tx = transactions.find(t => String(t.id) === String(txId));
             if (!tx) { Swal.fire('Error', 'ไม่พบรายการอ้างอิงในระบบ', 'error'); return; }
             const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
@@ -4084,6 +4129,7 @@ function syncAllDegreeAndBuildingUI() {
         }
 
         async function deleteCurrentLayer(tankId, layerIndex) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const tank = tankStates[tankId];
             const layer = tank.layers[layerIndex];
             if (!layer || !layer.originalTxId) return;
@@ -4168,16 +4214,16 @@ function syncAllDegreeAndBuildingUI() {
                             </div>
                             <div class="col-span-1">
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase">วันที่รับเข้า</label>
-                                <input type="date" value="${layer.date}" onchange="window.msLayerData[${idx}].date=this.value" class="w-full p-1.5 border rounded text-sm outline-none focus:ring-1 focus:ring-indigo-500">
+                                <input type="date" value="${(window.escapeHtml || (s => String(s ?? '')))(layer.date)}" onchange="window.msLayerData[${idx}].date=this.value" class="w-full p-1.5 border rounded text-sm outline-none focus:ring-1 focus:ring-indigo-500">
                             </div>
                             <div class="col-span-1">
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase">ปริมาตร (L)</label>
-                                <input type="number" value="${layer.volume}" onchange="window.msLayerData[${idx}].volume=this.value; drawMsLayers();" class="w-full p-1.5 border rounded text-sm text-right font-sans tabular-nums outline-none focus:ring-1 focus:ring-indigo-500">
+                                <input type="number" value="${(window.escapeHtml || (s => String(s ?? '')))(layer.volume)}" onchange="window.msLayerData[${idx}].volume=this.value; drawMsLayers();" class="w-full p-1.5 border rounded text-sm text-right font-sans tabular-nums outline-none focus:ring-1 focus:ring-indigo-500">
                             </div>
                             <div class="col-span-2 flex gap-2 items-end">
                                 <div class="flex-grow">
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Batch Number</label>
-                                    <input type="text" value="${layer.batch}" onchange="window.msLayerData[${idx}].batch=this.value" class="w-full p-1.5 border rounded text-sm font-bold text-indigo-700 outline-none focus:ring-1 focus:ring-indigo-500">
+                                    <input type="text" value="${(window.escapeHtml || (s => String(s ?? '')))(layer.batch)}" onchange="window.msLayerData[${idx}].batch=this.value" class="w-full p-1.5 border rounded text-sm font-bold text-indigo-700 outline-none focus:ring-1 focus:ring-indigo-500">
                                 </div>
                                 <button onclick="msRemoveLayer(${idx})" class="h-[34px] w-[34px] flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded border border-red-200 transition"><i class="fas fa-trash"></i></button>
                             </div>
@@ -4189,6 +4235,7 @@ function syncAllDegreeAndBuildingUI() {
         }
 
         function msSaveInitialStock() {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const def = TANK_DEFINITIONS.find(t => t.id === msSelectedTank);
             const grpTank = resolveTankGroupMeta(def);
             const isHigh = grpTank?.category === 'raw';
@@ -4243,6 +4290,10 @@ function syncAllDegreeAndBuildingUI() {
         }
 
 function manageTankSettings() {
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถแก้ไขสถานะถังได้', 'info');
+                return;
+            }
             let tankOptions = '<option value="" disabled selected>เลือกถัง...</option>';
             let highOpts = `<option value="">None</option>`;
             let deg40Opts = `<option value="">None</option>`;
@@ -4372,6 +4423,10 @@ function manageTankSettings() {
             });
         }
 function managePlanning(type) {
+    if (window.StockMSAuth?.isReadOnly?.()) {
+        if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถแก้ไขแผน Stock Planning ได้', 'info');
+        return;
+    }
     const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (s => String(s ?? ''));
     const groups = getDegreeGroups();
     const hexRgba = window.StockMSDegreeGroups?.hexToRgba || ((h, a) => `rgba(99,102,241,${a})`);
@@ -4594,8 +4649,9 @@ function updateDashboard() {
             const box = document.getElementById('stockPlanningFilterPaperCard');
             if (!box) return;
             const m = window.StockMSFilterPaper?.computeMetrics?.();
+            const isRo = Boolean(window.StockMSAuth?.isReadOnly?.());
             if (!m) {
-                box.innerHTML = `<div class="flex justify-between items-center text-[11px] font-bold text-cyan-800"><span><i class="fas fa-filter mr-1"></i> กระดาษกรองสุราหลังปรุง</span><button type="button" onclick="window.StockMSUI?.openFilterPaperModal?.()" class="px-2 py-0.5 rounded-lg bg-cyan-600 text-white text-[10px]">เปิดจัดการ</button></div>`;
+                box.innerHTML = `<div class="flex justify-between items-center text-[11px] font-bold text-cyan-800"><span><i class="fas fa-filter mr-1"></i> กระดาษกรองสุราหลังปรุง</span><button type="button" onclick="window.StockMSUI?.openFilterPaperModal?.()" class="px-2 py-0.5 rounded-lg bg-cyan-600 text-white text-[10px]">${isRo ? 'ดูข้อมูล' : 'เปิดจัดการ'}</button></div>`;
                 return;
             }
             const rateDisplay = m.latestRateLitersPerSheet > 0 ? m.latestRateLitersPerSheet.toLocaleString() : '-';
@@ -4618,7 +4674,7 @@ function updateDashboard() {
                         <span class="text-[10px] font-bold text-cyan-700">ลิตร/แผ่น</span>
                         <span class="text-[10px] text-slate-500 ml-1">(เฉลี่ย ${avgDisplay} L/แผ่น)</span>
                     </div>
-                    <button type="button" onclick="window.StockMSUI?.openFilterPaperModal?.()" class="px-2.5 py-1 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] font-extrabold shadow-xs whitespace-nowrap">เปลี่ยน / ตั้งค่า</button>
+                    <button type="button" onclick="window.StockMSUI?.openFilterPaperModal?.()" class="px-2.5 py-1 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] font-extrabold shadow-xs whitespace-nowrap">${isRo ? 'ดูรายละเอียด' : 'เปลี่ยน / ตั้งค่า'}</button>
                 </div>
                 <div class="flex justify-between text-[10px] text-slate-600 mt-1.5 pt-1 border-t border-cyan-200/40 tabular-nums">
                     <span>คงคลัง: <b>${m.totalStockQty.toLocaleString()}</b> แผ่น (${m.items.length} รุ่น)</span>
@@ -5522,6 +5578,10 @@ function renderPayRows() {
 
         async function preValidateTransaction(e) {
             e.preventDefault();
+            if (window.StockMSAuth?.isReadOnly?.()) {
+                if (typeof Swal !== 'undefined') Swal.fire('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการกลุ่มไม่สามารถบันทึกรายการรับ-จ่ายได้', 'info');
+                return;
+            }
             const btn = document.getElementById('submitBtn');
             if (btn.disabled) return;
             
@@ -5956,6 +6016,7 @@ function renderPayRows() {
         }
 
         function editTransaction(id) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             const tx = transactions.find(t => t.id === id);
             if (!tx) return;
 
@@ -6151,6 +6212,7 @@ function renderPayRows() {
         }
 
         function deleteTransaction(id) {
+            if (window.StockMSAuth?.isReadOnly?.()) return;
             Swal.fire({ title: 'ยืนยันลบ?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33' }).then((result) => {
                 if (result.isConfirmed) {
                     const targetTx = transactions.find(t => t.id == id);
@@ -9253,7 +9315,7 @@ function reloadAllStorageData() {
 }
 
 if (typeof BroadcastChannel !== 'undefined') {
-    const syncChannel = new BroadcastChannel('blending_stock_sync');
+    const syncChannel = new BroadcastChannel(window.StockMSAuth?.getBroadcastChannelName?.() || 'blending_stock_sync');
     syncChannel.onmessage = (event) => {
         const d = event.data;
         if (!d) return;
@@ -9276,7 +9338,7 @@ window.addEventListener('storage', (e) => {
     const activeId = window.StockMSAuth?.getActiveFactoryId?.();
     if (!window.StockMSAuth?.getSession?.() || !activeId) return;
     const isStg = Boolean(window.StockMSAuth?.isStaging?.());
-    const pulseKey = isStg ? 'stockms_stg_sync_pulse_v1' : 'stockms_sync_pulse_v1';
+    const pulseKey = window.StockMSAuth?.getSyncPulseKey?.() || (isStg ? 'stockms_stg_sync_pulse_v1' : 'stockms_sync_pulse_v1');
     if (e.key === pulseKey && e.newValue) {
         try {
             const p = JSON.parse(e.newValue);
@@ -9289,7 +9351,7 @@ window.addEventListener('storage', (e) => {
             }
         } catch (err) { }
     }
-    const prefix = isStg ? 'stockms_stg_tenant::' : 'stockms_tenant::';
+    const prefix = window.StockMSAuth?.getTenantPrefix?.() || (isStg ? 'stockms_stg_tenant::' : 'stockms_tenant::');
     if (e.key && e.key.startsWith(prefix)) {
         const expectedPrefix = `${prefix}${activeId}::`;
         if (!e.key.startsWith(expectedPrefix)) return;

@@ -1,38 +1,98 @@
 /*!
- * StockMS Cloud — Multi-Tenant Firebase Auth, Firestore Sync, Admin Analytics,
+ * StockMS Cloud — Multi-Tenant Auth, Cloud Sync, Multi-Factory Analytics,
  * First-Time Onboarding, Self-Service Password Management & KosMate Mobile UI
- * Project: stockms-ac899
  */
 (function () {
     'use strict';
 
     // =========================================================================
-    // 1. CLOUD CONFIGURATION & MULTI-TENANT CONSTANTS
+    // 1. CLOUD CONFIGURATION & MULTI-GROUP CONSTANTS (Loaded from group-config.js)
     // =========================================================================
+    const EMPTY_GROUP_FALLBACK = {
+        groupId: 'default',
+        groupName: 'ระบบควบคุมคลังสุรา',
+        shortName: 'คลังสุรา',
+        storageNamespace: '',
+        hashPepper: 'stockms-default',
+        defaultFactoryId: 'ms-ssd',
+        expectedFactories: 5,
+        archiveKeepMonths: 36,
+        cloud: {},
+        seedUsers: []
+    };
+
+    const GROUP_CONFIG = (typeof window !== 'undefined' && window.__STOCKMS_GROUP_CONFIG__ && typeof window.__STOCKMS_GROUP_CONFIG__ === 'object')
+        ? window.__STOCKMS_GROUP_CONFIG__
+        : EMPTY_GROUP_FALLBACK;
+
+    const GROUP_ID = String(GROUP_CONFIG.groupId || 'default').trim();
+    const GROUP_NAME = String(GROUP_CONFIG.groupName || 'ระบบควบคุมคลังสุรา').trim();
+    const GROUP_SHORT_NAME = String(GROUP_CONFIG.shortName || GROUP_NAME).trim();
+    const GROUP_EXPECTED_FACTORIES = Math.max(1, Number(GROUP_CONFIG.expectedFactories) || 5);
+    const DEFAULT_ARCHIVE_KEEP_MONTHS = Math.max(12, Number(GROUP_CONFIG.archiveKeepMonths) || 36);
+    const STORAGE_NS_RAW = String(GROUP_CONFIG.storageNamespace || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const STORAGE_NS = STORAGE_NS_RAW ? `${STORAGE_NS_RAW}_` : '';
+    const HASH_PEPPER = String(GROUP_CONFIG.hashPepper || 'stockms-default');
+    const BROADCAST_CHANNEL_NAME = STORAGE_NS_RAW ? `blending_stock_sync_${STORAGE_NS_RAW}` : 'blending_stock_sync';
+    const PRESENCE_HEARTBEAT_MS = 300000; // 5 min (~756 writes/day across 7 accounts in a 5-factory group)
+    const PRESENCE_ONLINE_WINDOW_MS = 480000; // 8 min online window
+
+    const GLOBAL_WORKING_OWNER_KEY = 'stockms_global_working_owner_v1';
+
+    function sanitizeCloudErrorMessage(err) {
+        const raw = typeof err === 'string' ? err : (err?.message || err?.code || 'เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูลกลาง');
+        return String(raw)
+            .replace(/Firebase:\s*/gi, '')
+            .replace(/Firestore/gi, 'ฐานข้อมูลกลาง')
+            .replace(/Firebase/gi, 'ระบบฐานข้อมูลกลาง')
+            .replace(/Spark/gi, 'ระบบ')
+            .replace(/stockms-[a-z0-9-]+/gi, 'cloud-db')
+            .replace(/[a-z0-9-]+\.firebaseapp\.com/gi, 'cloud-auth')
+            .replace(/googleapis\.com/gi, 'cloud-api')
+            .trim();
+    }
+
     function resolveCloudApiKey() {
         try {
+            if (typeof window !== 'undefined' && window.__STOCKMS_CLOUD_API_KEY__) {
+                return String(window.__STOCKMS_CLOUD_API_KEY__);
+            }
             if (typeof window !== 'undefined' && window.__STOCKMS_FIREBASE_API_KEY__) {
                 return String(window.__STOCKMS_FIREBASE_API_KEY__);
             }
-            const override = typeof localStorage !== 'undefined' ? localStorage.getItem('stockms_cloud_api_key') : null;
+            const overrideKey = STORAGE_NS ? `stockms_${STORAGE_NS}cloud_api_key` : 'stockms_cloud_api_key';
+            const override = typeof localStorage !== 'undefined' ? localStorage.getItem(overrideKey) : null;
             if (override) return override;
         } catch (e) { }
-        const cipherBytes = [
-            27, 19, 32, 59, 9, 35, 25, 50, 16, 99, 46, 111, 11,
-            27, 53, 57, 63, 21, 2, 9, 22, 59, 44, 44, 107, 109,
-            108, 31, 98, 106, 34, 32, 108, 17, 49, 8, 30, 54, 106
-        ];
-        return cipherBytes.map(b => String.fromCharCode(b ^ 0x5A)).join('');
+        const cloud = GROUP_CONFIG.cloud || {};
+        if (typeof cloud.apiKey === 'string' && cloud.apiKey.trim()) {
+            return cloud.apiKey.trim();
+        }
+        const cipherBytes = Array.isArray(cloud.apiKeyCipherBytes) ? cloud.apiKeyCipherBytes : [];
+        if (!cipherBytes.length) return '';
+        const xorKey = Number(cloud.xorKey) || 0x5A;
+        return cipherBytes.map(b => String.fromCharCode(b ^ xorKey)).join('');
     }
 
+    const CLOUD_RAW = GROUP_CONFIG.cloud || {};
     const FIREBASE_CONFIG = {
         apiKey: resolveCloudApiKey(),
-        authDomain: "stockms-ac899.firebaseapp.com",
-        projectId: "stockms-ac899",
-        storageBucket: "stockms-ac899.firebasestorage.app",
-        messagingSenderId: "727425550592",
-        appId: "1:727425550592:web:58b1f4f6c593678d6e4be5"
+        authDomain: String(CLOUD_RAW.authDomain || '').trim(),
+        projectId: String(CLOUD_RAW.projectId || '').trim(),
+        storageBucket: String(CLOUD_RAW.storageBucket || '').trim(),
+        messagingSenderId: String(CLOUD_RAW.messagingSenderId || '').trim(),
+        appId: String(CLOUD_RAW.appId || '').trim()
     };
+
+    function isCloudConfigured() {
+        return Boolean(
+            FIREBASE_CONFIG.apiKey
+            && FIREBASE_CONFIG.projectId
+            && FIREBASE_CONFIG.authDomain
+            && !/^REPLACE_WITH_/i.test(FIREBASE_CONFIG.projectId)
+            && !/^REPLACE_WITH_/i.test(FIREBASE_CONFIG.apiKey)
+        );
+    }
 
     const TENANT_KEYS = [
         'liquor_transactions',
@@ -48,22 +108,31 @@
         'filter_paper_data'
     ];
 
-    const SEED_USERS_SPEC = [
-        { username: 'admin', plain: 'admin321', role: 'admin', displayName: 'ผู้ดูแลระบบกลาง (Admin)' },
-        { username: 'ms-ssd', plain: 'msssd', role: 'factory', displayName: 'โรงงาน MS-SSD' },
-        { username: 'ms-kkd', plain: 'mskkd', role: 'factory', displayName: 'โรงงาน MS-KKD' },
-        { username: 'ms-amd', plain: 'msamd', role: 'factory', displayName: 'โรงงาน MS-AMD' },
-        { username: 'ms-ttd', plain: 'msttd', role: 'factory', displayName: 'โรงงาน MS-TTD' }
-    ];
+    const SEED_USERS_SPEC = Array.isArray(GROUP_CONFIG.seedUsers) && GROUP_CONFIG.seedUsers.length
+        ? GROUP_CONFIG.seedUsers.map(u => ({
+            username: String(u.username || '').trim().toLowerCase(),
+            plain: String(u.plain || ''),
+            role: ['admin', 'manager', 'factory'].includes(u.role) ? u.role : 'factory',
+            displayName: String(u.displayName || u.username || '').trim()
+        })).filter(u => u.username)
+        : [];
+
+    const DEFAULT_FACTORY_ID = String(
+        GROUP_CONFIG.defaultFactoryId
+        || SEED_USERS_SPEC.find(u => u.role === 'factory')?.username
+        || 'ms-ssd'
+    ).trim().toLowerCase();
 
     // =========================================================================
-    // ENVIRONMENT MODE: 'production' (Live Firestore stockms-ac899)
+    // ENVIRONMENT MODE: 'production' (Live Cloud DB)
     // Override with window.__STOCKMS_ENV_MODE__ = 'staging' for local sandbox.
     // =========================================================================
     const STOCKMS_ENV_MODE = (typeof window !== 'undefined' && window.__STOCKMS_ENV_MODE__) || 'production';
     const IS_STAGING = STOCKMS_ENV_MODE === 'staging';
-    const ADMIN_LAST_FACTORY_KEY = IS_STAGING ? 'stockms_stg_admin_last_factory' : 'stockms_admin_last_factory';
+    const nsKey = (base) => (IS_STAGING ? `stockms_${STORAGE_NS}stg_${base}` : `stockms_${STORAGE_NS}${base}`);
+    const ADMIN_LAST_FACTORY_KEY = nsKey('admin_last_factory');
     const lastLocalCloudWriteAtByFactory = {};
+    const lastAutoSaveAuditAtByFactory = {};
     const STOCKMS_TAB_ID = 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     function isFrontendPage() {
         try {
@@ -72,24 +141,24 @@
         } catch (e) { return false; }
     }
 
-    const SESSION_STORAGE_KEY = IS_STAGING ? 'stockms_stg_session_v2' : 'stockms_session_v2';
-    const LOCAL_USERS_KEY = IS_STAGING ? 'stockms_stg_local_users_registry_v2' : 'stockms_local_users_registry_v2';
-    const LOCAL_AUDIT_LOGS_KEY = IS_STAGING ? 'stockms_stg_audit_logs_v1' : 'stockms_audit_logs_v1';
-    const LOCAL_SNAPSHOTS_KEY = IS_STAGING ? 'stockms_stg_snapshots_v1' : 'stockms_snapshots_v1';
-    const PRESENCE_STORAGE_KEY = IS_STAGING ? 'stockms_stg_presence_map_v1' : 'stockms_presence_map_v1';
-    const WORKING_OWNER_KEY = IS_STAGING ? 'stockms_stg_working_owner_v1' : 'stockms_working_owner_v1';
-    const SYNC_PULSE_KEY = IS_STAGING ? 'stockms_stg_sync_pulse_v1' : 'stockms_sync_pulse_v1';
-    const PASSWORD_KICK_KEY = IS_STAGING ? 'stockms_stg_pwd_kick_v1' : 'stockms_pwd_kick_v1';
+    const SESSION_STORAGE_KEY = nsKey('session_v2');
+    const LOCAL_USERS_KEY = nsKey('local_users_registry_v2');
+    const LOCAL_AUDIT_LOGS_KEY = nsKey('audit_logs_v1');
+    const LOCAL_SNAPSHOTS_KEY = nsKey('snapshots_v1');
+    const PRESENCE_STORAGE_KEY = nsKey('presence_map_v1');
+    const WORKING_OWNER_KEY = nsKey('working_owner_v1');
+    const SYNC_PULSE_KEY = nsKey('sync_pulse_v1');
+    const PASSWORD_KICK_KEY = nsKey('pwd_kick_v1');
     const MAX_LOCAL_AUDIT_LOGS = 160;
     const MAX_MEMORY_SNAPSHOTS = 8;
     const MAX_CLOUD_ROLLBACK_LOGS = 8;
-    const TENANT_PREFIX = IS_STAGING ? 'stockms_stg_tenant::' : 'stockms_tenant::';
-    const AUTH_EMAIL_DOMAIN = 'stockms-ac899.firebaseapp.com';
+    const TENANT_PREFIX = IS_STAGING ? `stockms_${STORAGE_NS}stg_tenant::` : `stockms_${STORAGE_NS}tenant::`;
+    const AUTH_EMAIL_DOMAIN = FIREBASE_CONFIG.authDomain || `${GROUP_ID}.stockms.local`;
     const FULLSCREEN_PREF_KEY = 'stockms_immersive_fullscreen';
     const TX_CHUNK_SIZE = 250;
     const MAX_CHUNK_JSON_BYTES = 260000;
     const MAX_CHUNK_INDEX_EST = 16000;
-    const IDB_CACHE_NAME = IS_STAGING ? 'stockms_staging_cache_db_v1' : 'stockms_cache_db_v1';
+    const IDB_CACHE_NAME = IS_STAGING ? `stockms_${STORAGE_NS}staging_cache_db_v1` : `stockms_${STORAGE_NS}cache_db_v1`;
     const memoryTenantPayloads = {};
     const memorySnapshotsMap = {};
     const saveQueueByFactory = {};
@@ -112,10 +181,43 @@
     let lastCloudSaveError = null;
     let tabActiveFactoryId = null;
 
+    // Role & Access Helpers
+    function isAdminSession(s) {
+        const sess = s !== undefined ? s : getSession();
+        return Boolean(sess && sess.role === 'admin');
+    }
+    function isPrimaryAdminSession(s) {
+        const sess = s !== undefined ? s : getSession();
+        return Boolean(sess && sess.role === 'admin' && String(sess.username || '').toLowerCase() === 'admin');
+    }
+    function isManagerSession(s) {
+        const sess = s !== undefined ? s : getSession();
+        return Boolean(sess && sess.role === 'manager');
+    }
+    function isReadOnlySession(s) {
+        return isManagerSession(s);
+    }
+    function canViewAllFactories(s) {
+        const sess = s !== undefined ? s : getSession();
+        return Boolean(sess && (sess.role === 'admin' || sess.role === 'manager'));
+    }
+    function notifyReadOnlyBlocked() {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'info',
+                title: 'บัญชีผู้จัดการมีสิทธิ์ดูข้อมูลอย่างเดียว (Read-Only)',
+                showConfirmButton: false,
+                timer: 2600
+            });
+        }
+    }
+
     // =========================================================================
-    // 1B. FIREBASE SPARK FREE PLAN QUOTA TELEMETRY ENGINE (ADR-004)
+    // 1B. CLOUD DATABASE QUOTA TELEMETRY ENGINE (Admin-Only)
     // =========================================================================
-    const QUOTA_STORAGE_KEY = IS_STAGING ? 'stockms_stg_quota_telemetry_v1' : 'stockms_quota_telemetry_v1';
+    const QUOTA_STORAGE_KEY = nsKey('quota_telemetry_v1');
     const SPARK_FREE_LIMITS = {
         dailyReads: 50000,
         monthlyReads: 1500000,
@@ -298,7 +400,7 @@
             promise,
             new Promise((_, reject) => {
                 timerId = setTimeout(() => {
-                    const err = new Error(`Cloud DB sync timed out (${Math.round(ms / 1000)}s) — อาจเกิดจากโควต้า Firestore เต็มหรือเครือข่ายขัดข้อง`);
+                    const err = new Error(`Cloud DB sync timed out (${Math.round(ms / 1000)}s) — อาจเกิดจากข้อจำกัดโควต้าฐานข้อมูลหรือเครือข่ายขัดข้อง`);
                     err.code = code;
                     reject(err);
                 }, ms);
@@ -685,6 +787,7 @@
             return JSON.parse(JSON.stringify(DEFAULT_DEGREE_GROUPS));
         },
         saveAll: (groups) => {
+            if (isReadOnlySession()) { notifyReadOnlyBlocked(); return StockMSDegreeGroupsEngine.getAll(); }
             const normalized = normalizeDegreeGroups(groups);
             try { localStorage.setItem('custom_degree_groups', JSON.stringify(normalized)); } catch (e) { }
             const fId = getActiveFactoryId();
@@ -699,6 +802,7 @@
             return normalized;
         },
         setList: (groups, opts = {}) => {
+            if (isReadOnlySession()) { notifyReadOnlyBlocked(); return StockMSDegreeGroupsEngine.getAll(); }
             const normalized = normalizeDegreeGroups(groups);
             try { localStorage.setItem('custom_degree_groups', JSON.stringify(normalized)); } catch (e) { }
             const fId = getActiveFactoryId();
@@ -1486,14 +1590,14 @@
     }
 
     function hashPasswordWithSalt(password, salt) {
-        let digest = sha256Sync(`${salt}:${password}:stockms-ac899`);
+        let digest = sha256Sync(`${salt}:${password}:${HASH_PEPPER}`);
         for (let i = 0; i < 64; i++) {
             digest = sha256Sync(`${digest}:${salt}:${i}`);
         }
         return digest;
     }
 
-    // Guarantees >= 18 char Firebase Auth credential even when user password is 5 chars (e.g. msssd)
+    // Guarantees >= 18 char cloud auth credential even when user password is 5 chars
     function deriveFirebaseAuthSecret(username, plainPassword) {
         return 'StkMS#' + sha256Sync(`fbauth:${username}:${plainPassword}`).slice(0, 14);
     }
@@ -1506,7 +1610,21 @@
     }
 
     function parseUsername(raw) {
-        return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[_-]+/, '').slice(0, 32);
+        return String(raw || '')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]/g, '')
+            .replace(/\.{2,}/g, '.')
+            .replace(/^[._-]+/, '')
+            .replace(/\.+$/, '')
+            .slice(0, 32);
+    }
+
+    function isValidStockmsUsername(u) {
+        if (typeof u !== 'string' || u.length < 2 || u.length > 32) return false;
+        if (!/^[a-z0-9][a-z0-9._-]{0,30}[a-z0-9_-]$/.test(u)) return false;
+        if (u.includes('..') || /\.v[0-9]+(?:\.|$)/.test(u)) return false;
+        return true;
     }
 
     function generateSalt(username) {
@@ -1563,6 +1681,12 @@
             return false;
         }
         try {
+            if (!isCloudConfigured()) {
+                cloudAvailable = false;
+                cloudStatus = 'offline';
+                cloudStatusNote = 'ยังไม่ได้เชื่อมต่อฐานข้อมูลกลาง (โหมดแคชในเครื่อง)';
+                return false;
+            }
             if (typeof firebase === 'undefined') {
                 cloudStatus = 'offline';
                 cloudStatusNote = 'โหมดแคชข้อมูลในเครื่อง (Offline Cache)';
@@ -1584,7 +1708,7 @@
             cloudStatusNote = 'ระบบซิงค์ข้อมูลออนไลน์พร้อมใช้งาน';
             return true;
         } catch (err) {
-            console.warn('Cloud init warning:', err);
+            console.warn('Cloud init warning:', err?.code || err?.message || 'init-error');
             cloudStatus = 'offline';
             cloudStatusNote = 'ทำงานในโหมดแคชภายในเครื่อง (Offline Cache)';
             return false;
@@ -1592,7 +1716,7 @@
     }
 
     function getSecondaryAuth() {
-        if (IS_STAGING || typeof firebase === 'undefined') return null;
+        if (IS_STAGING || !isCloudConfigured() || typeof firebase === 'undefined') return null;
         if (!fbSecondaryApp) {
             fbSecondaryApp = firebase.apps.find(a => a.name === 'StockMSSecondaryAuth')
                 || firebase.initializeApp(FIREBASE_CONFIG, 'StockMSSecondaryAuth');
@@ -1611,9 +1735,11 @@
                 : (cloudStatus === 'syncing' ? 'กำลังซิงค์ DB...' : 'บันทึกแคช (รอซิงค์)'));
         const tooltip = IS_STAGING
             ? 'โหมดพัฒนา/ทดสอบ (Staging Sandbox) • ใช้ข้อมูลจริงจำลอง ซิงค์ข้ามไฟล์ทันที ไม่เขียนทับฐานข้อมูลจริง (Production)'
-            : (cloudStatus === 'online'
-                ? `${cloudStatusNote} • ระบบบันทึกอัตโนมัติใน ~0.06 วินาทีทุกครั้งที่แก้ไข (คลิกเพื่อตรวจสอบ/ซิงค์ซ้ำ)`
-                : `${cloudStatusNote} • คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล`);
+            : (isReadOnlySession()
+                ? `${cloudStatusNote} • โหมดผู้จัดการกลุ่ม (ดูข้อมูลอย่างเดียว)`
+                : (cloudStatus === 'online'
+                    ? `${cloudStatusNote} • ระบบบันทึกอัตโนมัติทุกครั้งที่แก้ไข (คลิกเพื่อตรวจสอบ/ซิงค์ซ้ำ)`
+                    : `${cloudStatusNote} • คลิกเพื่อตรวจสอบหรือซิงค์ขึ้นฐานข้อมูล`));
         document.querySelectorAll('.stockms-cloud-status-target').forEach(el => {
             el.className = `stockms-cloud-badge ${cls} stockms-cloud-status-target cursor-pointer`;
             el.title = tooltip;
@@ -1651,7 +1777,7 @@
         // Staging-only one-time restore: reset every seeded account's credentials back to the
         // original captured DB record (bump STAGING_PWD_RESTORE_VERSION to run again).
         const STAGING_PWD_RESTORE_VERSION = '1';
-        const STAGING_PWD_RESTORE_KEY = 'stockms_stg_pwd_restore_marker';
+        const STAGING_PWD_RESTORE_KEY = nsKey('pwd_restore_marker');
         if (IS_STAGING && typeof window !== 'undefined' && window.__STOCKMS_STAGING_SEED__?.users) {
             let restoreDone = false;
             try { restoreDone = localStorage.getItem(STAGING_PWD_RESTORE_KEY) === STAGING_PWD_RESTORE_VERSION; } catch (e) { }
@@ -1712,6 +1838,17 @@
                     updatedAt: '2025-01-01T00:00:00.000Z',
                     createdBy: 'system'
                 };
+                modified = true;
+            }
+        });
+        // Heal stale cached authEmail entries (e.g. opened before group Cloud project binding or domain change)
+        const expectedSuffix = `@${AUTH_EMAIL_DOMAIN}`;
+        Object.keys(reg).forEach(uname => {
+            const rec = reg[uname];
+            if (!rec || typeof rec !== 'object') return;
+            const curEmail = String(rec.authEmail || '').trim().toLowerCase();
+            if (!curEmail || !curEmail.endsWith(expectedSuffix) || /replace_with_/i.test(curEmail)) {
+                rec.authEmail = buildAuthEmail(uname, rec.authVersion || 1);
                 modified = true;
             }
         });
@@ -1778,7 +1915,7 @@
     function isUserConsideredOnline(rec) {
         if (!rec || rec.onlineStatus !== true) return false;
         const ts = Date.parse(rec.lastSeenAt || rec.updatedAt || '0') || 0;
-        return ts > 0 && (Date.now() - ts) <= 900000;
+        return ts > 0 && (Date.now() - ts) <= PRESENCE_ONLINE_WINDOW_MS;
     }
 
     function stopPresenceHeartbeat() {
@@ -1825,10 +1962,10 @@
     function startPresenceHeartbeat() {
         stopPresenceHeartbeat();
         publishUserPresence(true);
-        // ADR-004: 10-minute heartbeat (~840 writes/day across 15 accounts vs 11,500 previously!)
+        // 5-minute heartbeat tuned for 4-5 factory groups (~756 writes/day across 7 accounts = 3.8% daily limit)
         presenceHeartbeatTimer = setInterval(() => {
             if (getSession()) publishUserPresence(true);
-        }, 600000);
+        }, PRESENCE_HEARTBEAT_MS);
     }
 
     function getMergedPresenceList() {
@@ -1909,7 +2046,10 @@
             }
         };
 
-        const unsubPresence = fbDb.collection('presence').onSnapshot((snap) => {
+        const presenceQuery = canViewAllFactories(s)
+            ? fbDb.collection('presence')
+            : fbDb.collection('presence').where('activeFactory', '==', s.username);
+        const unsubPresence = presenceQuery.onSnapshot((snap) => {
             snap.forEach(doc => handlePresenceDoc(doc.data() || {}));
             renderOnlinePresenceUI();
         }, () => { });
@@ -2052,7 +2192,7 @@
             } else {
                 document.body.classList.add('stockms-locked');
                 showLoginOverlay();
-                const loginPwd = document.getElementById('authLoginPassword');
+                const loginPwd = document.getElementById('loginPassword');
                 if (loginPwd) loginPwd.value = '';
             }
 
@@ -2104,10 +2244,22 @@
         let baseVer = myAuthVer;
         let baseFp = myPwdFp;
         let baseChangedMs = myPwdChangedMs;
+        let selfHealAttempted = false;
 
-        unsubscribeSelfUserSnap = fbDb.collection('users').doc(myUsername).onSnapshot((doc) => {
+        unsubscribeSelfUserSnap = fbDb.collection('users').doc(myUsername).onSnapshot(async (doc) => {
             if (isHandlingPasswordKick) return;
             if (!doc.exists) {
+                // Ignore transient IndexedDB cache miss before initial server snapshot arrives
+                if (!baselineCaptured && doc.metadata && doc.metadata.fromCache) {
+                    return;
+                }
+                // On initial login before baseline is captured, attempt to self-provision missing seed user doc once
+                if (!baselineCaptured && !selfHealAttempted && fbAuth?.currentUser) {
+                    selfHealAttempted = true;
+                    try { await fbAuth.currentUser.getIdToken(true); } catch (e) { }
+                    const healed = await ensureCloudUserDocExists(myUsername);
+                    if (healed) return;
+                }
                 forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
                 return;
             }
@@ -2144,8 +2296,21 @@
             if (verBumped || hashChanged || tsBumped) {
                 forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบหรือผู้ใช้งานอื่น' });
             }
-        }, (err) => {
+        }, async (err) => {
+            if (isHandlingPasswordKick) return;
             if (err && err.code === 'permission-denied') {
+                // Retry once after refreshing ID token in case first-login token propagation lagged
+                if (!selfHealAttempted && fbAuth?.currentUser) {
+                    selfHealAttempted = true;
+                    try {
+                        await fbAuth.currentUser.getIdToken(true);
+                        const healed = await ensureCloudUserDocExists(myUsername);
+                        if (healed) {
+                            subscribeSelfUserSecurityRealtime();
+                            return;
+                        }
+                    } catch (e) { }
+                }
                 forceLogoutDueToPasswordChange(myUsername, { changedBy: 'ผู้ดูแลระบบ' });
             }
         });
@@ -2154,8 +2319,8 @@
     function getActiveFactoryId() {
         const s = getSession();
         if (!s) return null;
-        if (s.role === 'admin') {
-            return s.activeFactory || 'ms-ssd';
+        if (s.role === 'admin' || s.role === 'manager') {
+            return s.activeFactory || DEFAULT_FACTORY_ID;
         }
         return s.username;
     }
@@ -2227,9 +2392,10 @@
             const targetEmail = buildAuthEmail(username, preferredVer);
             try {
                 const cred = await fbAuth.createUserWithEmailAndPassword(targetEmail, authPass);
+                try { await cred.user.getIdToken(true); } catch (e) { }
                 return { ok: true, uid: cred.user.uid, mode: 'email', resolvedAuthVersion: preferredVer };
             } catch (createErr) {
-                console.info('Firebase createUser fallback:', createErr.code || createErr.message);
+                console.info('Cloud auth provision fallback:', createErr.code || 'skipped');
             }
         }
 
@@ -2269,7 +2435,7 @@
                         salt: uDoc.salt,
                         passwordHash: uDoc.passwordHash,
                         authVersion: uDoc.authVersion || 1,
-                        authEmail: uDoc.authEmail,
+                        authEmail: buildAuthEmail(spec.username, uDoc.authVersion || 1),
                         authUid: spec.username === (session?.username) ? fbAuth.currentUser.uid : provisionedUid,
                         active: true,
                         createdAt: uDoc.createdAt,
@@ -2766,6 +2932,20 @@
         handleIncomingAuditLog(logEntry, false);
 
         if (fbDb && fbAuth && fbAuth.currentUser) {
+            const isAutoSaveLog = Boolean(isStruct && detailsInput?.autoSave);
+            const nowMs = Date.now();
+            const skipCloudAutoAudit = isAutoSaveLog
+                && targetId
+                && (nowMs - (lastAutoSaveAuditAtByFactory[targetId] || 0)) < 180000;
+            if (isReadOnlySession() && localDetails?.category !== 'auth') {
+                return logEntry;
+            }
+            if (skipCloudAutoAudit) {
+                return logEntry;
+            }
+            if (isAutoSaveLog && targetId) {
+                lastAutoSaveAuditAtByFactory[targetId] = nowMs;
+            }
             try {
                 let cloudDetails;
                 if (isStruct) {
@@ -2975,6 +3155,7 @@
                 base.initialized = !!meta.initialized;
                 base.updatedAt = meta.updatedAt || base.updatedAt;
                 if (meta.factoryName) base.factoryName = meta.factoryName;
+                if (meta.dirtyOffline) base._dirtyOffline = true;
             } catch (e) { }
         } else if (hasAnyTenantKey && Array.isArray(base.liquor_transactions) && base.liquor_transactions.length > 0) {
             base.initialized = true;
@@ -3024,7 +3205,10 @@
         purgeLegacyLocalStorageBloat();
         const ownerId = explicitFactoryId || payload?.username || '';
         if (ownerId) {
-            try { localStorage.setItem(WORKING_OWNER_KEY, ownerId); } catch (e) { }
+            try {
+                localStorage.setItem(WORKING_OWNER_KEY, ownerId);
+                localStorage.setItem(GLOBAL_WORKING_OWNER_KEY, `${GROUP_ID}::${ownerId}`);
+            } catch (e) { }
         }
         TENANT_KEYS.forEach(k => {
             try {
@@ -3038,7 +3222,13 @@
     }
 
     function clearWorkingLocalStorage() {
-        try { localStorage.removeItem(WORKING_OWNER_KEY); } catch (e) { }
+        try {
+            localStorage.removeItem(WORKING_OWNER_KEY);
+            const gOwner = localStorage.getItem(GLOBAL_WORKING_OWNER_KEY) || '';
+            if (!gOwner || gOwner.startsWith(`${GROUP_ID}::`)) {
+                localStorage.removeItem(GLOBAL_WORKING_OWNER_KEY);
+            }
+        } catch (e) { }
         TENANT_KEYS.forEach(k => {
             try { localStorage.removeItem(k); } catch (e) { }
         });
@@ -3072,12 +3262,15 @@
         };
         const memFallback = memoryTenantPayloads[factoryId] || null;
         let workingOwner = null;
+        let globalWorkingOwner = null;
         let prevMetaUpdatedAt = '';
         try {
             workingOwner = localStorage.getItem(WORKING_OWNER_KEY);
+            globalWorkingOwner = localStorage.getItem(GLOBAL_WORKING_OWNER_KEY);
             prevMetaUpdatedAt = JSON.parse(prevMetaRaw || '{}').updatedAt || '';
         } catch (e) { }
-        const canReadSharedWorking = !workingOwner || workingOwner === factoryId;
+        const globalOwnerMatches = !globalWorkingOwner || globalWorkingOwner === `${GROUP_ID}::${factoryId}`;
+        const canReadSharedWorking = globalOwnerMatches && (!workingOwner || workingOwner === factoryId);
         const memTs = Date.parse(memFallback?.updatedAt || '0') || 0;
         const metaTs = Date.parse(prevMetaUpdatedAt || '0') || 0;
         const preferMemOverLocal = Boolean(memFallback && (isFrontendPage() || memTs >= metaTs));
@@ -3378,6 +3571,10 @@
     }
 
     async function persistFilterPaperMutation(nextData, logAction, actionLabel, summaryText) {
+        if (isReadOnlySession()) {
+            notifyReadOnlyBlocked();
+            throw new Error('บัญชีผู้จัดการมีสิทธิ์ดูข้อมูลอย่างเดียว (Read-Only)');
+        }
         const factoryId = getActiveFactoryId();
         if (!factoryId) return null;
         const normalized = normalizeFilterPaperData(nextData);
@@ -3417,6 +3614,10 @@
             return normalizeFilterPaperData(readWorkingPayload(fId).filter_paper_data);
         },
         setData: (nextData, opts = {}) => {
+            if (isReadOnlySession()) {
+                notifyReadOnlyBlocked();
+                return StockMSFilterPaperEngine.getData(opts?.factoryId);
+            }
             const normalized = normalizeFilterPaperData(nextData);
             try { localStorage.setItem('filter_paper_data', JSON.stringify(normalized)); } catch (e) { }
             const fId = opts?.factoryId || getActiveFactoryId();
@@ -3646,13 +3847,18 @@
             };
         });
 
-        const sortedTx = [...txs].sort((a, b) => new Date(a.date) - new Date(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0)));
+        const sortedTx = [...txs].sort((a, b) => {
+            const da = normalizeDateBE(a?.date || '');
+            const db = normalizeDateBE(b?.date || '');
+            if (da !== db) return da.localeCompare(db);
+            return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+        });
         const now = new Date();
         const todayIso = now.toISOString().split('T')[0];
         let anchorMs = now.getTime();
         let maxValidTxMs = 0;
         sortedTx.forEach(tx => {
-            const dStr = String(tx.date || '').slice(0, 10);
+            const dStr = normalizeDateBE(tx?.date || '').slice(0, 10);
             if (dStr >= '2020-01-01' && dStr <= todayIso) {
                 const ms = Date.parse(dStr);
                 if (!isNaN(ms) && ms > maxValidTxMs) maxValidTxMs = ms;
@@ -4116,14 +4322,20 @@
             const nowIso = new Date().toISOString();
             const fallbackSalt = meta.salt || generateSalt(factoryId);
             const fallbackHash = meta.passwordHash || hashPasswordWithSalt(factoryId, fallbackSalt);
+            const preservedRole = ['admin', 'manager', 'factory'].includes(meta.role) ? meta.role : 'factory';
+            const liveSelfEmail = (session.username === factoryId && fbAuth?.currentUser?.email)
+                ? fbAuth.currentUser.email
+                : '';
+            const safeAuthEmail = liveSelfEmail
+                || (meta.authEmail && String(meta.authEmail).endsWith(`@${AUTH_EMAIL_DOMAIN}`) ? meta.authEmail : buildAuthEmail(factoryId, Number(meta.authVersion) || 1));
             await uRef.set({
                 username: factoryId,
                 displayName: (String(meta.displayName || factoryId).trim().slice(0, 100) || factoryId),
-                role: meta.role === 'admin' ? 'admin' : 'factory',
+                role: preservedRole,
                 salt: fallbackSalt,
                 passwordHash: fallbackHash,
                 authVersion: Number(meta.authVersion) || 1,
-                authEmail: meta.authEmail || (session.username === factoryId ? (fbAuth.currentUser.email || buildAuthEmail(factoryId, 1)) : buildAuthEmail(factoryId, 1)),
+                authEmail: safeAuthEmail,
                 authUid: session.username === factoryId ? (fbAuth.currentUser.uid || '') : (meta.authUid || ''),
                 active: meta.active !== false,
                 createdAt: meta.createdAt || nowIso,
@@ -4421,7 +4633,7 @@
                 || (docData.tankConfig && Object.keys(docData.tankConfig).length > 0)
                 || (Array.isArray(docData.tankSettingsHistory) && docData.tankSettingsHistory.length > 0)
             );
-            if (inferredInitialized && docData.initialized !== true) {
+            if (inferredInitialized && docData.initialized !== true && !isReadOnlySession()) {
                 docRef.update({ initialized: true }).catch(() => { });
             }
 
@@ -4518,6 +4730,9 @@
     }
 
     async function saveFactoryToCloudNowImpl(factoryId, payload, opts = {}) {
+        if (isReadOnlySession()) {
+            return false;
+        }
         if (IS_STAGING) {
             try {
                 const cloned = clonePayloadSnapshot(payload) || payload;
@@ -4539,7 +4754,7 @@
             if (payload) payload._dirtyOffline = true;
             await writeTenantLocalPayload(factoryId, payload);
             broadcastCrossTabSync(factoryId, payload?.updatedAt || new Date().toISOString());
-            lastCloudSaveError = { code: 'auth/not-signed-in', message: 'ยังไม่ได้เชื่อมต่อ Firebase Auth (โหมดแคชออฟไลน์)', stage: 'auth' };
+            lastCloudSaveError = { code: 'auth/not-signed-in', message: 'ยังไม่ได้เชื่อมต่อระบบยืนยันตัวตนกลาง (โหมดแคชออฟไลน์)', stage: 'auth' };
             cloudStatus = 'offline';
             cloudStatusNote = 'บันทึกในแคชเครื่อง (รอซิงค์ออนไลน์)';
             updateCloudBadgeUI();
@@ -4569,6 +4784,7 @@
                         const rDeg = normalizeDegreeGroups(rPlan.degreeGroups);
                         delete rPlan.filterPaper;
                         delete rPlan.degreeGroups;
+                        delete rPlan.chunkManifest;
                         const remotePayload = {
                             username: factoryId,
                             factoryName: rDoc.factoryName || factoryId,
@@ -4862,14 +5078,14 @@
             const isQuotaOrTimeout = errCode === 'resource-exhausted' || errCode === 'timeout' || /quota|resource-exhausted/i.test(String(err?.message || ''));
             lastCloudSaveError = {
                 code: errCode,
-                message: err?.message || String(err || 'Cloud sync failed'),
+                message: sanitizeCloudErrorMessage(err),
                 stage: currentStage,
                 isQuotaOrTimeout
             };
             console.warn('Cloud save warning:', currentStage, err);
             cloudStatus = 'offline';
             cloudStatusNote = errCode === 'resource-exhausted'
-                ? 'โควต้าเขียนรายวัน Firestore เต็ม (บันทึกในเครื่องแล้ว • รอซิงค์ใหม่)'
+                ? 'โควต้าเขียนรายวันฐานข้อมูลเต็มชั่วคราว (บันทึกในเครื่องแล้ว • รอซิงค์ใหม่)'
                 : (errCode === 'timeout'
                     ? 'ซิงค์ Cloud DB หมดเวลา/โควต้าเต็ม (บันทึกในเครื่องแล้ว • กดลองซิงค์ใหม่)'
                     : `บันทึกในแคชเครื่อง (รอซิงค์ใหม่: ${errCode})`);
@@ -4879,6 +5095,7 @@
     }
 
     function saveFactoryToCloudNow(factoryId, explicitPayload, opts = {}) {
+        if (isReadOnlySession()) return Promise.resolve(false);
         if (!factoryId) return Promise.resolve(false);
         if (cloudSyncTimer) {
             clearTimeout(cloudSyncTimer);
@@ -4923,6 +5140,7 @@
     }
 
     function scheduleCloudSync() {
+        if (isReadOnlySession()) return;
         const factoryId = tabActiveFactoryId || getActiveFactoryId();
         if (!factoryId) return;
         try {
@@ -5127,6 +5345,7 @@
             beforePayload: prevPayload,
             afterPayload: nextPayload,
             canRollback: true,
+            autoSave: Boolean(opts?.autoSave),
             extra: affectedTxIds.length ? { affectedTxIds } : undefined
         });
     }
@@ -5432,6 +5651,109 @@
         refreshFilterPaperBadges();
     }
 
+    function applyReadOnlyModeUI() {
+        const ro = isReadOnlySession();
+        if (typeof document === 'undefined' || !document.body) return;
+        document.body.classList.toggle('stockms-readonly-mode', ro);
+        if (!document.getElementById('stockmsReadOnlyStyle')) {
+            const st = document.createElement('style');
+            st.id = 'stockmsReadOnlyStyle';
+            st.textContent = `
+                body.stockms-readonly-mode .stockms-write-only,
+                body.stockms-readonly-mode #transactionForm,
+                body.stockms-readonly-mode #cancelEditBtn,
+                body.stockms-readonly-mode #navBtnImportJson,
+                body.stockms-readonly-mode #fpReplaceForm,
+                body.stockms-readonly-mode #fpItemForm,
+                body.stockms-readonly-mode #fpTabBtnSettings,
+                body.stockms-readonly-mode #fpPaneSettings,
+                body.stockms-readonly-mode #btnQcCompAddParam,
+                body.stockms-readonly-mode #btnQcBannerConfig,
+                body.stockms-readonly-mode #tank-modal #hold-reason-input,
+                body.stockms-readonly-mode .kosmate-radial-item[data-radial-action="tx"] {
+                    display: none !important;
+                }
+                body.stockms-readonly-mode button[onclick*="openMasterSettingsModal"],
+                body.stockms-readonly-mode button[onclick*="manageTankSettings"],
+                body.stockms-readonly-mode button[onclick*="managePlanning"],
+                body.stockms-readonly-mode button[onclick*="manageBuildings"],
+                body.stockms-readonly-mode button[onclick*="resetSystem"],
+                body.stockms-readonly-mode button[onclick*="deleteFilterPaperCycle"],
+                body.stockms-readonly-mode button[onclick*="promptAdjustFilterPaperStock"],
+                body.stockms-readonly-mode button[onclick*="editFilterPaperItem"],
+                body.stockms-readonly-mode button[onclick*="deleteFilterPaperItem"],
+                body.stockms-readonly-mode button[onclick*="addFilterPaperRecipeRow"],
+                body.stockms-readonly-mode button[onclick*="removeFilterPaperRecipeRow"],
+                body.stockms-readonly-mode button[onclick*="removeFilterPaperMachine"],
+                body.stockms-readonly-mode button[onclick*="switchFilterPaperTab('replace')"],
+                body.stockms-readonly-mode button[onclick*="editDashboardTransactionQC"],
+                body.stockms-readonly-mode button[onclick*="saveCurrentDegreeQCLimits"],
+                body.stockms-readonly-mode button[onclick*="resetCurrentDegreeQCLimits"],
+                body.stockms-readonly-mode button[onclick*="applyPresetFactoryLimits"],
+                body.stockms-readonly-mode button[onclick*="addCustomQcParameter"],
+                body.stockms-readonly-mode button[onclick*="saveCustomQcReading"],
+                body.stockms-readonly-mode button[onclick*="deleteCustomQcReading"],
+                body.stockms-readonly-mode span[onclick*="deleteCustomQcParameter"],
+                body.stockms-readonly-mode button[onclick*="editTransaction("],
+                body.stockms-readonly-mode button[onclick*="deleteTransaction("],
+                body.stockms-readonly-mode button[onclick*="openQuickQcEntryModal"],
+                body.stockms-readonly-mode button[onclick*="saveDailyFormExplicit"],
+                body.stockms-readonly-mode button[onclick*="clearCurrentDayForm"],
+                body.stockms-readonly-mode button[onclick*="deleteWorkingDate"],
+                body.stockms-readonly-mode button[onclick*="saveInitialSetupAndStart"],
+                body.stockms-readonly-mode button[onclick*="resetToNov17FactoryPreset"],
+                body.stockms-readonly-mode button[onclick*="openAddMolassesSupplierModal"],
+                body.stockms-readonly-mode button[onclick*="openManageMolassesSuppliersModal"],
+                body.stockms-readonly-mode button[onclick*="openEditLotHistoryModal"],
+                body.stockms-readonly-mode button[onclick*="toggleTankHold"],
+                body.stockms-readonly-mode button[onclick*="syncBottlingReceiveFromDispatch"],
+                body.stockms-readonly-mode button[onclick*="addDispatchRow"],
+                body.stockms-readonly-mode button[onclick*="removeDispatchRow"],
+                body.stockms-readonly-mode button[onclick*="addReceive40Tank"],
+                body.stockms-readonly-mode button[onclick*="removeReceive40Tank"],
+                body.stockms-readonly-mode button[onclick*="addSource70Row"],
+                body.stockms-readonly-mode button[onclick*="removeSource70Row"],
+                body.stockms-readonly-mode button[onclick*="addBlendingRateOption"],
+                body.stockms-readonly-mode button[onclick*="removeBlendingRateOption"],
+                body.stockms-readonly-mode button[onclick*="autoFillBlendingSapMatDoc"],
+                body.stockms-readonly-mode button[onclick*="autoSplitDistillationOverflow"],
+                body.stockms-readonly-mode button[onclick*="resetLastTankGaugeAuto"],
+                body.stockms-readonly-mode button[onclick*="addDistillation"],
+                body.stockms-readonly-mode button[onclick*="removeDistillation"],
+                body.stockms-readonly-mode button[onclick*="addTransfer"],
+                body.stockms-readonly-mode button[onclick*="removeTransfer"] {
+                    display: none !important;
+                }
+                body.stockms-readonly-mode button[onclick*="editTransactionQC("] {
+                    pointer-events: none !important;
+                    cursor: default !important;
+                }
+                body.stockms-readonly-mode #view-form input,
+                body.stockms-readonly-mode #view-form select,
+                body.stockms-readonly-mode #view-form textarea,
+                body.stockms-readonly-mode #qcSettingsCards input,
+                body.stockms-readonly-mode #qcSettingsCards select {
+                    pointer-events: none !important;
+                    background-color: #f8fafc !important;
+                    opacity: 0.88;
+                }
+            `;
+            document.head.appendChild(st);
+        }
+        // On index.html, collapse the Transaction Entry card cleanly in read-only mode
+        if (!isFrontendPage() && !isDashboardPage()) {
+            const txForm = document.getElementById('transactionForm');
+            const txCard = txForm?.closest?.('.glass-card, section, div.rounded-2xl, div.rounded-3xl');
+            if (txCard) txCard.classList.toggle('hidden', ro);
+        }
+        // On Frontend.html, hide write-focused navigation tabs (setup) and add read-only notice inside form view
+        if (isFrontendPage()) {
+            document.querySelectorAll('[data-view="setup"]').forEach(el => {
+                if (ro) el.classList.add('hidden');
+            });
+        }
+    }
+
     async function activateWorkspace(factoryId) {
         const session = getSession();
         if (!session) return;
@@ -5445,6 +5767,8 @@
         if (typeof window.updateBuildingDropdowns === 'function') {
             window.updateBuildingDropdowns();
         }
+
+        applyReadOnlyModeUI();
         triggerHostPageReload();
         subscribeFactoryRealtime(factoryId);
         startPresenceHeartbeat();
@@ -5457,7 +5781,7 @@
         refreshMobileShellData();
         refreshQcPendingReminders();
 
-        // First-Time Setup Check (Only prompt factory users when truly uninitialized & empty; admin can click Setup if desired)
+        // First-Time Setup Check (Only prompt factory users when truly uninitialized & empty)
         const hasAnyData = Boolean(
             payload.initialized
             || (Array.isArray(payload.liquor_transactions) && payload.liquor_transactions.length > 0)
@@ -5490,6 +5814,7 @@
         if (!window.__stockmsUnloadSyncBound) {
             window.__stockmsUnloadSyncBound = true;
             const flushImmediate = () => {
+                if (isReadOnlySession()) return;
                 const fId = tabActiveFactoryId;
                 if (!fId || getActiveFactoryId() !== fId) return;
                 try {
@@ -5504,16 +5829,45 @@
                     flushPendingWorkspaceDiff(fId);
                 }
             };
+            const retryDirtyOfflineOnReconnect = () => {
+                if (isReadOnlySession()) return;
+                const fId = tabActiveFactoryId || getActiveFactoryId();
+                if (!fId) return;
+                const localMeta = readTenantLocalPayload(fId);
+                if (localMeta && localMeta._dirtyOffline === true && localMeta.initialized && !saveQueueByFactory[fId]) {
+                    saveFactoryToCloudNow(fId, localMeta).catch(() => { });
+                }
+            };
             window.addEventListener('pagehide', flushImmediate);
+            if (!isFrontendPage()) {
+                window.addEventListener('beforeunload', (e) => {
+                    if (isReadOnlySession()) return;
+                    const fId = tabActiveFactoryId || getActiveFactoryId();
+                    const inFlight = Boolean(cloudSyncTimer || (fId && (saveQueueByFactory[fId] || pendingSavePayloadByFactory[fId])));
+                    if (inFlight) {
+                        flushImmediate();
+                        e.preventDefault();
+                        e.returnValue = '';
+                    }
+                });
+            }
+            window.addEventListener('online', retryDirtyOfflineOnReconnect);
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'hidden') flushImmediate();
-                else if (getSession()) publishUserPresence(true);
+                else if (getSession()) {
+                    publishUserPresence(true);
+                    retryDirtyOfflineOnReconnect();
+                }
             });
         }
 
         if (typeof window.saveData === 'function' && !window.saveData.__stockmsWrapped) {
             const origSaveData = window.saveData;
             const wrapped = function () {
+                if (isReadOnlySession()) {
+                    notifyReadOnlyBlocked();
+                    return;
+                }
                 purgeLegacyLocalStorageBloat();
                 const fId = getActiveFactoryId();
                 const beforeSnap = (!isApplyingRollback && fId) ? (pendingDiffBeforeMap[fId] || clonePayloadSnapshot(readTenantLocalPayload(fId))) : null;
@@ -5542,6 +5896,10 @@
         if (typeof window.saveCustomQCLimitsToStorage === 'function' && !window.saveCustomQCLimitsToStorage.__stockmsWrapped) {
             const origQcSave = window.saveCustomQCLimitsToStorage;
             const wrappedQc = function () {
+                if (isReadOnlySession()) {
+                    notifyReadOnlyBlocked();
+                    return;
+                }
                 const fId = getActiveFactoryId();
                 const beforeSnap = (!isApplyingRollback && fId) ? (pendingDiffBeforeMap[fId] || clonePayloadSnapshot(readTenantLocalPayload(fId))) : null;
                 const res = origQcSave.apply(this, arguments);
@@ -5557,10 +5915,10 @@
             window.saveCustomQCLimitsToStorage = wrappedQc;
         }
 
-        // Hook BroadcastChannel scoped per active factory so multiple open browser tabs don't cross-leak factories
+        // Hook BroadcastChannel scoped per group & active factory so multiple groups/tabs don't cross-leak
         if (typeof BroadcastChannel !== 'undefined' && !globalBcChannel) {
             try {
-                globalBcChannel = new BroadcastChannel('blending_stock_sync');
+                globalBcChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
                 globalBcChannel.onmessage = (event) => {
                     const data = event.data;
                     if (!data) return;
@@ -5590,7 +5948,7 @@
                     if (data.envMode && data.envMode !== STOCKMS_ENV_MODE) return;
                     if (data.type === 'FACTORY_SWITCHED' && data.factoryId) {
                         const s = getSession();
-                        if (s && s.role === 'admin' && data.factoryId !== tabActiveFactoryId) {
+                        if (canViewAllFactories(s) && data.factoryId !== tabActiveFactoryId) {
                             activateWorkspace(data.factoryId);
                         }
                         return;
@@ -6043,11 +6401,16 @@
 
         sessionStorage.removeItem('qc_power_user');
         isHandlingPasswordKick = false;
+        const resolvedRole = ['admin', 'manager', 'factory'].includes(effectiveUser.role) ? effectiveUser.role : 'factory';
+        const storedLastFactory = localStorage.getItem(ADMIN_LAST_FACTORY_KEY);
+        const safeGroupFactory = (storedLastFactory && storedLastFactory !== 'admin' && reg[storedLastFactory]?.role !== 'manager')
+            ? storedLastFactory
+            : DEFAULT_FACTORY_ID;
         const sessionObj = {
             username: effectiveUser.username,
             displayName: effectiveUser.displayName || effectiveUser.username,
-            role: effectiveUser.role || 'factory',
-            activeFactory: effectiveUser.role === 'admin' ? (localStorage.getItem(ADMIN_LAST_FACTORY_KEY) || 'ms-ssd') : effectiveUser.username,
+            role: resolvedRole,
+            activeFactory: (resolvedRole === 'admin' || resolvedRole === 'manager') ? safeGroupFactory : effectiveUser.username,
             authUid: authRes.uid || '',
             authVersion: Number(effectiveUser.authVersion) || 1,
             passwordHashFingerprint: getPasswordFingerprint(healPersisted ? effectiveUser.passwordHash : cloudHashBeforeHeal),
@@ -6058,7 +6421,13 @@
 
         if (fbDb && authRes.ok && authRes.uid) {
             const nowIso = sessionObj.loginAt;
-            try {
+            const liveAuthEmail = fbAuth?.currentUser?.email || buildAuthEmail(username, effectiveUser.authVersion || 1);
+            if (effectiveUser.authEmail !== liveAuthEmail) {
+                effectiveUser.authEmail = liveAuthEmail;
+                reg[username] = effectiveUser;
+                saveLocalUsersRegistry(reg);
+            }
+            const syncUserDocToCloud = async () => {
                 if (cloudUserDoc) {
                     const userPatch = {
                         authUid: authRes.uid,
@@ -6067,7 +6436,7 @@
                         updatedAt: nowIso
                     };
                     if (!cloudUserDoc.authEmail) {
-                        userPatch.authEmail = effectiveUser.authEmail || buildAuthEmail(username, effectiveUser.authVersion || 1);
+                        userPatch.authEmail = liveAuthEmail;
                     }
                     if (!cloudUserDoc.authVersion) {
                         userPatch.authVersion = Number(effectiveUser.authVersion) || 1;
@@ -6081,7 +6450,7 @@
                         passwordHash: effectiveUser.passwordHash,
                         salt: effectiveUser.salt,
                         authUid: authRes.uid,
-                        authEmail: effectiveUser.authEmail || buildAuthEmail(username, effectiveUser.authVersion || 1),
+                        authEmail: liveAuthEmail,
                         authVersion: Number(effectiveUser.authVersion) || 1,
                         active: effectiveUser.active !== false,
                         onlineStatus: true,
@@ -6092,7 +6461,18 @@
                     };
                     await fbDb.collection('users').doc(username).set(userPayload);
                 }
-            } catch (e) { console.warn('User profile sync note:', e.code || e.message); }
+            };
+            try {
+                await syncUserDocToCloud();
+            } catch (e) {
+                // Retry once after forcing a fresh ID token (handles newly provisioned Auth accounts)
+                try {
+                    if (fbAuth?.currentUser) await fbAuth.currentUser.getIdToken(true);
+                    await syncUserDocToCloud();
+                } catch (e2) {
+                    console.warn('User profile sync note:', e2.code || e2.message);
+                }
+            }
             if (effectiveUser.role === 'admin') {
                 await ensureSeedUsersInFirestore();
             }
@@ -6119,18 +6499,23 @@
         let ownerMatches = false;
         try { ownerMatches = !!(activeFactory && localStorage.getItem(WORKING_OWNER_KEY) === activeFactory); } catch (e) { }
         const hasPendingChanges = Boolean(cloudSyncTimer || (activeFactory && pendingDiffBeforeMap[activeFactory]));
-        if (activeFactory && ownerMatches) {
-            await flushPendingWorkspaceDiff(activeFactory);
-        }
-        if (cloudSyncTimer) {
+        if (!isReadOnlySession(session)) {
+            if (activeFactory && ownerMatches) {
+                await flushPendingWorkspaceDiff(activeFactory);
+            }
+            if (cloudSyncTimer) {
+                clearTimeout(cloudSyncTimer);
+                cloudSyncTimer = null;
+            }
+            if (activeFactory && ownerMatches && hasPendingChanges) {
+                const workingSnap = readWorkingPayload(activeFactory);
+                if (workingSnap.initialized) {
+                    await saveFactoryToCloudNow(activeFactory, workingSnap);
+                }
+            }
+        } else if (cloudSyncTimer) {
             clearTimeout(cloudSyncTimer);
             cloudSyncTimer = null;
-        }
-        if (activeFactory && ownerMatches && hasPendingChanges) {
-            const workingSnap = readWorkingPayload(activeFactory);
-            if (workingSnap.initialized) {
-                await saveFactoryToCloudNow(activeFactory, workingSnap);
-            }
         }
         tabActiveFactoryId = null;
         if (unsubscribeFactorySnap) {
@@ -6164,6 +6549,7 @@
             try { Swal.close(); } catch (e) { }
         }
 
+        document.body.classList.remove('stockms-readonly-mode');
         clearSession();
         clearWorkingLocalStorage();
         triggerHostPageReload();
@@ -6250,7 +6636,7 @@
                         cloudDocExisted = true;
                     }
                 } else {
-                    throw new Error('ไม่สามารถยืนยันสิทธิ์ก่อนเปลี่ยนรหัสผ่านได้ (' + (code || reauthErr.message) + ')');
+                    throw new Error('ไม่สามารถยืนยันสิทธิ์ก่อนเปลี่ยนรหัสผ่านได้ (' + (code || sanitizeCloudErrorMessage(reauthErr)) + ')');
                 }
             }
             try {
@@ -6258,7 +6644,7 @@
                 await fbAuth.currentUser.getIdToken(true);
                 authUpdated = true;
             } catch (upErr) {
-                throw new Error('อัปเดตรหัสผ่านเข้าระบบกลางไม่สำเร็จ (' + (upErr?.code || upErr?.message || 'error') + ')');
+                throw new Error('อัปเดตรหัสผ่านเข้าระบบกลางไม่สำเร็จ (' + (upErr?.code || sanitizeCloudErrorMessage(upErr) || 'error') + ')');
             }
         }
 
@@ -6330,7 +6716,7 @@
                         await userRef.set({
                             username: session.username,
                             displayName: (String(userDoc.displayName || session.username).trim().slice(0, 100) || session.username),
-                            role: userDoc.role === 'admin' ? 'admin' : 'factory',
+                            role: ['admin', 'manager', 'factory'].includes(userDoc.role) ? userDoc.role : 'factory',
                             salt: newSalt,
                             passwordHash: newHash,
                             authUid: fbAuth.currentUser.uid,
@@ -6346,12 +6732,12 @@
                     }
                 } catch (dbErr) {
                     if (authUpdated && dbErr?.code === 'permission-denied') {
-                        console.info('User doc mirror skipped (permission-denied); Firebase Auth credential updated');
+                        console.info('User doc mirror skipped (permission-denied); cloud auth credential updated');
                     } else {
                         if (authUpdated) {
                             try { await fbAuth.currentUser.updatePassword(oldAuthPass); } catch (rbErr) { }
                         }
-                        throw new Error(`ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ (${dbErr?.code || dbErr?.message || 'sync-failed'})`);
+                        throw new Error(`ไม่สามารถบันทึกรหัสผ่านใหม่ลงฐานข้อมูลกลางได้ (${dbErr?.code || sanitizeCloudErrorMessage(dbErr) || 'sync-failed'})`);
                     }
                 }
             }
@@ -6410,7 +6796,9 @@
             throw new Error('สิทธิ์เฉพาะ Admin เท่านั้น');
         }
         const username = parseUsername(usernameRaw);
-        if (!username) throw new Error('Username ต้องเป็นตัวอักษรภาษาอังกฤษ ตัวเลข หรือขีด (-) เท่านั้น');
+        if (!username || !isValidStockmsUsername(username)) {
+            throw new Error('Username ต้องมีความยาว 2-32 ตัว ใช้ตัวอักษรอังกฤษพิมพ์เล็ก ตัวเลข จุด (.) ขีด (-) หรือ (_) และห้ามมีรูปแบบ .v ตามด้วยตัวเลข');
+        }
         if (!password || password.length < 4) throw new Error('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
 
         const reg = getLocalUsersRegistry();
@@ -6457,19 +6845,20 @@
                             nextVersion++;
                             continue;
                         }
-                        console.info('Secondary Firebase Auth provision note:', createErr.code || createErr.message);
+                        console.info('Secondary cloud auth provision note:', createErr.code || 'skipped');
                         break;
                     }
                 }
             }
         } catch (e) {
-            console.info('Secondary Firebase Auth provision note:', e.code || e.message);
+            console.info('Secondary cloud auth provision note:', e.code || 'skipped');
         }
 
+        const safeRole = ['admin', 'manager', 'factory'].includes(role) ? role : (['admin', 'manager', 'factory'].includes(existing?.role) ? existing.role : 'factory');
         const userDoc = {
             username,
             displayName: (displayName || existing?.displayName || `โรงงาน ${username.toUpperCase()}`).trim(),
-            role: existing?.role === 'admin' && username === 'admin' ? 'admin' : (role || existing?.role || 'factory'),
+            role: existing?.role === 'admin' && username === 'admin' ? 'admin' : safeRole,
             salt,
             passwordHash,
             authVersion: nextVersion,
@@ -6558,8 +6947,8 @@
         }
         const origUsername = parseUsername(originalUsernameRaw);
         const newUsername = parseUsername(usernameRaw);
-        if (!origUsername || !newUsername) {
-            throw new Error('Username ต้องเป็นตัวอักษรภาษาอังกฤษ ตัวเลข หรือขีด (-) เท่านั้น');
+        if (!origUsername || !newUsername || !isValidStockmsUsername(newUsername)) {
+            throw new Error('Username ต้องมีความยาว 2-32 ตัว ใช้ตัวอักษรอังกฤษพิมพ์เล็ก ตัวเลข จุด (.) ขีด (-) หรือ (_) และห้ามมีรูปแบบ .v ตามด้วยตัวเลข');
         }
         const reg = getLocalUsersRegistry();
         const existing = reg[origUsername];
@@ -6580,7 +6969,9 @@
 
         const nowIso = new Date().toISOString();
         const isRename = newUsername !== origUsername;
-        const effectiveRole = (newUsername === 'admin') ? 'admin' : (role === 'admin' ? 'admin' : 'factory');
+        const effectiveRole = (newUsername === 'admin')
+            ? 'admin'
+            : (['admin', 'manager', 'factory'].includes(role) ? role : (['admin', 'manager', 'factory'].includes(existing.role) ? existing.role : 'factory'));
         const effectiveDisplay = (displayName || existing.displayName || newUsername).trim();
 
         let cloudExisting = null;
@@ -6622,13 +7013,13 @@
                                 nextVer++;
                                 continue;
                             }
-                            console.info('Secondary Firebase Auth update note:', createErr.code || createErr.message);
+                            console.info('Secondary cloud auth update note:', createErr.code || 'skipped');
                             break;
                         }
                     }
                 }
             } catch (e) {
-                console.info('Secondary Firebase Auth update note:', e.code || e.message);
+                console.info('Secondary cloud auth update note:', e.code || 'skipped');
             }
         } else if (isRename) {
             throw new Error('เมื่อเปลี่ยน Username กรุณากรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร) เพื่อสร้างรหัสยืนยันบัญชีใหม่');
@@ -6757,6 +7148,7 @@
     }
 
     async function loadAllUsersList() {
+        if (!isAdminSession()) return [];
         const reg = getLocalUsersRegistry();
         if (fbDb && fbAuth?.currentUser) {
             try {
@@ -6775,6 +7167,47 @@
         });
     }
 
+    async function loadAccessibleFactoriesList(prefetchedFactoriesMap = null) {
+        const s = getSession();
+        if (s && s.role === 'admin') {
+            const users = await loadAllUsersList();
+            return users.filter(u => u.role === 'factory');
+        }
+        // Manager (and non-admin) reads /factories (no PII) merged with seed factory metadata — never reads other /users docs!
+        const nonFactoryIds = new Set(
+            SEED_USERS_SPEC.filter(u => u.role !== 'factory').map(u => u.username)
+        );
+        nonFactoryIds.add('admin');
+        if (s && s.role === 'manager' && s.username) nonFactoryIds.add(s.username);
+        const byId = {};
+        SEED_USERS_SPEC.filter(u => u.role === 'factory').forEach(u => {
+            byId[u.username] = { username: u.username, displayName: u.displayName || u.username, role: 'factory', active: true };
+        });
+        const absorbMap = (mapObj) => {
+            Object.entries(mapObj || {}).forEach(([docId, d]) => {
+                const uname = d?.username || docId;
+                if (!uname || nonFactoryIds.has(uname)) return;
+                byId[uname] = {
+                    username: uname,
+                    displayName: d?.factoryName || byId[uname]?.displayName || uname,
+                    role: 'factory',
+                    active: true
+                };
+            });
+        };
+        if (prefetchedFactoriesMap && typeof prefetchedFactoriesMap === 'object') {
+            absorbMap(prefetchedFactoriesMap);
+        } else if (fbDb && fbAuth?.currentUser && canViewAllFactories(s)) {
+            try {
+                const snap = await withCloudTimeout(fbDb.collection('factories').get(), 10000, 'timeout');
+                const fetched = {};
+                snap.forEach(doc => { fetched[doc.id] = doc.data() || {}; });
+                absorbMap(fetched);
+            } catch (e) { }
+        }
+        return Object.values(byId).sort((a, b) => a.username.localeCompare(b.username));
+    }
+
     function hasFactoryData(r) {
         const a = r?.analytics || {};
         return (Number(a.totalVol) || 0) > 0
@@ -6789,12 +7222,12 @@
     }
 
     async function loadAllFactoriesComparison(forceRefresh = false) {
-        // ADR-004: 5-minute in-memory cache + strictly read pre-computed parent doc summary ONLY (13 reads, 0 chunk reads, 0 auto-writes!)
+        // 5-minute in-memory cache + strictly read pre-computed parent doc summary ONLY (single /factories fetch, 0 chunk reads, 0 auto-writes!)
+        const curSession = getSession();
+        if (!canViewAllFactories(curSession)) return [];
         if (!forceRefresh && Array.isArray(adminCompareCacheRows) && (Date.now() - adminCompareCacheAt) < 300000) {
             return adminCompareCacheRows;
         }
-        const users = await loadAllUsersList();
-        const factoryUsers = users.filter(u => u.role !== 'admin');
         const results = [];
 
         let cloudFactoriesMap = {};
@@ -6810,6 +7243,8 @@
                 trackQuotaOp({ reads: Math.max(1, snap.size), egressBytes: totalBytes });
             } catch (e) { }
         }
+
+        const factoryUsers = await loadAccessibleFactoriesList(cloudFactoriesMap);
 
         for (const u of factoryUsers) {
             const cDoc = cloudFactoriesMap[u.username];
@@ -6895,11 +7330,13 @@
                 packSharePct: totalPack30Net > 0 ? (r.analytics.pack30d / totalPack30Net) * 100 : 0
             };
             r.rank = rankCtx;
-            r.insight = generateFactoryRecommendations(r.analytics, rankCtx);
+            r.insight = isPrimaryAdminSession(curSession) ? generateFactoryRecommendations(r.analytics, rankCtx) : null;
         });
         adminCompareCacheRows = results;
         adminCompareCacheAt = Date.now();
-        getQuotaReport(results);
+        if (isPrimaryAdminSession(curSession)) {
+            getQuotaReport(results);
+        }
         return results;
     }
 
@@ -6907,6 +7344,7 @@
     async function verifyCurrentOrAdminPassword(inputPassword) {
         if (!inputPassword) return false;
         const session = getSession();
+        if (isReadOnlySession(session)) return false;
         const reg = getLocalUsersRegistry();
         const candidates = [];
         if (session && reg[session.username]) candidates.push(reg[session.username]);
@@ -6932,8 +7370,32 @@
         getTabId: () => STOCKMS_TAB_ID,
         getEnvMode: () => STOCKMS_ENV_MODE,
         isStaging: () => IS_STAGING,
-        getUsersRegistry: () => getLocalUsersRegistry(),
+        isAdmin: () => isAdminSession(),
+        isPrimaryAdmin: () => isPrimaryAdminSession(),
+        isManager: () => isManagerSession(),
+        isReadOnly: () => isReadOnlySession(),
+        canViewAllFactories: () => canViewAllFactories(),
+        getGroupConfig: () => ({
+            groupId: GROUP_ID,
+            groupName: GROUP_NAME,
+            shortName: GROUP_SHORT_NAME,
+            defaultFactoryId: DEFAULT_FACTORY_ID,
+            expectedFactories: GROUP_EXPECTED_FACTORIES,
+            archiveKeepMonths: DEFAULT_ARCHIVE_KEEP_MONTHS,
+            storageNamespace: STORAGE_NS_RAW,
+            broadcastChannelName: BROADCAST_CHANNEL_NAME,
+            sessionStorageKey: SESSION_STORAGE_KEY
+        }),
+        getBroadcastChannelName: () => BROADCAST_CHANNEL_NAME,
+        getSessionStorageKey: () => SESSION_STORAGE_KEY,
+        getSyncPulseKey: () => SYNC_PULSE_KEY,
+        getTenantPrefix: () => TENANT_PREFIX,
+        getLocalAuditLogsKey: () => LOCAL_AUDIT_LOGS_KEY,
+        getLocalSnapshotsKey: () => LOCAL_SNAPSHOTS_KEY,
+        sanitizeError: sanitizeCloudErrorMessage,
+        getUsersRegistry: () => (isAdminSession() ? getLocalUsersRegistry() : {}),
         loadAllUsersList,
+        loadAccessibleFactoriesList,
         login: performLogin,
         logout: performLogout,
         changeOwnPassword,
@@ -6942,21 +7404,26 @@
         verifyCurrentOrAdminPassword,
         switchAdminFactory: async function (targetFactoryId) {
             const s = getSession();
-            if (!s || s.role !== 'admin') return;
+            if (!canViewAllFactories(s)) return;
             const currentId = tabActiveFactoryId;
-            let ownerMatches = false;
-            try { ownerMatches = !!(currentId && localStorage.getItem(WORKING_OWNER_KEY) === currentId); } catch (e) { }
-            const hasPendingChanges = Boolean(cloudSyncTimer || (currentId && pendingDiffBeforeMap[currentId]));
-            if (currentId && currentId !== targetFactoryId && ownerMatches) {
-                await flushPendingWorkspaceDiff(currentId);
-            }
-            if (cloudSyncTimer) {
+            if (!isReadOnlySession(s)) {
+                let ownerMatches = false;
+                try { ownerMatches = !!(currentId && localStorage.getItem(WORKING_OWNER_KEY) === currentId); } catch (e) { }
+                const hasPendingChanges = Boolean(cloudSyncTimer || (currentId && pendingDiffBeforeMap[currentId]));
+                if (currentId && currentId !== targetFactoryId && ownerMatches) {
+                    await flushPendingWorkspaceDiff(currentId);
+                }
+                if (cloudSyncTimer) {
+                    clearTimeout(cloudSyncTimer);
+                    cloudSyncTimer = null;
+                }
+                if (currentId && currentId !== targetFactoryId && ownerMatches && hasPendingChanges) {
+                    const curSnap = readWorkingPayload(currentId);
+                    if (curSnap.initialized) await saveFactoryToCloudNow(currentId, curSnap);
+                }
+            } else if (cloudSyncTimer) {
                 clearTimeout(cloudSyncTimer);
                 cloudSyncTimer = null;
-            }
-            if (currentId && currentId !== targetFactoryId && ownerMatches && hasPendingChanges) {
-                const curSnap = readWorkingPayload(currentId);
-                if (curSnap.initialized) await saveFactoryToCloudNow(currentId, curSnap);
             }
             tabActiveFactoryId = null;
             sessionStorage.removeItem('qc_power_user');
@@ -6982,7 +7449,7 @@
     };
 
     window.StockMSStorage = {
-        syncNow: (explicitPayload) => saveFactoryToCloudNow(getActiveFactoryId(), explicitPayload),
+        syncNow: (explicitPayload) => isReadOnlySession() ? Promise.resolve(false) : saveFactoryToCloudNow(getActiveFactoryId(), explicitPayload),
         scheduleCloudSync,
         computeFactoryAnalytics,
         loadAllFactoriesComparison,
@@ -6993,6 +7460,10 @@
             return fId ? readWorkingPayload(fId) : null;
         },
         commitActivePayload: async (explicitPayload, opts = {}) => {
+            if (isReadOnlySession()) {
+                notifyReadOnlyBlocked();
+                return false;
+            }
             const fId = opts.factoryId || getActiveFactoryId();
             if (!fId || !explicitPayload) return false;
             const beforeSnap = clonePayloadSnapshot(readTenantLocalPayload(fId));
@@ -7024,7 +7495,7 @@
         },
         syncFromIndexedDB: (factoryId) => handleExternalWorkspaceSync(factoryId || getActiveFactoryId()),
         resetStagingFactory: async (explicitFactoryId) => {
-            if (!IS_STAGING) return false;
+            if (!IS_STAGING || isReadOnlySession()) return false;
             const fId = explicitFactoryId || tabActiveFactoryId || getActiveFactoryId();
             if (!fId) return false;
             const seeded = getStagingSeedFactoryPayload(fId);
@@ -7043,7 +7514,7 @@
             return true;
         },
         resetAllStagingFactories: async () => {
-            if (!IS_STAGING) return false;
+            if (!IS_STAGING || isReadOnlySession()) return false;
             const seedFactories = window.__STOCKMS_STAGING_SEED__?.factories || {};
             const activeId = tabActiveFactoryId || getActiveFactoryId();
             for (const fId of Object.keys(seedFactories)) {
@@ -7064,6 +7535,7 @@
             return true;
         },
         saveMemoryAndIDB: (explicitPayload, explicitFactoryId) => {
+            if (isReadOnlySession()) return false;
             const fId = explicitFactoryId || getActiveFactoryId();
             if (!fId || !explicitPayload) return false;
             const snap = clonePayloadSnapshot({
@@ -7342,11 +7814,11 @@
     };
 
     window.StockMSQuota = {
-        getReport: getQuotaReport,
+        getReport: (rows) => isPrimaryAdminSession() ? getQuotaReport(rows) : null,
         trackOp: trackQuotaOp,
-        reset: resetQuotaCounters,
-        isGuardActive: isQuotaGuardActive,
-        limits: SPARK_FREE_LIMITS
+        reset: () => { if (isPrimaryAdminSession()) resetQuotaCounters(); },
+        isGuardActive: () => isPrimaryAdminSession() ? isQuotaGuardActive() : false,
+        get limits() { return isPrimaryAdminSession() ? { ...SPARK_FREE_LIMITS } : null; }
     };
 
     // =========================================================================
@@ -7368,7 +7840,7 @@
     <div class="kosmate-login-card">
         <div class="flex justify-between items-center mb-2">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800 tracking-wide">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> THAIBEV SPIRIT GROUP
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> THAIBEV SPIRIT GROUP • ${escapeHtml(GROUP_NAME)}
             </span>
             <button type="button" onclick="toggleAppFullscreen()" class="kosmate-icon-btn" title="ขยายเต็มหน้าจอ">
                 <i class="fas fa-expand stockms-fs-icon"></i>
@@ -7403,6 +7875,7 @@
                 </div>
                 <div class="text-[10px] font-bold tracking-[0.2em] uppercase text-amber-200/90">Thai Beverage Public Company Limited</div>
                 <h1 class="text-2xl font-black tracking-tight mt-0.5"><span class="thaibev-gold-text">ThaiBev</span> StockMS</h1>
+                <p class="text-[11px] text-amber-200 font-extrabold mt-0.5">${escapeHtml(GROUP_NAME)}</p>
                 <p class="text-[11px] text-emerald-100/90 font-semibold mt-1">ระบบควบคุมคลังสุราและการปรุงระดับองค์กร (Blending Operations)</p>
             </div>
 
@@ -7425,8 +7898,8 @@
                 <div class="w-12 h-12 rounded-2xl mx-auto mb-2 bg-gradient-to-tr from-emerald-800 to-emerald-600 text-amber-200 flex items-center justify-center shadow-md border border-amber-300/40">
                     <i class="fas fa-wine-bottle text-xl"></i>
                 </div>
-                <h2 class="text-xl font-black text-slate-800 tracking-tight"><span class="thaibev-corp-green">ThaiBev</span> • StockMS Cloud</h2>
-                <p class="text-xs font-semibold text-slate-500 mt-0.5">กรอก Username และ Password เพื่อเข้าสู่คลังประจำโรงงาน</p>
+                <h2 class="text-xl font-black text-slate-800 tracking-tight"><span class="thaibev-corp-green">ThaiBev</span> • ${escapeHtml(GROUP_NAME)}</h2>
+                <p class="text-xs font-semibold text-slate-500 mt-0.5">กรอก Username และ Password เพื่อเข้าสู่คลังประจำโรงงานในเครือ</p>
             </div>
 
             <form id="stockmsLoginForm" class="space-y-3.5" autocomplete="on">
@@ -7569,11 +8042,11 @@
             <input type="hidden" id="adminEditOriginalUsername" value="">
             <div>
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Username *</label>
-                <input type="text" id="adminNewUsername" required placeholder="เช่น ms-nkp" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
+                <input type="text" id="adminNewUsername" required placeholder="เช่น ms.ffd หรือ ms-nkp" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
             </div>
             <div>
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">ชื่อโรงงาน / แสดงผล *</label>
-                <input type="text" id="adminNewDisplayName" required placeholder="เช่น โรงงาน MS-NKP" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
+                <input type="text" id="adminNewDisplayName" required placeholder="เช่น บริษัท เฟื่องฟูอนันต์ จำกัด" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
             </div>
             <div>
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1" id="adminNewPasswordLabel">รหัสผ่านเริ่มต้น *</label>
@@ -7583,6 +8056,7 @@
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">สิทธิ์ (Role)</label>
                 <select id="adminNewRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
                     <option value="factory">โรงงาน (Factory)</option>
+                    <option value="manager">ผู้จัดการกลุ่ม (ดูข้อมูลอย่างเดียว)</option>
                     <option value="admin">ผู้ดูแลระบบ (Admin)</option>
                 </select>
             </div>
@@ -7618,18 +8092,18 @@
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-balance-scale-right"></i></div>
                 <div>
-                    <h3 class="text-base sm:text-lg font-extrabold">เปรียบเทียบข้อมูลทุกโรงงาน &amp; บทสรุปคำแนะนำผู้บริหาร</h3>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400">วิเคราะห์สต็อกรายดีกรี ความจุคลัง อัตราบ่มพร้อมจ่าย คุณภาพ QC และข้อเสนอแนะเฉพาะรายโรงงาน</p>
+                    <h3 id="adminCompareModalTitle" class="text-base sm:text-lg font-extrabold">เปรียบเทียบข้อมูลทุกโรงงาน &amp; บทสรุปคำแนะนำผู้บริหาร</h3>
+                    <p id="adminCompareModalSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400">วิเคราะห์สต็อกรายดีกรี ความจุคลัง อัตราบ่มพร้อมจ่าย และคุณภาพ QC รายโรงงาน (${escapeHtml(GROUP_NAME)})</p>
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(true)" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-extrabold border border-emerald-200 flex items-center gap-1.5"><span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span> โควต้า Spark DB (<span class="stockms-quota-pct-lbl">0%</span>)</button>
+                <button type="button" id="adminCompareQuotaBtn" onclick="window.StockMSUI.openAdminQuotaModal(true)" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-extrabold border border-emerald-200 items-center gap-1.5"><span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span> โควต้าฐานข้อมูล (<span class="stockms-quota-pct-lbl">0%</span>)</button>
                 <button type="button" onclick="window.StockMSUI.openAdminCompareModal(true)" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold border border-blue-200 dark:border-blue-800"><i class="fas fa-sync-alt mr-1"></i> รีเฟรชข้อมูล</button>
                 <button type="button" onclick="window.StockMSUI.closeModal('adminCompareModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><i class="fas fa-times"></i></button>
             </div>
         </div>
 
-        <div id="adminCompareQuotaBanner" class="mb-4"></div>
+        <div id="adminCompareQuotaBanner" class="mb-4 hidden"></div>
         <div id="adminCompareOverview" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-4 sm:mb-5"></div>
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-5">
@@ -7710,18 +8184,20 @@
             </div>
         </div>
 
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2"><i class="fas fa-lightbulb text-amber-500"></i> บทสรุปวิเคราะห์และคำแนะนำรายโรงงาน (Executive Insights แยกตามหมวดหมู่)</span>
-            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">นโยบายบริษัท: สต็อกคงโรงไม่ต่ำกว่า 95%</span>
+        <div id="adminInsightsSectionWrap" class="hidden">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2"><i class="fas fa-lightbulb text-amber-500"></i> บทสรุปวิเคราะห์และคำแนะนำรายโรงงาน (Executive Insights แยกตามหมวดหมู่)</span>
+                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">นโยบายบริษัท: สต็อกคงโรงไม่ต่ำกว่า 95%</span>
+            </div>
+            <div id="adminInsightCategoryTabs" class="flex flex-wrap gap-1.5 mb-3">
+                <button type="button" data-insight-cat="ALL" onclick="window.StockMSUI.setAdminInsightCategory('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-extrabold">ทุกหมวด (12 ด้าน)</button>
+                <button type="button" data-insight-cat="policy" onclick="window.StockMSUI.setAdminInsightCategory('policy')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">นโยบายสต็อก &amp; คลัง</button>
+                <button type="button" data-insight-cat="production" onclick="window.StockMSUI.setAdminInsightCategory('production')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">ผลิต บรรจุ &amp; Top-N</button>
+                <button type="button" data-insight-cat="quality" onclick="window.StockMSUI.setAdminInsightCategory('quality')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">คุณภาพ QC &amp; บ่ม FIFO</button>
+                <button type="button" data-insight-cat="fleet" onclick="window.StockMSUI.setAdminInsightCategory('fleet')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">ถัง ดีกรี &amp; ความเสี่ยง</button>
+            </div>
+            <div id="adminFactoryInsightsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
         </div>
-        <div id="adminInsightCategoryTabs" class="flex flex-wrap gap-1.5 mb-3">
-            <button type="button" data-insight-cat="ALL" onclick="window.StockMSUI.setAdminInsightCategory('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-extrabold">ทุกหมวด (12 ด้าน)</button>
-            <button type="button" data-insight-cat="policy" onclick="window.StockMSUI.setAdminInsightCategory('policy')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">นโยบายสต็อก &amp; คลัง</button>
-            <button type="button" data-insight-cat="production" onclick="window.StockMSUI.setAdminInsightCategory('production')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">ผลิต บรรจุ &amp; Top-N</button>
-            <button type="button" data-insight-cat="quality" onclick="window.StockMSUI.setAdminInsightCategory('quality')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">คุณภาพ QC &amp; บ่ม FIFO</button>
-            <button type="button" data-insight-cat="fleet" onclick="window.StockMSUI.setAdminInsightCategory('fleet')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">ถัง ดีกรี &amp; ความเสี่ยง</button>
-        </div>
-        <div id="adminFactoryInsightsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
     </div>
 </div>
 
@@ -7816,7 +8292,7 @@
                 <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow"><i class="fas fa-signal"></i></div>
                 <div>
                     <h3 class="text-sm sm:text-base font-extrabold">ผู้ใช้งานที่กำลังออนไลน์ในระบบ</h3>
-                    <p class="text-[11px] text-slate-500">อัปเดตสถานะแบบ Real-Time ทุก 25 วินาที</p>
+                    <p class="text-[11px] text-slate-500">อัปเดตสถานะออนไลน์อัตโนมัติ (ทุก 5 นาที)</p>
                 </div>
             </div>
             <button type="button" onclick="window.StockMSUI.closeModal('onlineUsersModal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400"><i class="fas fa-times"></i></button>
@@ -8036,7 +8512,7 @@
 <!-- SEAMLESS CROSS-PAGE FULLSCREEN HOST FRAME -->
 <iframe id="stockmsSeamlessHostFrame" class="hidden" title="StockMS Seamless View"></iframe>
 
-<!-- 5C. ADMIN: FIREBASE SPARK FREE PLAN QUOTA MONITOR & 18-MONTH ARCHIVE MODAL -->
+<!-- 5C. PRIMARY ADMIN ONLY: CLOUD DB QUOTA MONITOR & 3-YEAR ARCHIVE MODAL -->
 <div id="adminQuotaModal" class="stockms-modal-backdrop hidden">
     <div class="stockms-modal-card max-w-5xl p-4 sm:p-6">
         <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-200 flex-wrap gap-2">
@@ -8044,10 +8520,10 @@
                 <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-tachometer-alt"></i></div>
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">โควต้าฐานข้อมูล Firebase Spark (แพลนฟรี) — รายวัน &amp; รายเดือน</h3>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Admin Only • 13 โรงงาน</span>
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">โควต้าฐานข้อมูลกลาง — รายวัน &amp; รายเดือน</h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">ID: admin เท่านั้น • ${escapeHtml(GROUP_NAME)} (${GROUP_EXPECTED_FACTORIES} โรงงาน)</span>
                     </div>
-                    <p class="text-[11px] text-slate-500">ติดตาม Reads / Writes / Deletes / Network Egress / Storage เทียบเพดานฟรี พร้อมเครื่องมือ Archive ข้อมูลเก่า</p>
+                    <p class="text-[11px] text-slate-500">ติดตาม Reads / Writes / Deletes / Network Egress / Storage พร้อมเครื่องมือ Archive รอบ 3 ปี (36 เดือน)</p>
                 </div>
             </div>
             <div class="flex items-center gap-1.5">
@@ -8206,7 +8682,7 @@
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
                 </button>
                 <button type="button" id="kmBtnAdminQuota" class="kosmate-profile-item hidden" onclick="window.StockMSUI.openAdminQuotaModal(false)">
-                    <span class="flex items-center gap-2.5"><i class="fas fa-tachometer-alt text-emerald-600 w-4"></i> โควต้า Firebase (Spark ฟรี) <span class="stockms-quota-pct-lbl px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black">0%</span></span>
+                    <span class="flex items-center gap-2.5"><i class="fas fa-tachometer-alt text-emerald-600 w-4"></i> โควต้าฐานข้อมูล <span class="stockms-quota-pct-lbl px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black">0%</span></span>
                     <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
                 </button>
                 <button type="button" id="kmBtnAdminUsers" class="kosmate-profile-item hidden" onclick="window.StockMSUI.openAdminUserModal()">
@@ -8413,7 +8889,7 @@
                         <button type="button" id="navBtnAdminCompare" onclick="window.StockMSUI.openAdminCompareModal()" class="hidden btn-glass px-2 py-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] shadow-sm items-center gap-1 whitespace-nowrap" title="เปรียบเทียบทุกโรงงาน & คำแนะนำ">
                             <i class="fas fa-balance-scale-right"></i> <span>เทียบโรงงาน</span>
                         </button>
-                        <button type="button" id="navBtnAdminQuota" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="hidden btn-glass px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดูโควต้าฐานข้อมูล Firebase ฟรี รายวัน/รายเดือน">
+                        <button type="button" id="navBtnAdminQuota" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="hidden btn-glass px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] items-center gap-1 whitespace-nowrap" title="ดูโควต้าฐานข้อมูลกลาง รายวัน/รายเดือน (เฉพาะ admin)">
                             <span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span>
                             <span>โควต้า DB</span>
                             <span class="stockms-quota-pct-lbl text-[10px] font-black tabular-nums">0%</span>
@@ -8545,7 +9021,7 @@
                     const rem = document.getElementById('loginRememberMe').checked;
                     await performLogin(u, p, rem);
                 } catch (err) {
-                    errBox.textContent = err.message || 'เข้าสู่ระบบไม่สำเร็จ';
+                    errBox.textContent = sanitizeCloudErrorMessage(err) || 'เข้าสู่ระบบไม่สำเร็จ';
                     errBox.classList.remove('hidden');
                 } finally {
                     btn.disabled = false;
@@ -8575,6 +9051,7 @@
         if (ftImportBtn && ftFileInput) {
             ftImportBtn.addEventListener('click', () => ftFileInput.click());
             ftFileInput.addEventListener('change', async (e) => {
+                if (!isAdminSession()) { ftFileInput.value = ''; return; }
                 const file = e.target.files[0];
                 if (!file) return;
                 const reader = new FileReader();
@@ -8659,14 +9136,14 @@
                         refreshMobileShellData();
                         if (typeof Swal !== 'undefined') {
                             if (fbDb && fbAuth?.currentUser && !savedCloud) {
-                                const errInfo = lastCloudSaveError ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${lastCloudSaveError.message}]` : '';
+                                const errInfo = lastCloudSaveError ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${sanitizeCloudErrorMessage(lastCloudSaveError.message)}]` : '';
                                 Swal.fire('นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', `ไม่สามารถส่งข้อมูลขึ้นฐานข้อมูลกลางได้ชั่วคราว${errInfo} กรุณากดปุ่มซิงค์ข้อมูลด้านบนอีกครั้ง`, 'warning');
                             } else {
                                 Swal.fire('นำเข้าข้อมูลสำเร็จ!', `เริ่มใช้งานฐานข้อมูลโรงงาน ${activeFactory} แล้ว (${payload.liquor_transactions.length.toLocaleString()} รายการ)`, 'success');
                             }
                         }
                     } catch (err) {
-                        if (typeof Swal !== 'undefined') Swal.fire('ไฟล์ไม่ถูกต้อง', err.message, 'error');
+                        if (typeof Swal !== 'undefined') Swal.fire('ไฟล์ไม่ถูกต้อง', sanitizeCloudErrorMessage(err), 'error');
                     }
                     ftFileInput.value = '';
                 };
@@ -8677,6 +9154,7 @@
         const ftFreshBtn = document.getElementById('btnFirstTimeFresh');
         if (ftFreshBtn) {
             ftFreshBtn.addEventListener('click', async () => {
+                if (isReadOnlySession()) { notifyReadOnlyBlocked(); return; }
                 const activeFactory = getActiveFactoryId();
                 const reg = getLocalUsersRegistry();
                 const userMeta = reg[activeFactory] || {};
@@ -8744,7 +9222,7 @@
                         alert('เปลี่ยนรหัสผ่านสำเร็จ! สามารถใช้รหัสผ่านใหม่ในการเข้าสู่ระบบครั้งถัดไปได้ทันที');
                     }
                 } catch (err) {
-                    errBox.textContent = err.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
+                    errBox.textContent = sanitizeCloudErrorMessage(err) || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
                     errBox.classList.remove('hidden');
                 } finally {
                     if (submitBtn) {
@@ -8797,7 +9275,7 @@
                         if (typeof Swal !== 'undefined') Swal.fire('เพิ่มผู้ใช้งานสำเร็จ!', `สร้างบัญชี ${parseUsername(usernameRaw)} เรียบร้อยแล้ว`, 'success');
                     }
                 } catch (err) {
-                    if (typeof Swal !== 'undefined') Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+                    if (typeof Swal !== 'undefined') Swal.fire('เกิดข้อผิดพลาด', sanitizeCloudErrorMessage(err), 'error');
                 }
             });
         }
@@ -8883,7 +9361,7 @@
                 <td class="px-3.5 py-2.5 font-extrabold text-slate-800">${escapeHtml(u.username)}</td>
                 <td class="px-3.5 py-2.5 font-semibold">${escapeHtml(u.displayName || u.username)}</td>
                 <td class="px-3.5 py-2.5">
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.role === 'admin' ? 'bg-slate-800 text-white' : 'bg-blue-100 text-blue-700'}">${escapeHtml(u.role)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.role === 'admin' ? 'bg-slate-800 text-white' : (u.role === 'manager' ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-blue-100 text-blue-700')}">${u.role === 'manager' ? 'manager (ดูอย่างเดียว)' : escapeHtml(u.role)}</span>
                 </td>
                 <td class="px-3.5 py-2.5">${presenceHtml}</td>
                 <td class="px-3.5 py-2.5 text-[11px] text-slate-400">${u.updatedAt ? escapeHtml(u.updatedAt.slice(0, 16).replace('T', ' ')) : '-'}</td>
@@ -8895,7 +9373,7 @@
                         <button type="button" onclick="window.StockMSUI.promptAdminResetPwd('${escapeHtml(u.username)}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px]">
                             <i class="fas fa-key mr-1"></i> ตั้งรหัสผ่านใหม่
                         </button>
-                        ${u.role !== 'admin' ? `<button type="button" onclick="window.StockMSAuth.switchAdminFactory('${escapeHtml(u.username)}'); window.StockMSUI.closeModal('adminUserManagerModal');" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[11px]">ดูคลังนี้</button>` : ''}
+                        ${u.role === 'factory' ? `<button type="button" onclick="window.StockMSAuth.switchAdminFactory('${escapeHtml(u.username)}'); window.StockMSUI.closeModal('adminUserManagerModal');" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[11px]">ดูคลังนี้</button>` : ''}
                     </div>
                 </td>
             </tr>
@@ -8904,6 +9382,7 @@
     }
 
     async function openAdminEditUser(username) {
+        if (!isAdminSession()) return;
         const users = await loadAllUsersList();
         const u = users.find(x => x.username === username);
         if (!u) return;
@@ -8977,6 +9456,7 @@
     }
 
     async function promptAdminResetPwd(username) {
+        if (!isAdminSession()) return;
         if (typeof Swal === 'undefined') return;
         const res = await Swal.fire({
             title: `ตั้งรหัสผ่านใหม่ให้ ${username}`,
@@ -9002,7 +9482,7 @@
                     Swal.fire('สำเร็จ!', `อัปเดตรหัสผ่านใหม่ของ ${username} เรียบร้อยแล้ว และระบบได้ออกจากระบบทุกหน้าจอที่ล็อกอินด้วยบัญชีนี้โดยอัตโนมัติ`, 'success');
                 }
             } catch (err) {
-                Swal.fire('ผิดพลาด', err.message, 'error');
+                Swal.fire('ผิดพลาด', sanitizeCloudErrorMessage(err), 'error');
             }
         }
     }
@@ -9215,6 +9695,7 @@
     }
 
     function setAdminInsightCategory(catId) {
+        if (!isPrimaryAdminSession()) return;
         adminInsightCategoryFilter = ['ALL', 'policy', 'production', 'quality', 'fleet'].includes(catId) ? catId : 'ALL';
         renderAdminFactoryInsightsGrid(adminCompareCachedRows);
     }
@@ -9449,6 +9930,10 @@
     function renderAdminFactoryInsightsGrid(rows) {
         const gridEl = document.getElementById('adminFactoryInsightsGrid');
         if (!gridEl) return;
+        if (!isPrimaryAdminSession()) {
+            gridEl.innerHTML = '';
+            return;
+        }
 
         document.querySelectorAll('[data-insight-cat]').forEach(btn => {
             const active = btn.getAttribute('data-insight-cat') === adminInsightCategoryFilter;
@@ -10130,11 +10615,40 @@
 
     async function openAdminCompareModal(forceRefresh = false) {
         const s = getSession();
-        if (!s || s.role !== 'admin') return;
+        if (!canViewAllFactories(s)) return;
+        const isPrimaryAdmin = isPrimaryAdminSession(s);
         document.getElementById('adminCompareModal')?.classList.remove('hidden');
 
+        // Strictly hide Quota button, Quota banner & Executive Insights except for ID: admin
+        const quotaBtn = document.getElementById('adminCompareQuotaBtn');
+        if (quotaBtn) {
+            quotaBtn.classList.toggle('hidden', !isPrimaryAdmin);
+            quotaBtn.classList.toggle('flex', isPrimaryAdmin);
+        }
+        const quotaBannerEl = document.getElementById('adminCompareQuotaBanner');
+        if (quotaBannerEl) {
+            quotaBannerEl.classList.toggle('hidden', !isPrimaryAdmin);
+            if (!isPrimaryAdmin) quotaBannerEl.innerHTML = '';
+        }
+        const insightsWrap = document.getElementById('adminInsightsSectionWrap');
+        if (insightsWrap) {
+            insightsWrap.classList.toggle('hidden', !isPrimaryAdmin);
+            if (!isPrimaryAdmin) {
+                const gridEl = document.getElementById('adminFactoryInsightsGrid');
+                if (gridEl) gridEl.innerHTML = '';
+            }
+        }
+        const titleEl = document.getElementById('adminCompareModalTitle');
+        if (titleEl) {
+            titleEl.textContent = isPrimaryAdmin
+                ? 'เปรียบเทียบข้อมูลทุกโรงงาน & บทสรุปคำแนะนำผู้บริหาร'
+                : `เปรียบเทียบข้อมูลทุกโรงงาน (${GROUP_NAME})`;
+        }
+
         const rows = await loadAllFactoriesComparison(Boolean(forceRefresh));
-        renderAdminCompareQuotaBanner(rows);
+        if (isPrimaryAdmin) {
+            renderAdminCompareQuotaBanner(rows);
+        }
         const activeRows = rows.filter(hasFactoryData);
         const hiddenEmptyCount = Math.max(0, rows.length - activeRows.length);
         adminCompareCachedRows = activeRows;
@@ -10144,7 +10658,7 @@
         const totalNetworkProd30 = activeRows.reduce((sum, r) => sum + (Number(r.analytics.prod30d) || 0), 0);
         const totalNetworkPack30 = activeRows.reduce((sum, r) => sum + (Number(r.analytics.pack30d) || 0), 0);
         const netUtil = totalNetworkCap > 0 ? ((totalNetworkStock / totalNetworkCap) * 100).toFixed(1) : '0.0';
-        const criticalCount = activeRows.filter(r => r.insight.riskLevel === 'critical').length;
+        const criticalCount = activeRows.filter(r => r.insight ? r.insight.riskLevel === 'critical' : ((Number(r.analytics.utilizationPct) || 0) < 95 || (Number(r.analytics.qcIssues) || 0) > 0)).length;
 
         document.getElementById('adminCompareOverview').innerHTML = `
             <div class="p-3 sm:p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800">
@@ -10312,7 +10826,9 @@
 
         renderAdminTopRankSection(activeRows);
         renderAdminExtraVisuals(activeRows);
-        renderAdminFactoryInsightsGrid(activeRows);
+        if (isPrimaryAdmin) {
+            renderAdminFactoryInsightsGrid(activeRows);
+        }
     }
 
     function formatBytesCompact(bytes) {
@@ -10345,41 +10861,52 @@
     function renderAdminCompareQuotaBanner(rows) {
         const el = document.getElementById('adminCompareQuotaBanner');
         if (!el) return;
+        if (!isPrimaryAdminSession()) {
+            el.classList.add('hidden');
+            el.innerHTML = '';
+            return;
+        }
+        el.classList.remove('hidden');
         const rep = getQuotaReport(rows);
         const stCls = rep.guardActive ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-emerald-50/70 border-emerald-200 text-emerald-950';
         el.innerHTML = `
             <div class="p-3 rounded-2xl border ${stCls} flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-3">
-                    <span class="font-extrabold flex items-center gap-1.5"><i class="fas fa-database text-emerald-600"></i> โควต้า Spark ฟรี (เครื่องนี้):</span>
+                    <span class="font-extrabold flex items-center gap-1.5"><i class="fas fa-database text-emerald-600"></i> โควต้าฐานข้อมูลกลาง (${escapeHtml(GROUP_SHORT_NAME)}):</span>
                     <span class="tabular-nums">Reads วันนี้ <b>${rep.daily.reads.toLocaleString()}</b>/50k (${rep.pcts.dailyReads}%)</span>
                     <span class="tabular-nums">Writes วันนี้ <b>${rep.daily.writes.toLocaleString()}</b>/20k (${rep.pcts.dailyWrites}%)</span>
                     <span class="tabular-nums">Egress เดือนนี้ <b>${formatBytesCompact(rep.monthly.egressBytes)}</b>/10 GiB (${rep.pcts.monthlyEgress}%)</span>
                     <span class="tabular-nums">Storage รวม <b>${formatBytesCompact(rep.totalStorageBytes)}</b>/1 GiB (${rep.pcts.storage}%)</span>
                 </div>
-                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="px-2.5 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap">ดูรายละเอียด &amp; Archive</button>
+                <button type="button" onclick="window.StockMSUI.openAdminQuotaModal(false)" class="px-2.5 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap">ดูรายละเอียด &amp; Archive (3 ปี)</button>
             </div>
         `;
     }
 
-    async function archiveFactoryOldMonths(factoryId, keepMonths = 18) {
+    async function archiveFactoryOldMonths(factoryId, keepMonths = DEFAULT_ARCHIVE_KEEP_MONTHS) {
         const s = getSession();
-        if (!s || s.role !== 'admin') return;
+        if (!isPrimaryAdminSession(s)) return;
         if (!factoryId) return;
-        const cutoff = new Date();
-        cutoff.setMonth(cutoff.getMonth() - keepMonths);
-        const cutoffCe = cutoff.toISOString().slice(0, 7) + '-01';
+        const safeKeepMonths = Math.max(12, Number(keepMonths) || DEFAULT_ARCHIVE_KEEP_MONTHS);
+        const now = new Date();
+        const cutoff = new Date(now.getFullYear(), now.getMonth() - safeKeepMonths, 1);
+        const cutoffYear = cutoff.getFullYear();
+        const cutoffMonth = String(cutoff.getMonth() + 1).padStart(2, '0');
+        const cutoffCe = `${cutoffYear}-${cutoffMonth}-01`;
+        const cutoffBe = `${cutoffYear + 543}-${cutoffMonth}-01`;
+        const yearsLabel = safeKeepMonths % 12 === 0 ? `${safeKeepMonths / 12} ปี (${safeKeepMonths} เดือน)` : `${safeKeepMonths} เดือน`;
         const confirm = typeof Swal !== 'undefined' ? await Swal.fire({
-            title: `Archive ข้อมูลเก่าเกิน ${keepMonths} เดือน (${factoryId})?`,
+            title: `Archive ข้อมูลเก่าเกิน ${yearsLabel} (${factoryId})?`,
             icon: 'warning',
             html: `
                 <div class="text-left text-xs space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div>1. ระบบจะดาวน์โหลดไฟล์ <b>Backup JSON ฉบับเต็ม</b> เก็บไว้ในเครื่องก่อนอัตโนมัติ</div>
-                    <div>2. คำนวณยอดคงเหลือทุกถังก่อนวันที่ <b>${escapeHtml(cutoffCe)}</b> รวมเป็นยอดตั้งต้น (<code>INITIAL_IN</code>)</div>
-                    <div>3. ลบรายการ/chunk ที่เก่ากว่า <b>${escapeHtml(cutoffCe)}</b> ออกจาก Firestore เพื่อลด Storage &amp; Egress</div>
+                    <div>1. ระบบจะดาวน์โหลดไฟล์ <b>Backup JSON ฉบับเต็ม (ออฟไลน์)</b> เก็บไว้ในเครื่องก่อนอัตโนมัติ</div>
+                    <div>2. คำนวณยอดคงเหลือทุกถังก่อนวันที่ <b>${escapeHtml(cutoffBe)}</b> รวมเป็นยอดตั้งต้น (<code>INITIAL_IN</code>)</div>
+                    <div>3. ลบรายการ/chunk ที่เก่ากว่า <b>${escapeHtml(cutoffBe)}</b> ออกจากฐานข้อมูลกลางเพื่อคุม Storage &amp; Egress</div>
                 </div>
             `,
             showCancelButton: true,
-            confirmButtonText: 'สำรองไฟล์และ Archive เลย',
+            confirmButtonText: 'สำรองไฟล์ออฟไลน์และ Archive เลย',
             cancelButtonText: 'ยกเลิก',
             confirmButtonColor: '#059669'
         }) : { isConfirmed: true };
@@ -10390,8 +10917,6 @@
             : await loadFactoryFromCloud(factoryId);
         if (!payload) return;
 
-        exportUnifiedBackup({ factoryId, explicitPayload: payload, sourceApp: 'AdminArchive' });
-
         const allTxs = Array.isArray(payload.liquor_transactions) ? payload.liquor_transactions : [];
         const oldTxs = [];
         const keptTxs = [];
@@ -10401,13 +10926,24 @@
             else keptTxs.push(tx);
         });
         if (oldTxs.length === 0) {
-            if (typeof Swal !== 'undefined') Swal.fire('ไม่มีข้อมูลเก่ากว่าเกณฑ์', `โรงงาน ${factoryId} ไม่มีรายการก่อน ${cutoffCe}`, 'info');
+            if (typeof Swal !== 'undefined') Swal.fire('ไม่มีข้อมูลเก่ากว่าเกณฑ์', `โรงงาน ${factoryId} ไม่มีรายการก่อน ${cutoffBe}`, 'info');
             return;
         }
 
+        exportUnifiedBackup({ factoryId, explicitPayload: payload, sourceApp: 'AdminArchive3Y' });
+
+        // Sort old transactions chronologically (CE date + numeric ID) before accumulating tank balances
+        const sortedOldTxs = [...oldTxs].sort((a, b) => {
+            const da = normalizeDateBE(a?.date || '');
+            const db = normalizeDateBE(b?.date || '');
+            if (da !== db) return da.localeCompare(db);
+            const na = Number(a?.id), nb = Number(b?.id);
+            if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+            return String(a?.id ?? '').localeCompare(String(b?.id ?? ''));
+        });
         const balByTank = {};
         const degByTank = {};
-        oldTxs.forEach(tx => {
+        sortedOldTxs.forEach(tx => {
             const tid = tx.tankId;
             if (!tid) return;
             const v = parseFloat(tx.volume ?? tx.vol ?? 0) || 0;
@@ -10419,22 +10955,27 @@
                 balByTank[tid] = Math.max(0, (balByTank[tid] || 0) - v);
             }
         });
-        let baseId = Date.now();
+        // Assign deterministic low IDs strictly below existing kept IDs so INITIAL_IN always runs before any same-day OUT
+        const keptNumericIds = keptTxs.map(t => Number(t?.id)).filter(n => Number.isFinite(n) && n > 0);
+        const minKeptId = keptNumericIds.length ? Math.min(...keptNumericIds) : 100000;
+        const tankEntries = Object.entries(balByTank).filter(([, vol]) => (Math.round(vol * 1000) / 1000) > 0.001);
+        let baseId = Math.max(1, Math.min(1000, minKeptId - tankEntries.length - 10));
+        const usedIds = new Set(keptTxs.map(t => String(t?.id)));
         const rollupTxs = [];
-        Object.entries(balByTank).forEach(([tid, vol]) => {
+        tankEntries.forEach(([tid, vol]) => {
             const rounded = Math.round(vol * 1000) / 1000;
-            if (rounded > 0.001) {
-                rollupTxs.push({
-                    id: baseId++,
-                    date: cutoffCe,
-                    tankId: tid,
-                    type: 'INITIAL_IN',
-                    volume: rounded,
-                    batch: `ARCHIVE-${cutoffCe.slice(0, 7)}`,
-                    targetDegree: degByTank[tid] || undefined,
-                    notes: `ยอดยกมาจาก Archive ข้อมูลก่อน ${cutoffCe} (${oldTxs.length} รายการ)`
-                });
-            }
+            while (usedIds.has(String(baseId))) baseId++;
+            usedIds.add(String(baseId));
+            rollupTxs.push({
+                id: baseId++,
+                date: cutoffCe,
+                tankId: tid,
+                type: 'INITIAL_IN',
+                volume: rounded,
+                batch: `ARCHIVE-${cutoffBe.slice(0, 7)}`,
+                targetDegree: degByTank[tid] || undefined,
+                notes: `ยอดยกมาจาก Archive ออฟไลน์ก่อน ${cutoffBe} (${oldTxs.length} รายการ)`
+            });
         });
 
         const nextPayload = clonePayloadSnapshot(payload);
@@ -10451,8 +10992,8 @@
             factoryId,
             action: 'ADMIN_ARCHIVE_ROLLUP',
             category: 'data',
-            actionLabel: `Archive ข้อมูลเก่าเกิน ${keepMonths} เดือน`,
-            summaryText: `ลดรายการจาก ${allTxs.length} เหลือ ${nextPayload.liquor_transactions.length} รายการ (รวมยอดยกมา ${rollupTxs.length} ถัง ณ ${cutoffCe})`,
+            actionLabel: `Archive ข้อมูลเก่าเกิน ${yearsLabel}`,
+            summaryText: `ลดรายการจาก ${allTxs.length} เหลือ ${nextPayload.liquor_transactions.length} รายการ (รวมยอดยกมา ${rollupTxs.length} ถัง ณ ${cutoffBe})`,
             forceAudit: true
         });
         adminCompareCacheRows = null;
@@ -10464,7 +11005,7 @@
 
     async function openAdminQuotaModal(forceRefresh = false) {
         const s = getSession();
-        if (!s || s.role !== 'admin') return;
+        if (!isPrimaryAdminSession(s)) return;
         const modal = document.getElementById('adminQuotaModal');
         const body = document.getElementById('adminQuotaModalBody');
         if (!modal || !body) return;
@@ -10478,29 +11019,37 @@
         }
         const rep = getQuotaReport(rows || []);
         const lim = rep.limits;
-        const numFactories = Math.max(1, rep.storageEntries.length || 13);
-        const totalMonthlyPlanReads = 95580;
-        const totalMonthlyPlanWrites = 29880;
+        const numFactories = Math.max(1, rep.storageEntries.length || GROUP_EXPECTED_FACTORIES);
+        const capFactories = Math.max(numFactories, GROUP_EXPECTED_FACTORIES);
+        const perFactoryDailyReads = Math.floor((lim.dailyReads * 0.7) / capFactories);
+        const perFactoryDailyWrites = Math.floor((lim.dailyWrites * 0.7) / capFactories);
+        const perFactoryDailyEgressMiB = (((lim.monthlyEgressBytes * 0.7) / 30) / (1024 * 1024) / capFactories).toFixed(1);
+        const perFactoryStorageMiB = (((lim.storageBytes * 0.75) / (1024 * 1024)) / capFactories).toFixed(1);
+        const planDailyReads = Math.round(capFactories * 290);
+        const planDailyWrites = Math.round(capFactories * 185);
+        const planDailyEgressMiB = (capFactories * 3.8).toFixed(1);
+        const totalMonthlyPlanReads = planDailyReads * 30;
+        const totalMonthlyPlanWrites = planDailyWrites * 30;
         const cacheTotalReads = rep.daily.reads + rep.daily.cacheSavedReads;
         const cacheHitRate = cacheTotalReads > 0 ? ((rep.daily.cacheSavedReads / cacheTotalReads) * 100).toFixed(1) : '0.0';
 
         body.innerHTML = `
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div class="p-3.5 rounded-2xl border ${rep.guardActive ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50/80 border-emerald-200'}">
-                    <div class="text-[10px] font-bold uppercase ${rep.guardActive ? 'text-rose-700' : 'text-emerald-700'}">สถานะโควต้าปัจจุบัน (Spark Free Plan)</div>
-                    <div class="text-base font-black mt-0.5 ${rep.guardActive ? 'text-rose-800' : 'text-emerald-900'}">${rep.guardActive ? '⚠️ ใกล้เต็ม (เปิดโหมดประหยัดแล้ว)' : '✅ ปกติ — รองรับครบ 13 โรงงาน'}</div>
+                    <div class="text-[10px] font-bold uppercase ${rep.guardActive ? 'text-rose-700' : 'text-emerald-700'}">สถานะโควต้าปัจจุบัน (${escapeHtml(GROUP_NAME)})</div>
+                    <div class="text-base font-black mt-0.5 ${rep.guardActive ? 'text-rose-800' : 'text-emerald-900'}">${rep.guardActive ? '⚠️ ใกล้เต็ม (เปิดโหมดประหยัดแล้ว)' : `✅ ปกติ — รองรับ ${capFactories} โรงงาน · เก็บ 3 ปี`}</div>
                     <div class="text-[10.5px] text-slate-600 mt-1">รีเซ็ตโควต้ารายวันในอีก: <b>${escapeHtml(rep.resetCountdown)}</b></div>
                 </div>
                 <div class="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/60">
-                    <div class="text-[10px] font-bold uppercase text-indigo-700">ประหยัดจาก IndexedDB Chunk Cache (ADR-001)</div>
+                    <div class="text-[10px] font-bold uppercase text-indigo-700">ประหยัดจากแคชในเครื่อง (Incremental Chunk Cache)</div>
                     <div class="text-base font-black text-indigo-900 mt-0.5 tabular-nums">ประหยัด ${rep.daily.cacheSavedReads.toLocaleString()} Reads (${cacheHitRate}%)</div>
                     <div class="text-[10.5px] text-slate-600 mt-1">ลด Egress วันนี้: <b>${formatBytesCompact(rep.daily.cacheSavedBytes)}</b> · เดือนนี้: <b>${formatBytesCompact(rep.monthly.cacheSavedBytes)}</b></div>
                 </div>
                 <div class="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/60">
-                    <div class="text-[10px] font-bold uppercase text-amber-800">งบปลอดภัยต่อโรงงาน (ที่เพดาน 70% / 13 โรงงาน)</div>
+                    <div class="text-[10px] font-bold uppercase text-amber-800">งบปลอดภัยต่อโรงงาน (เพดาน 70% / ${capFactories} โรงงาน)</div>
                     <div class="text-[11px] font-extrabold text-amber-950 mt-1 space-y-0.5 tabular-nums">
-                        <div>Reads: ≤ 2,692/วัน · Writes: ≤ 1,076/วัน</div>
-                        <div>Egress: ≤ 18.4 MiB/วัน · Storage: ≤ 59.1 MiB/โรงงาน</div>
+                        <div>Reads: ≤ ${perFactoryDailyReads.toLocaleString()}/วัน · Writes: ≤ ${perFactoryDailyWrites.toLocaleString()}/วัน</div>
+                        <div>Egress: ≤ ${perFactoryDailyEgressMiB} MiB/วัน · Storage: ≤ ${perFactoryStorageMiB} MiB/โรงงาน</div>
                     </div>
                 </div>
             </div>
@@ -10509,30 +11058,30 @@
                 <div class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                         <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-calendar-day text-blue-600 mr-1.5"></i> โควต้ารายวัน (Daily • ${escapeHtml(rep.daily.dayKey)} PT)</span>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Spark ฟรี/วัน</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">ฐานข้อมูลแยกกลุ่ม/วัน</span>
                     </div>
-                    ${renderQuotaBarRow('Document Reads (อ่านข้อมูล)', rep.daily.reads.toLocaleString(), lim.dailyReads.toLocaleString(), rep.pcts.dailyReads, 'แผน 13 โรงงานปกติ ~3,186 reads/วัน (6.4%)')}
-                    ${renderQuotaBarRow('Document Writes (เขียน/บันทึก)', rep.daily.writes.toLocaleString(), lim.dailyWrites.toLocaleString(), rep.pcts.dailyWrites, 'แผน 13 โรงงานปกติ ~996 writes/วัน (5.0%)')}
-                    ${renderQuotaBarRow('Document Deletes (ลบ chunk/log)', rep.daily.deletes.toLocaleString(), lim.dailyDeletes.toLocaleString(), rep.pcts.dailyDeletes, 'แผน 13 โรงงานปกติ ~50 deletes/วัน (0.25%)')}
-                    ${renderQuotaBarRow('Network Egress (รับส่งข้อมูลเฉลี่ย/วัน)', formatBytesCompact(rep.daily.egressBytes), formatBytesCompact(lim.dailyEgressBytes), rep.pcts.dailyEgress, 'เกณฑ์เฉลี่ยจาก 10 GiB/เดือน (แผน 13 โรงงาน ~45.1 MiB/วัน)')}
+                    ${renderQuotaBarRow('Document Reads (อ่านข้อมูล)', rep.daily.reads.toLocaleString(), lim.dailyReads.toLocaleString(), rep.pcts.dailyReads, `แผน ${capFactories} โรงงาน + Auto-Save ~${planDailyReads.toLocaleString()} reads/วัน (${((planDailyReads / lim.dailyReads) * 100).toFixed(1)}%)`)}
+                    ${renderQuotaBarRow('Document Writes (เขียน/บันทึก + Auto-Save)', rep.daily.writes.toLocaleString(), lim.dailyWrites.toLocaleString(), rep.pcts.dailyWrites, `แผน ${capFactories} โรงงาน + Auto-Save 12 วิ/45 วิ ~${planDailyWrites.toLocaleString()} writes/วัน (${((planDailyWrites / lim.dailyWrites) * 100).toFixed(1)}%)`)}
+                    ${renderQuotaBarRow('Document Deletes (ลบ chunk/log)', rep.daily.deletes.toLocaleString(), lim.dailyDeletes.toLocaleString(), rep.pcts.dailyDeletes, `แผน ${capFactories} โรงงานปกติ ~25 deletes/วัน (0.1%)`)}
+                    ${renderQuotaBarRow('Network Egress (รับส่งข้อมูลเฉลี่ย/วัน)', formatBytesCompact(rep.daily.egressBytes), formatBytesCompact(lim.dailyEgressBytes), rep.pcts.dailyEgress, `เกณฑ์เฉลี่ยจาก 10 GiB/เดือน (แผน ${capFactories} โรงงาน ~${planDailyEgressMiB} MiB/วัน)`)}
                 </div>
 
                 <div class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                         <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-calendar-alt text-indigo-600 mr-1.5"></i> โควต้ารายเดือน &amp; พื้นที่รวม (Monthly • ${escapeHtml(rep.monthly.monthKey)})</span>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Spark ฟรี/เดือน</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">รอบเก็บข้อมูล 3 ปี</span>
                     </div>
-                    ${renderQuotaBarRow('Monthly Reads (สะสม 30 วัน)', rep.monthly.reads.toLocaleString(), lim.monthlyReads.toLocaleString(), rep.pcts.monthlyReads, `คาดการณ์ 13 โรงงานตามแผน ~${totalMonthlyPlanReads.toLocaleString()} reads/เดือน (6.4%)`)}
-                    ${renderQuotaBarRow('Monthly Writes (สะสม 30 วัน)', rep.monthly.writes.toLocaleString(), lim.monthlyWrites.toLocaleString(), rep.pcts.monthlyWrites, `คาดการณ์ 13 โรงงานตามแผน ~${totalMonthlyPlanWrites.toLocaleString()} writes/เดือน (5.0%)`)}
-                    ${renderQuotaBarRow('Network Egress (เพดานจริงรายเดือน)', formatBytesCompact(rep.monthly.egressBytes), '10.00 GiB', rep.pcts.monthlyEgress, 'ตัวสำคัญสุดเมื่อครบ 13 โรงงาน (แผน ~1.32–2.40 GiB/เดือน)')}
-                    ${renderQuotaBarRow(`Cloud Storage รวม (${numFactories} โรงงาน + ระบบ)`, formatBytesCompact(rep.totalStorageBytes), '1.00 GiB', rep.pcts.storage, 'แนะนำ Archive ข้อมูลเก่าเกิน 18 เดือนออกเป็น Backup JSON รายปี')}
+                    ${renderQuotaBarRow('Monthly Reads (สะสม 30 วัน)', rep.monthly.reads.toLocaleString(), lim.monthlyReads.toLocaleString(), rep.pcts.monthlyReads, `คาดการณ์ ${capFactories} โรงงานตามแผน ~${totalMonthlyPlanReads.toLocaleString()} reads/เดือน`)}
+                    ${renderQuotaBarRow('Monthly Writes (สะสม 30 วัน)', rep.monthly.writes.toLocaleString(), lim.monthlyWrites.toLocaleString(), rep.pcts.monthlyWrites, `คาดการณ์ ${capFactories} โรงงานตามแผน ~${totalMonthlyPlanWrites.toLocaleString()} writes/เดือน`)}
+                    ${renderQuotaBarRow('Network Egress (เพดานจริงรายเดือน)', formatBytesCompact(rep.monthly.egressBytes), '10.00 GiB', rep.pcts.monthlyEgress, `แผนแยกกลุ่ม ${capFactories} โรงงาน ~0.6–1.2 GiB/เดือน (เหลือพื้นที่ >88%)`)}
+                    ${renderQuotaBarRow(`Cloud Storage รวม (${numFactories} โรงงาน + ระบบ)`, formatBytesCompact(rep.totalStorageBytes), '1.00 GiB', rep.pcts.storage, `รองรับเก็บออนไลน์ครบ 3 ปี (${DEFAULT_ARCHIVE_KEEP_MONTHS} เดือน) ก่อน Backup ออฟไลน์ & Archive`)}
                 </div>
             </div>
 
             <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-industry text-teal-600 mr-1.5"></i> การใช้พื้นที่รายโรงงาน &amp; เครื่องมือ Archive (ADR-002)</span>
-                    <span class="text-[10px] text-slate-500">Reads/Writes/Egress ด้านบนวัดจริงจากเซสชันเครื่องนี้ · Storage ประเมินรวมทุกโรงงานในฐานข้อมูล</span>
+                    <span class="text-xs font-extrabold text-slate-800"><i class="fas fa-industry text-teal-600 mr-1.5"></i> การใช้พื้นที่รายโรงงาน &amp; เครื่องมือ Archive รอบ 3 ปี (36 เดือน)</span>
+                    <span class="text-[10px] text-slate-500">Reads/Writes/Egress ด้านบนวัดจริงจากเซสชันเครื่องนี้ · Storage ประเมินรวมทุกโรงงานในกลุ่ม</span>
                 </div>
                 <div class="overflow-x-auto max-h-64">
                     <table class="w-full text-xs text-left">
@@ -10544,7 +11093,7 @@
                                 <th class="px-3 py-2 text-right">จำนวน Chunk</th>
                                 <th class="px-3 py-2 text-right">พื้นที่โดยประมาณ</th>
                                 <th class="px-3 py-2 text-right">% ของ 1 GiB</th>
-                                <th class="px-3 py-2 text-center">Archive ข้อมูลเก่า</th>
+                                <th class="px-3 py-2 text-center">Backup &amp; Archive (&gt;3 ปี)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -10564,7 +11113,7 @@
                                         <td class="px-3 py-2 text-right tabular-nums font-bold text-indigo-700">${formatBytesCompact(f.estBytes)}</td>
                                         <td class="px-3 py-2 text-right tabular-nums text-slate-600">${fPct}%</td>
                                         <td class="px-3 py-2 text-center">
-                                            <button type="button" onclick="window.StockMSUI.archiveFactoryOldMonths('${escapeHtml(f.factoryId)}', 18)" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold whitespace-nowrap" title="สำรองไฟล์และตัดข้อมูลเก่าเกิน 18 เดือน">Archive &gt;18ด.</button>
+                                            <button type="button" onclick="window.StockMSUI.archiveFactoryOldMonths('${escapeHtml(f.factoryId)}', ${DEFAULT_ARCHIVE_KEEP_MONTHS})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold whitespace-nowrap" title="สำรองไฟล์ออฟไลน์และตัดข้อมูลเก่าเกิน 3 ปี (36 เดือน)">Archive &gt;3 ปี</button>
                                         </td>
                                     </tr>
                                 `;
@@ -10899,7 +11448,7 @@
         });
 
         const sorted = [...txs].sort((a, b) => {
-            const da = String(a.date || '').localeCompare(String(b.date || ''));
+            const da = normalizeDateBE(a?.date || '').localeCompare(normalizeDateBE(b?.date || ''));
             if (da !== 0) return da;
             return (Number(a.id) || 0) - (Number(b.id) || 0);
         });
@@ -11110,6 +11659,10 @@
     }
 
     async function openQuickQcEntryModal(txIdRaw) {
+        if (isReadOnlySession()) {
+            notifyReadOnlyBlocked();
+            return;
+        }
         if (typeof Swal === 'undefined') return;
         const fId = getActiveFactoryId();
         const payload = readWorkingPayload(fId);
@@ -11193,20 +11746,27 @@
         if (!session) return;
 
         const activeFactory = getActiveFactoryId();
-        const isAdmin = session.role === 'admin';
+        const isAdmin = isAdminSession(session);
+        const isPrimaryAdmin = isPrimaryAdminSession(session);
+        const isManager = isManagerSession(session);
+        const canMultiView = canViewAllFactories(session);
 
         const navName = document.getElementById('navUserName');
         if (navName) {
-            navName.textContent = isAdmin
-                ? `Admin (${session.username}) → ${activeFactory}`
-                : `${session.displayName || session.username} (${session.username})`;
+            if (isAdmin) {
+                navName.textContent = `Admin (${session.username}) → ${activeFactory}`;
+            } else if (isManager) {
+                navName.textContent = `ผู้จัดการกลุ่ม (${session.username} • ดูอย่างเดียว) → ${activeFactory}`;
+            } else {
+                navName.textContent = `${session.displayName || session.username} (${session.username})`;
+            }
         }
 
-        const showAdminElems = (ids, flex) => {
+        const setVisible = (ids, show, flex) => {
             ids.forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                if (isAdmin) {
+                if (show) {
                     el.classList.remove('hidden');
                     if (flex) el.classList.add('flex');
                 } else {
@@ -11215,17 +11775,38 @@
                 }
             });
         };
-        showAdminElems(['stockmsHeaderAdminGroup', 'navAdminFactoryWrap', 'navBtnAdminCompare', 'navBtnAdminQuota', 'navBtnAdminLogs', 'navBtnAdminUsers', 'navBtnImportJson', 'kmAdminSwitchBar'], true);
-        showAdminElems(['kmBtnAdminUsers', 'kmBtnAdminCompare', 'kmBtnAdminQuota', 'kmBtnAdminLogs', 'kmBtnImportJson', 'btnFirstTimeImport'], false);
+        // Multi-factory switcher & comparison (Admin + Group Manager)
+        setVisible(['stockmsHeaderAdminGroup', 'navAdminFactoryWrap', 'navBtnAdminCompare', 'kmAdminSwitchBar'], canMultiView, true);
+        setVisible(['kmBtnAdminCompare'], canMultiView, false);
+        // Database Quota monitor: STRICTLY primary ID 'admin' ONLY
+        setVisible(['navBtnAdminQuota'], isPrimaryAdmin, true);
+        setVisible(['kmBtnAdminQuota'], isPrimaryAdmin, false);
+        // Admin-only management tools (Users, Logs/Rollback, Import JSON)
+        setVisible(['navBtnAdminLogs', 'navBtnAdminUsers', 'navBtnImportJson'], isAdmin, true);
+        setVisible(['kmBtnAdminUsers', 'kmBtnAdminLogs', 'kmBtnImportJson', 'btnFirstTimeImport'], isAdmin, false);
+
+        // Dynamically align compare & group labels for Manager vs Primary Admin
+        const navGroupLbl = document.querySelector('#stockmsHeaderAdminGroup .stockms-nav-group-label');
+        if (navGroupLbl) navGroupLbl.textContent = isManager ? 'ผู้จัดการ' : 'ผู้ดูแล';
+        const navCmpBtn = document.getElementById('navBtnAdminCompare');
+        if (navCmpBtn) navCmpBtn.title = isPrimaryAdmin ? 'เปรียบเทียบทุกโรงงาน & คำแนะนำ' : 'เปรียบเทียบข้อมูลทุกโรงงานในกลุ่ม';
+        const kmCmpBtn = document.getElementById('kmBtnAdminCompare');
+        if (kmCmpBtn) {
+            const span = kmCmpBtn.querySelector('span');
+            if (span) span.innerHTML = isPrimaryAdmin
+                ? '<i class="fas fa-balance-scale-right text-purple-600 w-4"></i> เปรียบเทียบทุกโรงงาน &amp; คำแนะนำ'
+                : '<i class="fas fa-balance-scale-right text-purple-600 w-4"></i> เปรียบเทียบข้อมูลทุกโรงงานในกลุ่ม';
+        }
+
+        applyReadOnlyModeUI();
         updateQuotaPillUI();
         updateAdminLogsBadgeUI();
         renderOnlinePresenceUI();
         refreshQcPendingReminders();
         refreshFilterPaperBadges();
 
-        if (isAdmin) {
-            const users = await loadAllUsersList();
-            const factories = users.filter(u => u.role !== 'admin');
+        if (canMultiView) {
+            const factories = await loadAccessibleFactoriesList();
             const optionsHtml = factories.map(u => `<option value="${escapeHtml(u.username)}" ${u.username === activeFactory ? 'selected' : ''}>${escapeHtml(u.displayName || u.username)} (${escapeHtml(u.username)})</option>`).join('');
             ['navAdminFactorySelect', 'kmAdminFactorySelect'].forEach(selId => {
                 const sel = document.getElementById(selId);
@@ -11251,9 +11832,21 @@
         const analytics = computeFactoryAnalytics(payload);
 
         const gTitle = document.getElementById('kmGreetingTitle');
-        if (gTitle) gTitle.textContent = `สวัสดี, ${session.role === 'admin' ? 'Admin' : (payload.factoryName || factoryId)} 👋`;
+        if (gTitle) {
+            gTitle.textContent = session.role === 'admin'
+                ? 'สวัสดี, Admin 👋'
+                : (session.role === 'manager'
+                    ? `สวัสดี, ${session.displayName || 'ผู้จัดการกลุ่ม'} 👋`
+                    : `สวัสดี, ${payload.factoryName || factoryId} 👋`);
+        }
         const fSub = document.getElementById('kmFactorySub');
-        if (fSub) fSub.textContent = `${session.role === 'admin' ? `กำลังดู: ${factoryId}` : factoryId}`;
+        if (fSub) {
+            fSub.textContent = session.role === 'admin'
+                ? `กำลังดู: ${factoryId}`
+                : (session.role === 'manager'
+                    ? `โหมดดูอย่างเดียว: ${factoryId}`
+                    : factoryId);
+        }
 
         const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
         setTxt('kmHeroTotalVol', `${analytics.totalVol.toLocaleString()} L`);
@@ -11289,24 +11882,32 @@
         // Render 8 Quick Action Buttons (KosMate 4x2 Pastel Squircle Grid)
         const grid = document.getElementById('kmQuickGrid');
         if (grid) {
+            const ro = isReadOnlySession(session);
+            const canMulti = canViewAllFactories(session);
             const items = onDash ? [
                 { label: 'ผังคลัง & ถัง', icon: 'fa-th', bg: '#dcfce7', color: '#15803d', fn: "window.StockMSUI.switchMobileTab('tanks')" },
                 { label: 'QC Dashboard', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
-                { label: 'บันทึกรับ-จ่าย', icon: 'fa-plus-circle', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
-                { label: 'จัดการคลัง', icon: 'fa-tasks', bg: '#ede9fe', color: '#6d28d9', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
+                ro
+                    ? { label: 'ดูสต็อกคลัง', icon: 'fa-warehouse', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.navigateSeamlessly('index.html')" }
+                    : { label: 'บันทึกรับ-จ่าย', icon: 'fa-plus-circle', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
+                { label: ro ? 'ประวัติคลัง' : 'จัดการคลัง', icon: 'fa-tasks', bg: '#ede9fe', color: '#6d28d9', fn: "window.StockMSUI.navigateSeamlessly('index.html')" },
                 { label: 'กราฟครบกำหนด', icon: 'fa-chart-bar', bg: '#ffe4e6', color: '#be123c', fn: "window.StockMSUI.switchMobileTab('reports')" },
                 { label: 'รีเฟรชข้อมูล', icon: 'fa-sync-alt', bg: '#ffedd5', color: '#c2410c', fn: "if(typeof updateAllData==='function') updateAllData();" },
                 { label: 'มุมมองเต็มหน้า', icon: 'fa-desktop', bg: '#ccfbf1', color: '#0f766e', fn: "toggleMobileAppLayout(true)" },
-                { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'บัญชี/สำรอง', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-user-shield', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
+                { label: canMulti ? 'เทียบทุกโรงงาน' : 'บัญชี/สำรอง', icon: canMulti ? 'fa-balance-scale-right' : 'fa-user-shield', bg: '#f1f5f9', color: '#334155', fn: canMulti ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
             ] : [
                 { label: 'ผังถังสุรา', icon: 'fa-th', bg: '#dcfce7', color: '#15803d', fn: "if(typeof openStockLayout==='function') openStockLayout();" },
                 { label: 'QC Dashboard', icon: 'fa-microscope', bg: '#dbeafe', color: '#1d4ed8', fn: "window.StockMSUI.triggerQCAction()" },
-                { label: 'บันทึกรับ-จ่าย', icon: 'fa-exchange-alt', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.openTransactionEntry()" },
+                ro
+                    ? { label: 'ประวัติรับ-จ่าย', icon: 'fa-list', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.openFullHistoryView()" }
+                    : { label: 'บันทึกรับ-จ่าย', icon: 'fa-exchange-alt', bg: '#fef3c7', color: '#b45309', fn: "window.StockMSUI.openTransactionEntry()" },
                 { label: 'กระดาษกรอง', icon: 'fa-filter', bg: '#cffafe', color: '#0e7490', fn: "window.StockMSUI.openFilterPaperModal()" },
                 { label: 'รายงานประจำวัน', icon: 'fa-file-alt', bg: '#ffe4e6', color: '#be123c', fn: "if(typeof openDailyReport==='function') openDailyReport();" },
-                { label: 'ตั้งค่าระบบ/ถัง', icon: 'fa-cogs', bg: '#ffedd5', color: '#c2410c', fn: "if(typeof openMasterSettingsModal==='function') openMasterSettingsModal();" },
+                ro
+                    ? { label: 'มุมมองเต็มหน้า', icon: 'fa-desktop', bg: '#ffedd5', color: '#c2410c', fn: "toggleMobileAppLayout(true)" }
+                    : { label: 'ตั้งค่าระบบ/ถัง', icon: 'fa-cogs', bg: '#ffedd5', color: '#c2410c', fn: "if(typeof openMasterSettingsModal==='function') openMasterSettingsModal();" },
                 { label: 'Audit Trail', icon: 'fa-search-location', bg: '#ede9fe', color: '#6d28d9', fn: "if(typeof openAuditReport==='function') openAuditReport();" },
-                { label: session.role === 'admin' ? 'เทียบทุกโรงงาน' : 'สำรองข้อมูล', icon: session.role === 'admin' ? 'fa-balance-scale-right' : 'fa-database', bg: '#f1f5f9', color: '#334155', fn: session.role === 'admin' ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
+                { label: canMulti ? 'เทียบทุกโรงงาน' : 'สำรองข้อมูล', icon: canMulti ? 'fa-balance-scale-right' : 'fa-database', bg: '#f1f5f9', color: '#334155', fn: canMulti ? "window.StockMSUI.openAdminCompareModal()" : "window.StockMSUI.switchMobileTab('profile')" }
             ];
             grid.innerHTML = items.map(it => `
                 <button type="button" class="kosmate-quick-item" onclick="${it.fn}">
@@ -11366,7 +11967,12 @@
             const bType = t.type || (buildings[t.b] ? buildings[t.b].type : 'High');
             map[t.id] = { id: t.id, b: t.b, cap: Number(t.cap) || 0, vol: 0, type: isDefaultBlendingTank(t.id) ? '40Deg' : bType, layers: [] };
         });
-        [...txs].sort((a, b) => new Date(a.date) - new Date(b.date) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach(tx => {
+        [...txs].sort((a, b) => {
+            const da = normalizeDateBE(a?.date || '');
+            const db = normalizeDateBE(b?.date || '');
+            if (da !== db) return da.localeCompare(db);
+            return (Number(a.id) || 0) - (Number(b.id) || 0);
+        }).forEach(tx => {
             const t = map[tx.tankId];
             if (!t) return;
             const vol = parseFloat(tx.volume) || 0;
@@ -11433,7 +12039,7 @@
             const degLabel = effGroup.degreeKey;
             const ageReq = Math.max(0, Number(effGroup.agingDays) || 7);
             const isReady = st.layers.some(l => {
-                const d = Date.parse(l.date || '');
+                const d = Date.parse(normalizeDateBE(l.date || ''));
                 return d > 0 && ((now - d) / 86400000) >= ageReq;
             });
 
@@ -11518,6 +12124,10 @@
     }
 
     function openTransactionEntry() {
+        if (isReadOnlySession()) {
+            notifyReadOnlyBlocked();
+            return;
+        }
         if (isDashboardPage()) {
             navigateSeamlessly('index.html#new-tx');
             return;
@@ -11584,7 +12194,10 @@
     }
 
     function executeRadialAction(action) {
-        if (action === 'tx') openTransactionEntry();
+        if (action === 'tx') {
+            if (isReadOnlySession()) { notifyReadOnlyBlocked(); return; }
+            openTransactionEntry();
+        }
         else if (action === 'daily') triggerDailyReportAction();
         else if (action === 'qc') window.StockMSUI.triggerQCAction();
         else if (action === 'layout') triggerStockLayoutAction();
@@ -11742,7 +12355,7 @@
         openAdminQuotaModal,
         archiveFactoryOldMonths,
         resetAdminQuotaCounters: function () {
-            if (getSession()?.role !== 'admin') return;
+            if (!isPrimaryAdminSession()) return;
             resetQuotaCounters();
             openAdminQuotaModal(false);
         },
@@ -11779,6 +12392,7 @@
                 toggleRadialMenu();
                 return;
             }
+            if (isReadOnlySession()) { notifyReadOnlyBlocked(); return; }
             openTransactionEntry();
         },
         triggerQCAction: function () {
@@ -11799,6 +12413,7 @@
             const cleanPlan = { ...(p.planning_data || {}) };
             delete cleanPlan.filterPaper;
             delete cleanPlan.degreeGroups;
+            delete cleanPlan.chunkManifest;
             const dataStr = JSON.stringify({
                 factoryId: activeFactory,
                 transactions: p.liquor_transactions || [],
@@ -11911,13 +12526,13 @@
                             applyPayloadToWorkingLocalStorage(payload, activeFactory);
                             const synced = await saveFactoryToCloudNow(activeFactory, payload);
                             if (typeof Swal !== 'undefined') {
-                                const errInfo = (!synced && lastCloudSaveError) ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${lastCloudSaveError.message}]` : '';
+                                const errInfo = (!synced && lastCloudSaveError) ? ` [${lastCloudSaveError.code}/${lastCloudSaveError.stage}: ${sanitizeCloudErrorMessage(lastCloudSaveError.message)}]` : '';
                                 await Swal.fire(synced ? 'นำเข้าข้อมูลสำเร็จ!' : 'นำเข้าข้อมูลในเครื่องแล้ว (รอซิงค์)', synced ? `โหลดข้อมูลและซิงค์เข้าสู่ฐานข้อมูลกลางเรียบร้อย (${payload.liquor_transactions.length.toLocaleString()} รายการ)` : `บันทึกในเครื่องแล้วแต่ส่งขึ้นคลาวด์ไม่สำเร็จ${errInfo}`, synced ? 'success' : 'warning');
                             }
                             triggerHostPageReload();
                             refreshMobileShellData();
                         } catch (err) {
-                            if (typeof Swal !== 'undefined') Swal.fire('พบข้อผิดพลาด', err.message || 'ไฟล์ JSON ไม่ถูกต้อง', 'error');
+                            if (typeof Swal !== 'undefined') Swal.fire('พบข้อผิดพลาด', sanitizeCloudErrorMessage(err) || 'ไฟล์ JSON ไม่ถูกต้อง', 'error');
                         }
                         globalImp.value = '';
                     };
@@ -12014,7 +12629,8 @@
         const restoredUser = await waitForFirebaseAuthRestore(3500);
         if (restoredUser && restoredUser.isAnonymous && fbAuth) {
             try { await fbAuth.signOut(); } catch (e) { }
-            clearSession();
+            document.body.classList.remove('stockms-readonly-mode');
+        clearSession();
             clearWorkingLocalStorage();
             if (onFrontend) {
                 if (typeof window.onStockMSAuthReady === 'function') window.onStockMSAuthReady(null);
@@ -12045,7 +12661,7 @@
 
         if (!onFrontend && !isDashboardPage()) {
             const h = window.location.hash;
-            if (h === '#new-tx') setTimeout(() => window.StockMSUI.openTransactionEntry(), 250);
+            if (h === '#new-tx' && !isReadOnlySession()) setTimeout(() => window.StockMSUI.openTransactionEntry(), 250);
             else if (h === '#daily-report') setTimeout(() => window.StockMSUI.triggerDailyReportAction(), 250);
             else if (h === '#stock-layout') setTimeout(() => window.StockMSUI.triggerStockLayoutAction(), 250);
         }

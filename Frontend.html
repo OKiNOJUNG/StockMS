@@ -4,15 +4,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบบริหารสต็อกน้ำสุราคงโรง & กระทบยอด SAP รายวัน | บจก. เอส.เอส การสุรา</title>
+  <title>ระบบบริหารสต็อกน้ำสุราคงโรง &amp; กระทบยอด SAP รายวัน</title>
+  <script src="group-config.js?v=20261222a"></script>
   <script>
     (function () {
       try {
+        var cfg = window.__STOCKMS_GROUP_CONFIG__ || {};
+        if (cfg.groupName) {
+          document.title = 'ระบบบริหารสต็อกน้ำสุราคงโรง & กระทบยอด SAP รายวัน | ' + cfg.groupName;
+        }
+        var nsRaw = String(cfg.storageNamespace || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        var ns = nsRaw ? (nsRaw + '_') : '';
+        var sessKey = 'stockms_' + ns + 'session_v2';
+        var stgKey = 'stockms_' + ns + 'stg_session_v2';
         var hasSess = Boolean(
-          sessionStorage.getItem('stockms_session_v2') ||
-          localStorage.getItem('stockms_session_v2') ||
-          sessionStorage.getItem('stockms_stg_session_v2') ||
-          localStorage.getItem('stockms_stg_session_v2')
+          sessionStorage.getItem(sessKey) ||
+          localStorage.getItem(sessKey) ||
+          sessionStorage.getItem(stgKey) ||
+          localStorage.getItem(stgKey)
         );
         if (hasSess) document.documentElement.classList.add('fe-session-restoring');
       } catch (e) { }
@@ -29,6 +38,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -75,15 +85,17 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <!-- SweetAlert2 -->
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- Chart.js (for shared Multi-Factory Comparison charts matching index.html) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- xlsx-js-style (includes full SheetJS + Cell Styling for .xlsx Export) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-  <!-- Firebase Compat SDK + Shared StockMS Multi-Tenant Auth & Bidirectional Bridge -->
+  <!-- Cloud Sync SDK + Shared StockMS Multi-Tenant Auth & Bidirectional Bridge -->
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <script>window.__STOCKMS_PAGE_MODE__ = 'frontend';</script>
-  <script src="firebase-sync.js?v=20261221c"></script>
-  <script src="stockms-bridge.js?v=20261221c"></script>
+  <script src="firebase-sync.js?v=20261222a"></script>
+  <script src="stockms-bridge.js?v=20261222a"></script>
 
   <style>
     /* Shared StockMS Cloud/Staging Badge & Admin Modal Backdrop */
@@ -98,10 +110,14 @@
     .stockms-modal-backdrop {
       position: fixed; inset: 0; z-index: 9500; background: rgba(16, 38, 27, 0.72);
       display: flex; align-items: center; justify-content: center;
-      padding: 16px; overflow-y: auto;
+      padding: 0.85rem; overflow: hidden;
     }
     .stockms-modal-backdrop.hidden { display: none !important; }
     .stockms-modal-card {
+      width: 100%;
+      max-width: 96vw;
+      max-height: 92vh;
+      overflow-y: auto;
       background: #FFFDF7 !important;
       color: #10261B !important;
       border: 2px solid #1B3B2B !important;
@@ -109,6 +125,75 @@
       box-shadow: 0 24px 60px rgba(16, 38, 27, 0.38) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+    }
+    /* Match index.html exact proportions, scroll containment, and chart/table styling for Multi-Factory Comparison & Admin modals */
+    #adminCompareModal,
+    #adminAuditLogsModal,
+    #adminQuotaModal {
+      background: rgba(2, 6, 23, 0.72) !important;
+      backdrop-filter: blur(8px) !important;
+      -webkit-backdrop-filter: blur(8px) !important;
+    }
+    #adminCompareModal .stockms-modal-card,
+    #adminAuditLogsModal .stockms-modal-card {
+      width: 100%;
+      max-width: min(72rem, 96vw) !important;
+      max-height: 92vh !important;
+      overflow-y: auto !important;
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border: 1px solid rgba(226, 232, 240, 0.9) !important;
+      border-radius: 24px !important;
+      box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.35) !important;
+    }
+    #adminQuotaModal .stockms-modal-card {
+      width: 100%;
+      max-width: min(64rem, 96vw) !important;
+      max-height: 92vh !important;
+      overflow-y: auto !important;
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border: 1px solid rgba(226, 232, 240, 0.9) !important;
+      border-radius: 24px !important;
+      box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.35) !important;
+    }
+    .stockms-compare-table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x pan-y;
+    }
+    .stockms-compare-table-scroll th,
+    .stockms-compare-table-scroll td {
+      white-space: nowrap;
+    }
+    #adminCompareModal .stockms-compare-table-scroll thead th.text-left { text-align: left; }
+    #adminCompareModal .stockms-compare-table-scroll thead th.text-right { text-align: right; }
+    #adminCompareModal .stockms-compare-table-scroll thead th.text-center { text-align: center; }
+    @media (max-width: 640px) {
+      .stockms-modal-backdrop {
+        padding: 0.5rem !important;
+      }
+      .stockms-modal-card,
+      #adminCompareModal .stockms-modal-card,
+      #adminAuditLogsModal .stockms-modal-card,
+      #adminQuotaModal .stockms-modal-card {
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 20px !important;
+      }
+      .stockms-compare-table-scroll table {
+        font-size: 11px;
+      }
+      .stockms-compare-table-scroll th,
+      .stockms-compare-table-scroll td {
+        padding: 0.5rem 0.55rem !important;
+      }
+      #adminCompareModal .stockms-modal-card,
+      #adminAuditLogsModal .stockms-modal-card,
+      #adminUserManagerModal .stockms-modal-card {
+        padding: 0.85rem !important;
+      }
     }
     /* Solid Frontend 3-Color Theme (#1B3B2B Forest, #FFFDF7/#F6EFE0 Cream, #FF3EA5 Hot Pink) for Filter Paper & Shared Modals */
     #filterPaperModal,
@@ -1498,9 +1583,15 @@
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-[#FFFDF7]">
               ระบบรับจ่ายน้ำสุราประจำวัน</h1>
             <p class="text-xs sm:text-sm text-[#E4EFE8] mt-2 leading-relaxed">
-              บริษัท เอส.เอส.การสุรา จำกัด · กลุ่มงานปรุงสุรา<br />
+              <span id="fe-login-group-name">กลุ่มงานปรุงสุรา</span> · ระบบบริหารคลังสุรา<br />
               บริหารคงโรงอัตโนมัติ กระทบยอด SAP และสอบกลับต้นทาง
             </p>
+            <script>
+              try {
+                var _gn = window.__STOCKMS_GROUP_CONFIG__ && window.__STOCKMS_GROUP_CONFIG__.groupName;
+                if (_gn) document.getElementById('fe-login-group-name').textContent = _gn;
+              } catch (e) { }
+            </script>
           </div>
         </div>
 
@@ -1531,7 +1622,7 @@
             <span class="stockms-cloud-badge syncing stockms-cloud-status-target"></span>
           </div>
           <h2 class="text-2xl font-extrabold text-[#1B3B2B]">เข้าสู่ระบบปฏิบัติการ</h2>
-          <p class="text-xs text-[#436152] mt-1">ใช้บัญชีเดียวกับระบบ Stock Control (admin / ms-ssd / ms-kkd / ms-amd / ms-ttd) ข้อมูลแยกเฉพาะแต่ละโรงงาน</p>
+          <p id="fe-login-group-subtitle" class="text-xs text-[#436152] mt-1">ใช้บัญชีประจำโรงงานหรือบัญชีผู้จัดการกลุ่มเดียวกับระบบ Stock Control (ข้อมูลแยกเฉพาะแต่ละโรงงาน)</p>
         </div>
 
         <form id="login-form" class="space-y-4" novalidate>
@@ -1622,9 +1713,14 @@
             <span class="stockms-cloud-badge syncing stockms-cloud-status-target text-[10px] px-2 py-0.5"></span>
           </div>
           <div id="fe-admin-factory-wrap" class="hidden space-y-1">
-            <label for="fe-admin-factory-select" class="block text-[10px] font-bold text-[#436152]">สลับดูคลังโรงงาน (Admin):</label>
+            <label id="fe-admin-factory-label" for="fe-admin-factory-select" class="block text-[10px] font-bold text-[#436152]">สลับดูคลังโรงงาน:</label>
             <select id="fe-admin-factory-select" onchange="handleFrontendFactorySwitch(this.value)" class="field-input text-xs font-bold py-1.5 bg-white"></select>
           </div>
+          <button id="fe-compare-factories-btn" type="button" onclick="window.StockMSUI && window.StockMSUI.openAdminCompareModal && window.StockMSUI.openAdminCompareModal()"
+            class="hidden w-full btn-pill bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white py-1.5 px-2 text-[11px] justify-center shadow-sm">
+            <i data-lucide="bar-chart-2" class="w-3.5 h-3.5"></i>
+            <span>เปรียบเทียบทุกโรงงาน</span>
+          </button>
           <div class="grid grid-cols-2 gap-1.5 pt-0.5">
             <a href="index.html" target="_blank" rel="noopener"
               class="btn-pill bg-[#1B3B2B] hover:bg-[#244C38] text-[#FFFDF7] py-1.5 px-2 text-[11px] justify-center"
@@ -1737,7 +1833,7 @@
           <button id="fe-admin-quota-btn" type="button" onclick="window.StockMSUI && window.StockMSUI.openAdminQuotaModal && window.StockMSUI.openAdminQuotaModal(false)"
             class="hidden w-full btn-pill bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 py-1.5 px-3 text-[11px]">
             <span class="stockms-quota-dot w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>โควต้าฐานข้อมูล (Spark ฟรี)</span>
+            <span>โควต้าฐานข้อมูลกลาง</span>
             <span class="stockms-quota-pct-lbl ml-auto font-black tabular-nums text-[10px]">0%</span>
           </button>
           <button id="admin-users-btn" type="button" onclick="openUserManagementModal()"
@@ -1807,9 +1903,9 @@
             <div class="flex items-center gap-1.5 sm:gap-2">
               <button id="fe-draft-sync-badge" type="button" onclick="saveDailyFormExplicit()"
                 class="hidden btn-pill bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 px-2.5 py-1.5 text-[11px] font-bold shadow-sm whitespace-nowrap"
-                title="มีร่างในเครื่องที่ยังไม่ได้ส่งขึ้น Cloud DB (คลิกเพื่อบันทึกขึ้นฐานข้อมูลทันที)">
+                title="กำลังรอบันทึกขึ้นฐานข้อมูลกลางอัตโนมัติ (คลิกเพื่อบันทึกทันที)">
                 <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                <span>ร่างในเครื่อง · กดส่ง Cloud</span>
+                <span>รอบันทึกอัตโนมัติ · กดส่งทันที</span>
               </button>
 
               <button type="button" onclick="toggleMobilePreview()" id="mobile-preview-btn"
@@ -2130,10 +2226,8 @@
       { id: 'mol-4', name: 'บจก. น้ำตาลวังขนาย', note: 'กากน้ำตาลโรงงาน' }
     ];
 
-    const DEFAULT_USERS = [
-      { username: 'admin', password: 'admin321', role: 'admin', displayName: 'หัวหน้ากลุ่มงานปรุงสุรา (Admin)', active: true },
-      { username: 'staff', password: 'staff123', role: 'staff', displayName: 'เจ้าหน้าที่ธุรการปรุงสุรา', active: true }
-    ];
+    // Managed centrally via StockMSAuth + group-config.js (no hardcoded credentials in client HTML)
+    const DEFAULT_USERS = [];
 
     let BUILDINGS = [
       { id: 'b110', name: 'อาคาร 110', chartTitle: 'Stock น้ำสุรา 70 อ.110', bannerBg: '#1B3B2B', accentHex: '#1F8A65', yMax: 200000, yStep: 50000, shortName: 'อาคาร 110 (70°)', degree: 70, spiritType: 'สุราขาว 70 ดีกรี', desc: 'จัดเก็บน้ำสุรา 70 ดีกรี โอนจากโรงบ่มเพื่อใช้ปรุง 40 ดีกรี (13 ถัง)', accent: 'forest' },
@@ -2838,11 +2932,18 @@
       lastActivityOpts: {}
     };
     let _feAutoSaveIntervalId = null;
+    let _feCloudAutoSaveTimer = null;
+    const FE_CLOUD_AUTOSAVE_IDLE_MS = 12000;   // 12s idle -> auto-commit to Cloud DB (prevents data loss on quick window close)
+    const FE_CLOUD_AUTOSAVE_SWEEP_MS = 45000;  // 45s safety sweep during continuous typing
+
+    function isFrontendReadOnly() {
+      return Boolean(window.StockMSAuth?.isReadOnly?.() || appState.currentUser?.role === 'manager');
+    }
 
     function updateFrontendDraftBadgeUI() {
       const el = document.getElementById('fe-draft-sync-badge');
       if (!el) return;
-      if (_feDirtyState.dirty) {
+      if (_feDirtyState.dirty && !isFrontendReadOnly()) {
         el.classList.remove('hidden');
         el.classList.add('inline-flex');
       } else {
@@ -2852,6 +2953,7 @@
     }
 
     function markFrontendDirty(dateKey, opts = {}) {
+      if (isFrontendReadOnly()) return;
       _feDirtyState.dirty = true;
       _feDirtyState.lastChangeAt = Date.now();
       if (opts.metaOnly) {
@@ -2870,29 +2972,46 @@
       updateFrontendDraftBadgeUI();
     }
 
+    function triggerFrontendAutoCloudSync() {
+      if (_feIsHydrating || isFrontendReadOnly() || !window.StockMSAuth?.getSession?.()) return;
+      if (!_feDirtyState.dirty) return;
+      if (_feSyncCommitTimer) {
+        clearTimeout(_feSyncCommitTimer);
+        _feSyncCommitTimer = null;
+      }
+      if (_feCloudAutoSaveTimer) {
+        clearTimeout(_feCloudAutoSaveTimer);
+        _feCloudAutoSaveTimer = null;
+      }
+      if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
+        flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey, {
+          ..._feDirtyState.lastActivityOpts,
+          localOnly: false,
+          autoSave: true
+        }).catch(() => { });
+      } else if (_feDirtyState.metaDirty) {
+        flushFrontendMetaOnlyNow({
+          ..._feDirtyState.lastActivityOpts,
+          autoSave: true
+        }).catch(() => { });
+      }
+    }
+
     function ensureFrontendAutoSaveLoop() {
       if (_feAutoSaveIntervalId) return;
-      // ADR-003: Local-First Draft every 1 minute (0 Cloud writes!) — Cloud DB writes ONLY on Explicit Save, Delete, Modal Save, or tab close/hide!
+      // Calibrated for 4-5 factory per-group DB: 12s idle + 45s periodic Cloud Auto-Save so users never lose data on window close
       _feAutoSaveIntervalId = setInterval(() => {
-        if (_feIsHydrating || !window.StockMSAuth?.getSession?.()) return;
+        if (_feIsHydrating || isFrontendReadOnly() || !window.StockMSAuth?.getSession?.()) return;
         if (!_feDirtyState.dirty && !_feSyncCommitTimer) return;
-        if (_feSyncCommitTimer) {
-          clearTimeout(_feSyncCommitTimer);
-          _feSyncCommitTimer = null;
-        }
-        if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
-          flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey, {
-            ..._feDirtyState.lastActivityOpts,
-            localOnly: true
-          }).catch(() => { });
-        }
-      }, 60000);
+        triggerFrontendAutoCloudSync();
+      }, FE_CLOUD_AUTOSAVE_SWEEP_MS);
     }
     ensureFrontendAutoSaveLoop();
 
     async function flushFrontendDayCommitNow(explicitDateKey, activityOpts = {}) {
-      if (_feIsHydrating) return false;
+      if (_feIsHydrating || isFrontendReadOnly()) return false;
       if (!window.StockMSBridge || !window.StockMSStorage || !window.StockMSAuth?.getSession?.()) return false;
+      const commitToken = _feDirtyState.lastChangeAt;
       const basePayload = window.StockMSStorage.readActivePayload();
       const dateKey = explicitDateKey || appState.activeDate;
       const day = appState.days[dateKey];
@@ -2920,14 +3039,16 @@
       _feAgingCacheKey = null;
       const ok = await window.StockMSStorage.commitActivePayload(res.payload, {
         sourceApp: 'Frontend',
-        action: activityOpts.action || 'FRONTEND_DAY_SAVE',
+        action: activityOpts.action || (activityOpts.autoSave ? 'FRONTEND_DAY_AUTOSAVE' : 'FRONTEND_DAY_SAVE'),
         category: activityOpts.category || 'tx',
-        actionLabel: activityOpts.actionLabel || `บันทึก/แก้ไขข้อมูลรายวัน (${day.displayDate || dateKey})`,
+        actionLabel: activityOpts.actionLabel || `${activityOpts.autoSave ? 'บันทึกอัตโนมัติ' : 'บันทึก/แก้ไขข้อมูลรายวัน'} (${day.displayDate || dateKey})`,
         summaryText: activityOpts.summaryText || `วันที่ ${day.displayDate || dateKey} • ปรุง ${fmtNum(recon.blendingPlan?.total40 || 0)} L · จ่ายบรรจุ ${fmtNum(recon.summary113?.colH || 0)} L · รับกลั่น ${fmtNum(recon.distTotal || 0)} L`,
         forceAudit: Boolean(activityOpts.forceAudit),
-        localOnly: Boolean(activityOpts.localOnly)
+        localOnly: Boolean(activityOpts.localOnly),
+        autoSave: Boolean(activityOpts.autoSave)
       });
-      if (ok && !activityOpts.localOnly) {
+      if (ok && !activityOpts.localOnly && _feDirtyState.lastChangeAt === commitToken) {
+        if (_feCloudAutoSaveTimer) { clearTimeout(_feCloudAutoSaveTimer); _feCloudAutoSaveTimer = null; }
         _feDirtyState.dirty = false;
         _feDirtyState.metaDirty = false;
         _feDirtyState.dirtyDateKey = null;
@@ -2938,22 +3059,29 @@
     }
 
     const flushFrontendOnLeave = () => {
-      if (_feIsHydrating || !window.StockMSAuth?.getSession?.()) return;
+      if (_feIsHydrating || isFrontendReadOnly() || !window.StockMSAuth?.getSession?.()) return;
+      if (_feCloudAutoSaveTimer) {
+        clearTimeout(_feCloudAutoSaveTimer);
+        _feCloudAutoSaveTimer = null;
+      }
       if (_feSyncCommitTimer) {
         clearTimeout(_feSyncCommitTimer);
         _feSyncCommitTimer = null;
-        flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey || appState.activeDate).catch(() => { });
+        flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey || appState.activeDate, { autoSave: true }).catch(() => { });
       } else if (_feDirtyState.dirty) {
         if (_feDirtyState.dirtyDateKey && appState.days[_feDirtyState.dirtyDateKey]) {
-          flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey).catch(() => { });
+          flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey, { autoSave: true }).catch(() => { });
         } else if (_feDirtyState.metaDirty) {
-          flushFrontendMetaOnlyNow().catch(() => { });
+          flushFrontendMetaOnlyNow({ autoSave: true }).catch(() => { });
         }
       }
     };
     window.addEventListener('pagehide', flushFrontendOnLeave);
+    window.addEventListener('online', () => {
+      if (_feDirtyState.dirty && !isFrontendReadOnly()) triggerFrontendAutoCloudSync();
+    });
     window.addEventListener('beforeunload', (e) => {
-      if (_feDirtyState.dirty && window.StockMSAuth?.getSession?.()) {
+      if (!isFrontendReadOnly() && _feDirtyState.dirty && window.StockMSAuth?.getSession?.()) {
         flushFrontendOnLeave();
         e.preventDefault();
         e.returnValue = '';
@@ -2964,8 +3092,9 @@
     });
 
     async function flushFrontendMetaOnlyNow(activityOpts = {}) {
-      if (_feIsHydrating) return false;
+      if (_feIsHydrating || isFrontendReadOnly()) return false;
       if (!window.StockMSBridge || !window.StockMSStorage || !window.StockMSAuth?.getSession?.()) return false;
+      const commitToken = _feDirtyState.lastChangeAt;
       const basePayload = window.StockMSStorage.readActivePayload();
       if (!basePayload) return false;
       const nextPayload = window.StockMSBridge.commitFrontendMetaOnlyToPayload(basePayload, appState);
@@ -2974,9 +3103,10 @@
         action: activityOpts.action || 'FRONTEND_META_UPDATE',
         category: activityOpts.category || 'settings',
         actionLabel: activityOpts.actionLabel || 'แก้ไขข้อมูล/ตั้งค่าหน้างาน',
-        summaryText: activityOpts.summaryText || ''
+        summaryText: activityOpts.summaryText || '',
+        autoSave: Boolean(activityOpts.autoSave)
       });
-      if (ok) {
+      if (ok && _feDirtyState.lastChangeAt === commitToken) {
         _feDirtyState.metaDirty = false;
         if (!_feDirtyState.dirtyDateKey) _feDirtyState.dirty = false;
         _feDirtyState.lastSavedAt = Date.now();
@@ -2986,7 +3116,7 @@
     }
 
     function saveAppState(opts = {}) {
-      if (_feIsHydrating) return;
+      if (_feIsHydrating || isFrontendReadOnly()) return;
       applyTankConfigsToMaster();
       if (!window.StockMSAuth?.getSession?.()) return;
       const dateKey = opts.dateKey || appState.activeDate;
@@ -2998,16 +3128,22 @@
       if (opts.immediate) {
         clearTimeout(_feSyncCommitTimer);
         _feSyncCommitTimer = null;
+        if (_feCloudAutoSaveTimer) { clearTimeout(_feCloudAutoSaveTimer); _feCloudAutoSaveTimer = null; }
         flushFrontendDayCommitNow(dateKey, opts);
         return;
       }
-      // Save draft locally to IDB + cross-tab after 1.2s (0 Firestore writes while typing);
-      // Cloud DB sync runs automatically every 1 minute (ensureFrontendAutoSaveLoop), on explicit Save, or on tab hide!
+      // 1) Save draft locally to IDB + cross-tab after 1.2s (instant crash-safe local copy)
       clearTimeout(_feSyncCommitTimer);
       _feSyncCommitTimer = setTimeout(() => {
         _feSyncCommitTimer = null;
         flushFrontendDayCommitNow(dateKey, { ...opts, localOnly: true });
       }, 1200);
+      // 2) Auto-commit to Cloud DB after 12s idle (safe quota for 4-5 factories/group; prevents losing work on window close!)
+      clearTimeout(_feCloudAutoSaveTimer);
+      _feCloudAutoSaveTimer = setTimeout(() => {
+        _feCloudAutoSaveTimer = null;
+        triggerFrontendAutoCloudSync();
+      }, FE_CLOUD_AUTOSAVE_IDLE_MS);
     }
 
     async function refreshFrontendFactoryControls() {
@@ -3021,14 +3157,18 @@
       if (fLbl) fLbl.textContent = `${activeName} (${activeId})`;
 
       const wrap = document.getElementById('fe-admin-factory-wrap');
+      const lbl = document.getElementById('fe-admin-factory-label');
       const sel = document.getElementById('fe-admin-factory-select');
+      const cmpBtn = document.getElementById('fe-compare-factories-btn');
+      const canMultiView = Boolean(window.StockMSAuth?.canViewAllFactories?.() || session.role === 'admin' || session.role === 'manager');
+      if (cmpBtn) cmpBtn.classList.toggle('hidden', !canMultiView);
       if (wrap && sel) {
-        if (session.role === 'admin') {
+        if (canMultiView) {
           wrap.classList.remove('hidden');
-          const allUsers = typeof window.StockMSAuth.loadAllUsersList === 'function'
-            ? await window.StockMSAuth.loadAllUsersList()
-            : getUsers();
-          const factories = allUsers.filter((u) => u.role !== 'admin');
+          if (lbl) lbl.textContent = session.role === 'manager' ? 'สลับดูคลังโรงงานในเครือ (ดูอย่างเดียว):' : 'สลับดูคลังโรงงาน (Admin):';
+          const factories = typeof window.StockMSAuth.loadAccessibleFactoriesList === 'function'
+            ? await window.StockMSAuth.loadAccessibleFactoriesList()
+            : getUsers().filter((u) => u.role === 'factory');
           sel.innerHTML = factories.map((u) =>
             `<option value="${escHtml(u.username)}" ${u.username === activeId ? 'selected' : ''}>${escHtml(u.displayName || u.username)} (${escHtml(u.username)})</option>`
           ).join('');
@@ -3064,10 +3204,10 @@
 
     async function handleFrontendFactorySwitch(targetFactoryId) {
       if (!targetFactoryId || !window.StockMSAuth?.switchAdminFactory) return;
-      if (_feSyncCommitTimer) {
-        clearTimeout(_feSyncCommitTimer);
-        _feSyncCommitTimer = null;
-        await flushFrontendDayCommitNow(appState.activeDate).catch(() => { });
+      if (_feCloudAutoSaveTimer) { clearTimeout(_feCloudAutoSaveTimer); _feCloudAutoSaveTimer = null; }
+      if (!isFrontendReadOnly() && (_feSyncCommitTimer || _feDirtyState.dirty)) {
+        if (_feSyncCommitTimer) { clearTimeout(_feSyncCommitTimer); _feSyncCommitTimer = null; }
+        await flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey || appState.activeDate, { autoSave: true }).catch(() => { });
       }
       await window.StockMSAuth.switchAdminFactory(targetFactoryId);
     }
@@ -4466,10 +4606,11 @@
           const s = window.StockMSAuth.getSession();
           showToast('เข้าสู่ระบบสำเร็จ', `ยินดีต้อนรับ ${s?.displayName || uname} (${window.StockMSAuth.getActiveFactoryId()})`, 'success');
         } catch (err) {
+          const safeErrMsg = window.StockMSStorage?.sanitizeError?.(err) || err?.message || 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง';
           Swal.fire({
             icon: 'error',
             title: 'เข้าสู่ระบบไม่สำเร็จ',
-            text: err?.message || 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง',
+            text: safeErrMsg,
             confirmButtonColor: '#FF3EA5'
           });
         } finally {
@@ -4494,21 +4635,26 @@
       document.getElementById('app-shell').classList.remove('hidden');
 
       const u = appState.currentUser || { username: 'factory', displayName: 'ผู้ใช้งานโรงงาน', role: 'factory' };
+      const isAdminRole = u.role === 'admin';
+      const isPrimaryAdmin = Boolean(isAdminRole && String(u.username || '').toLowerCase() === 'admin');
+      const isManagerRole = u.role === 'manager';
+      const isReadOnly = isManagerRole;
       document.getElementById('greeting-name').textContent = u.displayName;
       document.getElementById('sidebar-user-name').textContent = u.displayName;
-      document.getElementById('sidebar-user-role').textContent = u.role === 'admin'
+      document.getElementById('sidebar-user-role').textContent = isAdminRole
         ? 'ผู้ดูแลระบบกลาง (Admin)'
-        : `บัญชีโรงงาน (${window.StockMSAuth?.getActiveFactoryId?.() || u.username})`;
+        : (isManagerRole
+          ? `ผู้จัดการกลุ่ม (ดูอย่างเดียว · ${window.StockMSAuth?.getActiveFactoryId?.() || ''})`
+          : `บัญชีโรงงาน (${window.StockMSAuth?.getActiveFactoryId?.() || u.username})`);
       document.getElementById('user-avatar-letter').textContent = (u.username || 'U')[0].toUpperCase();
 
-      const isAdminRole = u.role === 'admin';
       const adminBtn = document.getElementById('admin-users-btn');
       const importBtn = document.getElementById('fe-btn-import-json');
       const quotaBtn = document.getElementById('fe-admin-quota-btn');
       const backupGrid = document.getElementById('fe-backup-grid');
       if (adminBtn) adminBtn.classList.toggle('hidden', !isAdminRole);
       if (importBtn) importBtn.classList.toggle('hidden', !isAdminRole);
-      if (quotaBtn) quotaBtn.classList.toggle('hidden', !isAdminRole);
+      if (quotaBtn) quotaBtn.classList.toggle('hidden', !isPrimaryAdmin);
       if (backupGrid) {
         backupGrid.classList.toggle('grid-cols-2', isAdminRole);
         backupGrid.classList.toggle('grid-cols-1', !isAdminRole);
@@ -4517,7 +4663,7 @@
 
       refreshFrontendFactoryControls();
       populateDateSelectors();
-      if (!appState.setupCompleted && Object.keys(appState.days || {}).length <= 1 && !hasDayTransactions(appState.days[appState.activeDate])) {
+      if (!isReadOnly && !appState.setupCompleted && Object.keys(appState.days || {}).length <= 1 && !hasDayTransactions(appState.days[appState.activeDate])) {
         navigateTo('setup');
       } else {
         navigateTo(appState.activeView || 'dashboard');
@@ -4527,7 +4673,9 @@
     function logoutUser() {
       Swal.fire({
         title: 'ยืนยันการออกจากระบบ?',
-        text: 'ข้อมูลที่บันทึกไว้จะถูกซิงค์และจัดเก็บแยกตามบัญชีโรงงานอย่างปลอดภัย',
+        text: isFrontendReadOnly()
+          ? 'คุณกำลังใช้งานในโหมดผู้จัดการกลุ่ม (ดูข้อมูลอย่างเดียว)'
+          : 'ข้อมูลที่บันทึกไว้จะถูกซิงค์และจัดเก็บแยกตามบัญชีโรงงานอย่างปลอดภัย',
         icon: 'question',
         showCancelButton: true,
         confirmButtonText: 'ออกจากระบบ',
@@ -4536,7 +4684,10 @@
       }).then(async (res) => {
         if (res.isConfirmed) {
           clearTimeout(_feSyncCommitTimer);
-          await flushFrontendDayCommitNow(appState.activeDate).catch(() => { });
+          clearTimeout(_feCloudAutoSaveTimer);
+          if (!isFrontendReadOnly() && (_feDirtyState.dirty || _feSyncCommitTimer)) {
+            await flushFrontendDayCommitNow(_feDirtyState.dirtyDateKey || appState.activeDate).catch(() => { });
+          }
           if (window.StockMSAuth && typeof window.StockMSAuth.logout === 'function') {
             await window.StockMSAuth.logout();
           } else {
@@ -5037,10 +5188,10 @@
 
     async function switchWorkingDate(beDateKey) {
       if (!beDateKey) return;
-      if (_feSyncCommitTimer) {
-        clearTimeout(_feSyncCommitTimer);
-        _feSyncCommitTimer = null;
-        await flushFrontendDayCommitNow(appState.activeDate).catch(() => { });
+      if (!isFrontendReadOnly() && (_feSyncCommitTimer || (_feDirtyState.dirty && _feDirtyState.dirtyDateKey === appState.activeDate))) {
+        if (_feSyncCommitTimer) { clearTimeout(_feSyncCommitTimer); _feSyncCommitTimer = null; }
+        if (_feCloudAutoSaveTimer) { clearTimeout(_feCloudAutoSaveTimer); _feCloudAutoSaveTimer = null; }
+        await flushFrontendDayCommitNow(appState.activeDate, { autoSave: true }).catch(() => { });
       }
       const created = ensureDateRecordExists(beDateKey);
       appState.activeDate = beDateKey;
@@ -5056,6 +5207,7 @@
     }
 
     function deleteWorkingDate(beDateKey, reopenCalendar = false, calYear = null, calMonth = null) {
+      if (isFrontendReadOnly()) { showToast('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการไม่สามารถลบข้อมูลวันที่ได้', 'info'); return; }
       const sortedDates = getSortedDates();
       if (sortedDates.length <= 1) {
         showToast('ไม่สามารถลบได้', 'ต้องมีข้อมูลวันที่เหลืออย่างน้อย 1 วันในระบบ', 'warning');
@@ -5094,6 +5246,10 @@
         if (_feSyncCommitTimer) {
           clearTimeout(_feSyncCommitTimer);
           _feSyncCommitTimer = null;
+        }
+        if (_feCloudAutoSaveTimer) {
+          clearTimeout(_feCloudAutoSaveTimer);
+          _feCloudAutoSaveTimer = null;
         }
         _feDirtyState.dirty = false;
         _feDirtyState.dirtyDateKey = null;
@@ -5151,7 +5307,7 @@
         } else {
           const cErr = window.StockMSStorage?.getLastCloudError?.();
           const reasonTxt = cErr?.code === 'resource-exhausted'
-            ? 'โควต้าเขียนรายวัน Firebase Firestore เต็ม (20,000 ครั้ง/วัน)'
+            ? 'โควต้าการบันทึกข้อมูลรายวันเต็มชั่วคราว'
             : (cErr?.code === 'timeout'
               ? 'ซิงค์ Cloud DB หมดเวลา (อาจติดโควต้าเต็มหรือเน็ตขัดข้อง)'
               : (cErr?.code || 'ไม่สามารถเชื่อมต่อ Cloud DB'));
@@ -5162,6 +5318,7 @@
     }
 
     function clearCurrentDayForm() {
+      if (isFrontendReadOnly()) { showToast('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการไม่สามารถล้างหรือแก้ไขข้อมูลได้', 'info'); return; }
       const day = appState.days[appState.activeDate];
       if (!day) return;
       Swal.fire({
@@ -5532,12 +5689,19 @@
             <button onclick="Swal.close(); exportSystemBackupJson();" class="btn-pill bg-[#E4EFE8] text-[#1B3B2B] py-3 px-4 justify-start border border-[#1B3B2B]/20">
               <i data-lucide="hard-drive-download" class="w-4 h-4 text-[#1B3B2B]"></i> Backup ข้อมูลระบบทั้งหมด (.json)
             </button>
+            ${(appState.currentUser?.role === 'admin' || appState.currentUser?.role === 'manager') ? `
+              <button onclick="Swal.close(); window.StockMSUI && window.StockMSUI.openAdminCompareModal && window.StockMSUI.openAdminCompareModal();" class="btn-pill bg-blue-50 text-blue-900 border border-blue-200 py-3 px-4 justify-start">
+                <i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-700"></i> เปรียบเทียบข้อมูลทุกโรงงานในกลุ่ม
+              </button>
+            ` : ''}
             ${appState.currentUser?.role === 'admin' ? `
               <button onclick="Swal.close(); triggerSystemImportJson();" class="btn-pill bg-[#FFF0F8] text-[#B8166F] py-3 px-4 justify-start border border-[#FF3EA5]/35">
                 <i data-lucide="hard-drive-upload" class="w-4 h-4 text-[#E0248B]"></i> Import กู้คืนข้อมูลจาก Backup (.json · Admin)
               </button>
+            ` : ''}
+            ${(appState.currentUser?.role === 'admin' && String(appState.currentUser?.username || '').toLowerCase() === 'admin') ? `
               <button onclick="Swal.close(); window.StockMSUI && window.StockMSUI.openAdminQuotaModal && window.StockMSUI.openAdminQuotaModal(false);" class="btn-pill bg-emerald-50 text-emerald-900 border border-emerald-300 py-3 px-4 justify-start">
-                <i data-lucide="gauge" class="w-4 h-4 text-emerald-700"></i> โควต้าฐานข้อมูล Firebase (Spark ฟรี · Admin)
+                <i data-lucide="gauge" class="w-4 h-4 text-emerald-700"></i> โควต้าฐานข้อมูลกลาง (admin)
               </button>
             ` : ''}
             <button onclick="Swal.close(); exportToExcel();" class="btn-pill bg-[#1B3B2B] text-[#FFFDF7] py-3 px-4 justify-start">
@@ -5661,15 +5825,24 @@
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" onclick="openFrontendFilterPaper('replace')" class="btn-pill bg-cyan-700 hover:bg-cyan-800 text-white px-3 py-1.5 text-xs shadow-sm">
-                <i data-lucide="repeat" class="w-3.5 h-3.5"></i> บันทึกเปลี่ยนกระดาษกรอง
-              </button>
-              <button type="button" onclick="openFrontendFilterPaper('stock')" class="btn-pill bg-white hover:bg-cyan-50 text-cyan-900 border border-cyan-300 px-3 py-1.5 text-xs">
-                <i data-lucide="boxes" class="w-3.5 h-3.5"></i> สต็อกกระดาษกรอง
-              </button>
-              <button type="button" onclick="openFrontendFilterPaper('settings')" class="btn-pill bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 text-xs">
-                <i data-lucide="settings" class="w-3.5 h-3.5"></i> ตั้งค่า
-              </button>
+              ${isFrontendReadOnly() ? `
+                <button type="button" onclick="openFrontendFilterPaper('replace')" class="btn-pill bg-cyan-700 hover:bg-cyan-800 text-white px-3 py-1.5 text-xs shadow-sm">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i> ดูข้อมูลกระดาษกรอง
+                </button>
+                <button type="button" onclick="openFrontendFilterPaper('stock')" class="btn-pill bg-white hover:bg-cyan-50 text-cyan-900 border border-cyan-300 px-3 py-1.5 text-xs">
+                  <i data-lucide="boxes" class="w-3.5 h-3.5"></i> สต็อกกระดาษกรอง
+                </button>
+              ` : `
+                <button type="button" onclick="openFrontendFilterPaper('replace')" class="btn-pill bg-cyan-700 hover:bg-cyan-800 text-white px-3 py-1.5 text-xs shadow-sm">
+                  <i data-lucide="repeat" class="w-3.5 h-3.5"></i> บันทึกเปลี่ยนกระดาษกรอง
+                </button>
+                <button type="button" onclick="openFrontendFilterPaper('stock')" class="btn-pill bg-white hover:bg-cyan-50 text-cyan-900 border border-cyan-300 px-3 py-1.5 text-xs">
+                  <i data-lucide="boxes" class="w-3.5 h-3.5"></i> สต็อกกระดาษกรอง
+                </button>
+                <button type="button" onclick="openFrontendFilterPaper('settings')" class="btn-pill bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 text-xs">
+                  <i data-lucide="settings" class="w-3.5 h-3.5"></i> ตั้งค่า
+                </button>
+              `}
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${machineChips}</div>
@@ -7335,6 +7508,7 @@
     }
 
     function toggleTankHold(tankId) {
+      if (isFrontendReadOnly()) { showToast('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการไม่สามารถปรับสถานะ Hold ได้', 'info'); return; }
       const currentlyHeld = Boolean(appState.holdTanks[tankId]?.held);
       const reason = document.getElementById('hold-reason-input')?.value?.trim() || 'ค่าไม่ปกติ ต้องเก็บบ่มรอก่อน';
       appState.holdTanks[tankId] = { held: !currentlyHeld, reason: !currentlyHeld ? reason : '' };
@@ -9002,6 +9176,7 @@
     }
 
     function resetLastTankGaugeAuto() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
       day.blending.total70UsedLiters = null;
@@ -9028,6 +9203,7 @@
     }
 
     function syncBottlingReceiveFromDispatch() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       const prepIds = getPrepTankIds();
       const s1 = (day.dispatchesToBottling || []).reduce((s, d) => s + (Number(d.toPrep1) || 0), 0);
@@ -9063,6 +9239,7 @@
     }
 
     function addDispatchRow() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!Array.isArray(day.dispatchesToBottling)) day.dispatchesToBottling = [];
       const sug = getNextDispatchTankSuggestion(appState.activeDate);
@@ -9071,6 +9248,7 @@
     }
 
     function removeDispatchRow(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       day.dispatchesToBottling.splice(idx, 1);
       day.bottling.prep1.receive = (day.dispatchesToBottling || []).reduce((s, d) => s + (Number(d.toPrep1) || 0), 0);
@@ -9223,6 +9401,7 @@
     }
 
     function addBlendingRateOption() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
       clearBlendingExactLedger(day);
@@ -9242,6 +9421,7 @@
     }
 
     function removeBlendingRateOption(rateIdx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!day?.blending) return;
       clearBlendingExactLedger(day);
@@ -9406,6 +9586,7 @@
     }
 
     function addSource70Row() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       clearBlendingExactLedger(day);
       if (!Array.isArray(day.blending.sourceTanks70)) day.blending.sourceTanks70 = [];
@@ -9415,6 +9596,7 @@
     }
 
     function removeSource70Row(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       clearBlendingExactLedger(day);
       day.blending.sourceTanks70.splice(idx, 1);
@@ -9437,6 +9619,7 @@
     }
 
     function addReceive40Tank() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       clearBlendingExactLedger(day);
       if (!Array.isArray(day.blending.receivingTanks40)) day.blending.receivingTanks40 = [];
@@ -9446,6 +9629,7 @@
     }
 
     function removeReceive40Tank(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       clearBlendingExactLedger(day);
       day.blending.receivingTanks40.splice(idx, 1);
@@ -9478,6 +9662,7 @@
     }
 
     function autoFillBlendingSapMatDoc() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       const N = parseInt(day.blending?.batchCount, 10) || 0;
       if (N <= 0) return;
@@ -9556,6 +9741,7 @@
     }
 
     function addDistillationMolassesRow() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!day.distillation) day.distillation = {};
       const cur = syncMolassesFields(day.distillation);
@@ -9575,6 +9761,7 @@
     }
 
     function removeDistillationMolassesRow(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!day.distillation) return;
       const cur = syncMolassesFields(day.distillation);
@@ -9587,6 +9774,7 @@
     }
 
     function openAddMolassesSupplierModal() {
+      if (isFrontendReadOnly()) return;
       Swal.fire({
         title: 'เพิ่มบริษัทกากน้ำตาลใหม่',
         html: `
@@ -9641,6 +9829,7 @@
     }
 
     function openManageMolassesSuppliersModal() {
+      if (isFrontendReadOnly()) return;
       const list = Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length
         ? appState.molassesSuppliers
         : (appState.molassesSuppliers = structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS));
@@ -9757,6 +9946,7 @@
     }
 
     function addDistillationTargetTank() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       day.distillation.targetTanks = normalizeDistillationTargets(day.distillation);
       const recon = computeDayReconciliation(appState.activeDate);
@@ -9776,6 +9966,7 @@
     }
 
     function removeDistillationTargetRow(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       day.distillation.targetTanks = normalizeDistillationTargets(day.distillation);
       if (day.distillation.targetTanks.length <= 1) return;
@@ -9785,6 +9976,7 @@
     }
 
     function autoSplitDistillationOverflow() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       day.distillation.targetTanks = normalizeDistillationTargets(day.distillation);
       const recon = computeDayReconciliation(appState.activeDate);
@@ -9858,6 +10050,7 @@
     }
 
     function addTransfer70Row() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!Array.isArray(day.transfers70)) day.transfers70 = [];
       const sug = getNextTransfer70Suggestion(appState.activeDate);
@@ -9866,12 +10059,14 @@
     }
 
     function removeTransfer70Row(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       day.transfers70.splice(idx, 1);
       scheduleFormRefresh(true);
     }
 
     function addTransfer40Row() {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!Array.isArray(day.transfers40)) day.transfers40 = [];
       const sug = getNextTransfer40Suggestion(appState.activeDate);
@@ -9923,6 +10118,7 @@
     }
 
     function removeTransfer40Row(idx) {
+      if (isFrontendReadOnly()) return;
       const day = appState.days[appState.activeDate];
       if (!Array.isArray(day.transfers40)) return;
       day.transfers40.splice(idx, 1);
@@ -9930,6 +10126,7 @@
     }
 
     function saveDailyFormExplicit() {
+      if (isFrontendReadOnly()) { showToast('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการมีสิทธิ์ดูข้อมูลอย่างเดียว', 'info'); return; }
       const day = appState.days[appState.activeDate];
       const invalidSapIssues = collectInvalidSapDocsForDay(day);
       saveAppState({ immediate: true });
@@ -10623,7 +10820,7 @@
 
       const docNoDate = formatDocNoFromDate(recon.dateKey);
       const formalDateLine = formatFactoryFormalDate(recon.dateKey);
-      const factoryTitle = factoryProfile?.factoryName || 'บริษัท เอส.เอส การสุรา จำกัด';
+      const factoryTitle = factoryProfile?.factoryName || (window.__STOCKMS_GROUP_CONFIG__ && window.__STOCKMS_GROUP_CONFIG__.groupName) || 'โรงงานในเครือ';
       const coreIds = new Set(['aging', 'b110', 'b111', 'b113']);
       const otherBuildingSections = (BUILDINGS || []).filter((b) => !coreIds.has(b.id)).map((b) => ({
         b,
@@ -10920,6 +11117,7 @@
     }
 
     function updatePctLiquorField(field, val) {
+      if (isFrontendReadOnly()) return;
       if (!appState.pctLiquorConfig) appState.pctLiquorConfig = structuredCloneSafe(DEFAULT_PCT_LIQUOR_CONFIG);
       if (field === 'monthName') {
         const trimmed = String(val ?? '').trim();
@@ -11502,7 +11700,7 @@
       const distMolList = getMolassesSuppliersList(dist);
       const distMolTag = distMolList.length ? ` · กากน้ำตาล${distMolList.length > 1 ? ` (${distMolList.length} แหล่ง)` : ''}: ${formatMolassesSuppliers(distMolList)}` : '';
       const docNoDate = formatDocNoFromDate(recon.dateKey);
-      const factoryTitle = factoryProfile?.factoryName || 'บริษัท เอส.เอส การสุรา จำกัด';
+      const factoryTitle = factoryProfile?.factoryName || (window.__STOCKMS_GROUP_CONFIG__ && window.__STOCKMS_GROUP_CONFIG__.groupName) || 'โรงงานในเครือ';
 
       const aoa = [];
       aoa.push([factoryTitle, '', '', '', '', '', '', '', '', '', '']);
@@ -11646,7 +11844,7 @@
       const displayedFactory = String(
         document.querySelector('.factory-form2-header > div:first-child')?.textContent
         || factoryProfile?.factoryName
-        || 'บริษัท เอส.เอส การสุรา จำกัด'
+        || (window.__STOCKMS_GROUP_CONFIG__ && window.__STOCKMS_GROUP_CONFIG__.groupName) || 'โรงงานในเครือ'
       ).trim();
       return `OSP ${dateStr} ${displayedFactory}`.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
     }
@@ -12585,6 +12783,7 @@
     }
 
     function openEditLotHistoryModal() {
+      if (isFrontendReadOnly()) return;
       const b111Tanks = MASTER_TANKS.filter((t) => t.building === 'b111');
       const curTank = b111Tanks[0]?.id || '';
       const info = (appState.tankLotHistory && appState.tankLotHistory[curTank]) || {};
@@ -12918,6 +13117,7 @@
     }
 
     async function saveInitialSetupAndStart() {
+      if (isFrontendReadOnly()) { showToast('โหมดดูอย่างเดียว', 'บัญชีผู้จัดการไม่สามารถตั้งค่าเริ่มต้นได้', 'info'); return; }
       appState.setupCompleted = true;
       if (window.StockMSBridge && window.StockMSStorage?.readActivePayload) {
         const basePayload = window.StockMSStorage.readActivePayload();
@@ -12942,6 +13142,7 @@
     }
 
     function resetToNov17FactoryPreset() {
+      if (isFrontendReadOnly()) return;
       const isStg = Boolean(window.StockMSAuth?.isStaging?.());
       Swal.fire({
         title: isStg ? 'คืนค่าข้อมูล Staging ของโรงงานนี้กลับเป็นข้อมูลจริงล่าสุด?' : 'รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้น?',
